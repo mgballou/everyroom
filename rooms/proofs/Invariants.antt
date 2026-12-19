@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from RattleGenerated.Prelude use length, ℕ, ◌-◌, ◌<◌
 from Rattle.rooms.crate.given use
-    doors_are_open-given, doors_are_seen-given, fits-given, is_well_formed-given, search-given
+    entrances_are_open-given, entrances_are_seen-given, fits-given, is_well_formed-given, search-given
 from Rattle.rooms.crate.proofs.Marks use Going, left_to_do, no_place
 from Rattle.rooms.crate.proofs.Rooms use Before
 from Rattle.rooms.specs.Search use Seen
@@ -23,16 +23,16 @@ fits = record {
   loop-x-measure = λ now. now.room.width - now.x;
 }
 
-abbrev pub doors_are_open {𝓁} : doors_are_open-given {𝓁, _}
-doors_are_open = record {
-  loop-i = λ now. Before now.room.now.doors (CanStand now.room.now) now.i;
-  loop-i-measure = λ now. length now.room.doors - now.i;
+abbrev pub entrances_are_open {𝓁} : entrances_are_open-given {𝓁, _}
+entrances_are_open = record {
+  loop-i = λ now. Before now.room.now.entrances (CanStand now.room.now) now.i;
+  loop-i-measure = λ now. length now.room.entrances - now.i;
 }
 
-abbrev pub doors_are_seen {𝓁} : doors_are_seen-given {𝓁, _}
-doors_are_seen = record {
-  loop-i = λ now. Before now.room.now.doors (Seen now.room.now now.seen.now) now.i;
-  loop-i-measure = λ now. length now.room.doors - now.i;
+abbrev pub entrances_are_seen {𝓁} : entrances_are_seen-given {𝓁, _}
+entrances_are_seen = record {
+  loop-i = λ now. Before now.room.now.entrances (Seen now.room.now now.seen.now) now.i;
+  loop-i-measure = λ now. length now.room.entrances - now.i;
 }
 
 abbrev pub search {𝓁} : search-given {𝓁, _}

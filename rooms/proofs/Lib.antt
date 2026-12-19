@@ -8,8 +8,8 @@ from RattleGenerated.Prelude use List, Some, false, inl, inr, length, refl, ℕ,
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.rooms.crate.needs use
-    doors_are_open-returns-goal, doors_are_seen-in_bounds-value-2-goal, doors_are_seen-overflow_add-y-goal,
-    doors_are_seen-overflow_mul-y-goal, doors_are_seen-returns-goal, fits-returns-then-not-fits_at-goal,
+    entrances_are_open-returns-goal, entrances_are_seen-in_bounds-value-2-goal, entrances_are_seen-overflow_add-y-goal,
+    entrances_are_seen-overflow_mul-y-goal, entrances_are_seen-returns-goal, fits-returns-then-not-fits_at-goal,
     fits_at-returns-then-bottom-top-goal, fits_at-returns-then-right-left-goal, is_connected-returns-goal,
     is_well_formed-returns-goal, search-loop-waiting-init-goal, search-loop-waiting-preserved-goal,
     search-loop-waiting-smaller-goal, search-returns-clause-marks-goal
@@ -17,7 +17,7 @@ from Rattle.rooms.crate.proofs.Marks use
     Down, Going, Left, Right, Turn, Up, at_first, at_last, left_to_do, look_at_side, look_costs, look_keeps, no_place,
     no_side, take_out, unseen, whole_turn
 from Rattle.rooms.crate.proofs.Rooms use back, cell_in_grid, join, no, not_both, yes
-from Rattle.rooms.specs.Meaning use IsDoor, Walk, stay
+from Rattle.rooms.specs.Meaning use IsEntrance, Walk, stay
 from Rattle.rooms.types use Place
 from native.List use get_elem?
 from std.Path use ap, subst, subst₂, sym, ◌∙◌
@@ -44,49 +44,50 @@ pub fits_at-returns-then-bottom-top {𝓁} : fits_at-returns-then-bottom-top-goa
 fits_at-returns-then-bottom-top known = no λ fits.
     known.if-bottom-top.is (fits.1 _ _ known.tile_at-here.ensures.value known.tile_at-below.ensures.value)
 
--- The doors
+-- The entrances
 
-pub doors_are_open-returns {𝓁} : doors_are_open-returns-goal {𝓁}
-doors_are_open-returns known = yes λ door (index, found).
-    known.loop-i.invariant index door
-      (omega only (at_bound known.args.room.now.doors index found, known.loop-i-test.is, known.len.ensures.value)) found
+pub entrances_are_open-returns {𝓁} : entrances_are_open-returns-goal {𝓁}
+entrances_are_open-returns known = yes λ entrance (index, found).
+    known.loop-i.invariant index entrance
+      (omega only (at_bound known.args.room.now.entrances index found, known.loop-i-test.is, known.len.ensures.value)) found
 
-pub doors_are_seen-in_bounds-value-2 {𝓁} : doors_are_seen-in_bounds-value-2-goal {𝓁}
-doors_are_seen-in_bounds-value-2 known =
-    let door = known.element-value.value in
-    let found : get_elem? known.args.room.now.doors known.loop-i.i ≡ Some door =
-      cc only (known.element-value.is, known.deref-door.ensures.value) in
-    let stands = known.requires.stands door (known.loop-i.i, found) in
-    let inside = cell_in_grid known.args.room.now door.x door.y known.requires.formed stands.1.0 stands.1.1 in
+pub entrances_are_seen-in_bounds-value-2 {𝓁} : entrances_are_seen-in_bounds-value-2-goal {𝓁}
+entrances_are_seen-in_bounds-value-2 known =
+    let entrance = known.element-value.value in
+    let found : get_elem? known.args.room.now.entrances known.loop-i.i ≡ Some entrance =
+      cc only (known.element-value.is, known.deref-entrance.ensures.value) in
+    let stands = known.requires.stands entrance (known.loop-i.i, found) in
+    let inside = cell_in_grid known.args.room.now entrance.x entrance.y known.requires.formed stands.1.0 stands.1.1 in
     let same : length known.deref.result.now ≡ length known.args.seen.now = cc only known.deref.ensures.value in
     omega only (inside, known.requires.sized, same)
 
-pub doors_are_seen-overflow_add-y {𝓁} : doors_are_seen-overflow_add-y-goal {𝓁}
-doors_are_seen-overflow_add-y known =
-    omega only (doors_are_seen-in_bounds-value-2 known, known.deref.range-length)
+pub entrances_are_seen-overflow_add-y {𝓁} : entrances_are_seen-overflow_add-y-goal {𝓁}
+entrances_are_seen-overflow_add-y known =
+    omega only (entrances_are_seen-in_bounds-value-2 known, known.deref.range-length)
 
-pub doors_are_seen-overflow_mul-y {𝓁} : doors_are_seen-overflow_mul-y-goal {𝓁}
-doors_are_seen-overflow_mul-y known =
-    omega only (doors_are_seen-in_bounds-value-2 known, known.deref.range-length)
+pub entrances_are_seen-overflow_mul-y {𝓁} : entrances_are_seen-overflow_mul-y-goal {𝓁}
+entrances_are_seen-overflow_mul-y known =
+    omega only (entrances_are_seen-in_bounds-value-2 known, known.deref.range-length)
 
-pub doors_are_seen-returns {𝓁} : doors_are_seen-returns-goal {𝓁}
-doors_are_seen-returns known = yes λ door (index, found).
-    known.loop-i.invariant index door
-      (omega only (at_bound known.args.room.now.doors index found, known.loop-i-test.is, known.len.ensures.value)) found
+pub entrances_are_seen-returns {𝓁} : entrances_are_seen-returns-goal {𝓁}
+entrances_are_seen-returns known = yes λ entrance (index, found).
+    known.loop-i.invariant index entrance
+      (omega only (at_bound known.args.room.now.entrances index found, known.loop-i-test.is, known.len.ensures.value)) found
 
 pub is_connected-returns {𝓁} : is_connected-returns-goal {𝓁}
 is_connected-returns known =
     let room = known.args.room.now in
     let first = known.element-value.value in
-    let is_door : IsDoor room first = (0, cc only (known.element-value.is, known.deref.ensures.value)) in
+    let is_entrance : IsEntrance room first = (0, cc only (known.element-value.is, known.deref.ensures.value)) in
     let marks = known.search-seen.ensures.marks in
-    let answer = known.doors_are_seen.ensures.value in
+    let answer = known.entrances_are_seen.ensures.value in
     (λ is.
-      let walk : (door : Place) → IsDoor room door → Walk room first door =
-        λ door it. (marks door).1 (answer.0 is door it) in
-      (known.doors_are_open.ensures.value.0 known.if-not-doors_are_open.is,
-        λ door other one two. join (back (walk door one)) (walk other two)),
-      λ connected. answer.1 λ door it. (marks door).0 (connected.1 first door is_door it))
+      let walk : (entrance : Place) → IsEntrance room entrance → Walk room first entrance =
+        λ entrance it. (marks entrance).1 (answer.0 is entrance it) in
+      (omega only (known.if-len-eq0.is, known.len.ensures.value),
+        known.entrances_are_open.ensures.value.0 known.if-not-entrances_are_open.is,
+        λ entrance other one two. join (back (walk entrance one)) (walk other two)),
+      λ connected. answer.1 λ entrance it. (marks entrance).0 (connected.2 first entrance is_entrance it))
 
 -- The search
 

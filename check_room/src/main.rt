@@ -44,10 +44,10 @@ fn read_line(room: &mut Room, line: &str) -> Option<()> {
                 room.cells.push(word.parse().ok()?);
             }
         }
-        Some("door") => {
+        Some("entrance") => {
             let x = number(&mut words)?;
             let y = number(&mut words)?;
-            room.doors.push(Place { x, y });
+            room.entrances.push(Place { x, y });
         }
         Some(_) => return None,
     }
@@ -63,7 +63,7 @@ fn main() -> u8 {
         eprintln!("can't read the input");
         return 2;
     };
-    let mut room = Room { width: 0, height: 0, cells: Vec::new(), tiles: Vec::new(), doors: Vec::new() };
+    let mut room = Room { width: 0, height: 0, cells: Vec::new(), tiles: Vec::new(), entrances: Vec::new() };
     let mut count = 0u64;
     for line in text.lines() {
         count = count.wrapping_add(1);

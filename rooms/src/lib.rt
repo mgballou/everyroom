@@ -27,7 +27,7 @@ pub struct Room {
     /// Each place's tile, as its position in `tiles`, row by row from the top left.
     pub cells: Vec<usize>,
     pub tiles: Vec<Tile>,
-    pub doors: Vec<Place>,
+    pub entrances: Vec<Place>,
 }
 
 /// Answers yes exactly when the room is valid. It always answers: it doesn't panic, and it ends.
@@ -115,19 +115,19 @@ fn fits_at(room: &Room, x: usize, y: usize) -> bool
     true
 }
 
-/// Answers yes exactly when one can stand on every door, and walk from each to each.
+/// Answers yes exactly when there is an entrance, one can stand on each, and one can walk from each to each.
 fn is_connected(room: &Room) -> bool
     requires formed { specs.WellFormed room.now }
     ensures { result ≡ true ↔ specs.Connected room.now }
 {
-    if !doors_are_open(room) {
+    if room.entrances.len() == 0 {
         return false;
     }
-    if room.doors.len() == 0 {
-        return true;
+    if !entrances_are_open(room) {
+        return false;
     }
-    let seen = search(room, room.doors[0]);
-    doors_are_seen(room, &seen)
+    let seen = search(room, room.entrances[0]);
+    entrances_are_seen(room, &seen)
 }
 
 /// Answers yes exactly when the place is on the grid and its tile can be walked on.
@@ -141,14 +141,14 @@ fn can_stand(room: &Room, place: Place) -> bool
     tile_at(room, place.x, place.y).walkable
 }
 
-/// Answers yes exactly when one can stand on every door.
-fn doors_are_open(room: &Room) -> bool
+/// Answers yes exactly when one can stand on every entrance.
+fn entrances_are_open(room: &Room) -> bool
     requires formed { specs.WellFormed room.now }
-    ensures { result ≡ true ↔ ((door : types.Place) → specs.IsDoor room.now door → specs.CanStand room.now door) }
+    ensures { result ≡ true ↔ ((entrance : types.Place) → specs.IsEntrance room.now entrance → specs.CanStand room.now entrance) }
 {
     let mut i = 0;
-    while i < room.doors.len() {
-        if !can_stand(room, room.doors[i]) {
+    while i < room.entrances.len() {
+        if !can_stand(room, room.entrances[i]) {
             return false;
         }
         i += 1;
@@ -156,17 +156,17 @@ fn doors_are_open(room: &Room) -> bool
     true
 }
 
-/// Answers yes exactly when the search has marked every door.
-fn doors_are_seen(room: &Room, seen: &Vec<bool>) -> bool
+/// Answers yes exactly when the search has marked every entrance.
+fn entrances_are_seen(room: &Room, seen: &Vec<bool>) -> bool
     requires formed { specs.WellFormed room.now }
     requires sized { length seen.now ≡ length room.now.cells }
-    requires stands { (door : types.Place) → specs.IsDoor room.now door → specs.CanStand room.now door }
-    ensures { result ≡ true ↔ ((door : types.Place) → specs.IsDoor room.now door → specs.search.Seen room.now seen.now door) }
+    requires stands { (entrance : types.Place) → specs.IsEntrance room.now entrance → specs.CanStand room.now entrance }
+    ensures { result ≡ true ↔ ((entrance : types.Place) → specs.IsEntrance room.now entrance → specs.search.Seen room.now seen.now entrance) }
 {
     let mut i = 0;
-    while i < room.doors.len() {
-        let door = room.doors[i];
-        if !seen[door.y * room.width + door.x] {
+    while i < room.entrances.len() {
+        let entrance = room.entrances[i];
+        if !seen[entrance.y * room.width + entrance.x] {
             return false;
         }
         i += 1;

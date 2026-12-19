@@ -15,14 +15,16 @@ In English: for every room, `is_valid` returns true if the room is valid, and fa
 
 - **It is well formed.** There are `width * height` cells, and each names a tile of the set.
 - **It fits.** Each tile's right label equals the left label of the tile on its right, and its bottom label equals the top label of the tile below.
-- **It is connected.** Every door is on a walkable tile, and one can walk from every door to every other in steps left, right, up or down over walkable tiles.
+- **It is connected.** It has at least one entrance. Every entrance is on a walkable tile, and one can walk from every entrance to every other in steps left, right, up or down over walkable tiles.
 
-A room with no doors counts as connected. A room with no tiles is valid only if it has no doors. Floor that no door leads to is allowed, and nothing is asked of the labels on the room's outer border.
+An entrance is any tile where the player arrives or leaves: a door, a teleport pad, stairs or a ladder. One is enough. Two teleports that join separate halves of one room don't count as a way to walk, so such a room isn't valid.
+
+Floor that no entrance leads to is allowed, and nothing is asked of the labels on the room's outer border.
 
 ## What the promise leaves out
 
 - **The text reader is unproved.** `check_room` turns text into a room, and its proof covers only memory safety. Swap two labels there and the proved build still passes. `tools/compare.py` catches that one.
-- **No reason is given.** The answer is yes or no, and not which edge or door is wrong.
+- **No reason is given.** The answer is yes or no, and not which edge or entrance is wrong.
 - **Time and memory.** "Always finishes" doesn't say how soon, and a program may still stop because it ran out of memory or stack.
 - **Rattle itself.** The proof is as good as Rattle's proof checker and its reading of the source, which are new. See [its threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
@@ -36,10 +38,10 @@ tile 0 0 0 0 wall
 tile 0 1 0 1 floor
 tile 0 1 0 0 floor
 row 2 1 0
-door 0 0
+entrance 0 0
 ```
 
-`tile` gives the labels of the top, right, bottom and left edges, then `floor` or `wall`. Tiles count from 0 in the order listed, and `row` names them. `door` gives a column and a row, also from 0. A line that starts with `# ` is a comment.
+`tile` gives the labels of the top, right, bottom and left edges, then `floor` or `wall`. Tiles count from 0 in the order listed, and `row` names them. `entrance` gives a column and a row, also from 0. A line that starts with `# ` is a comment.
 
 ```
 $ bazel-bin/check_room/check_room < examples/bad-edge.room

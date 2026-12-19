@@ -3,8 +3,8 @@
 --
 -- Cases that could have gone either way:
 -- * A grid with too few or too many cells, or with a tile number that the set lacks, isn't valid.
--- * A room with no doors is connected. Floor that no door leads to is fine.
--- * A room of width or height 0 has no tiles and no place for a door, so it's valid only with no doors.
+-- * One entrance is enough, and a room with none isn't valid. So a room of width or height 0 never is.
+-- * Floor that no entrance leads to is fine.
 -- * Nothing is asked of the labels on the outer border of the room.
 
 from RattleGenerated.Prelude use Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌⊎◌
@@ -49,13 +49,16 @@ pub data Walk (room : Room) : Place → Place → Type 0 where
   stay : {a : Place} → CanStand room a → Walk room a a
   step : {a b c : Place} → CanStand room a → NextTo a b → Walk room b c → Walk room a c
 
-abbrev pub IsDoor : Room → Place → Type 0
-IsDoor room place = (index : ℕ) × (get_elem? room.doors index ≡ Some place)
+-- An entrance is any place where the player arrives or leaves: a door, a teleport pad, stairs, a ladder.
+abbrev pub IsEntrance : Room → Place → Type 0
+IsEntrance room place = (index : ℕ) × (get_elem? room.entrances index ≡ Some place)
 
+-- There is an entrance, one can stand on each, and one can walk from each to each.
 abbrev pub Connected : Room → Type 0
 Connected room =
-    ((door : Place) → IsDoor room door → CanStand room door)
-    × ((door other : Place) → IsDoor room door → IsDoor room other → Walk room door other)
+    (0 < length room.entrances)
+    × ((entrance : Place) → IsEntrance room entrance → CanStand room entrance)
+    × ((entrance other : Place) → IsEntrance room entrance → IsEntrance room other → Walk room entrance other)
 
 abbrev pub Valid : Room → Type 0
 Valid room = WellFormed room × Fits room × Connected room
