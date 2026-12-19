@@ -1,0 +1,12 @@
+# Tile 0 is wall and tile 1 is floor. Label 0 is a plain edge, so here anything fits anything.
+size 5 4
+tile 0 0 0 0 wall
+tile 0 0 0 0 floor
+
+row 0 1 0 0 0
+row 0 1 1 1 0
+row 0 0 0 1 1
+row 0 0 0 0 0
+
+door 1 0
+door 4 2

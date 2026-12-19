@@ -1,0 +1,9 @@
+# Label 1 is a path that runs off the tile. The corridor tile wants a path on its right, and the wall has none.
+size 3 1
+tile 0 0 0 0 wall
+tile 0 1 0 1 floor
+tile 0 1 0 0 floor
+
+row 2 1 0
+
+door 0 0
