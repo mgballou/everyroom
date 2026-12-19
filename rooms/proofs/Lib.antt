@@ -4,9 +4,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod Marks
 pub mod Rooms
 
-from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use
-    Bool, List, Some, [], false, inl, inr, length, refl, take, true, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use List, Some, false, inl, inr, length, refl, ℕ, ◌+◌, ◌-◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.rooms.crate.needs use
@@ -19,9 +17,8 @@ from Rattle.rooms.crate.proofs.Marks use
     Down, Going, Left, Right, Turn, Up, at_first, at_last, left_to_do, look_at_side, look_costs, look_keeps, no_place,
     no_side, take_out, unseen, whole_turn
 from Rattle.rooms.crate.proofs.Rooms use back, cell_in_grid, join, no, not_both, yes
-from Rattle.rooms.specs.Meaning use CanStand, IsDoor, NextTo, Walk, stay
-from Rattle.rooms.specs.Search use Seen
-from Rattle.rooms.types use Place, Room
+from Rattle.rooms.specs.Meaning use IsDoor, Walk, stay
+from Rattle.rooms.types use Place
 from native.List use get_elem?
 from std.Path use ap, subst, subst₂, sym, ◌∙◌
 

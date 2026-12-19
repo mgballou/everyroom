@@ -44,6 +44,10 @@ CASES = [
     ("overflow", "width times height may wrap around", False, [(LIB,
         "match room.width.checked_mul(room.height)", "match Some(room.width.wrapping_mul(room.height))")]),
     ("endless", "the search never marks what it saw", False, [(LIB, "    seen[cell] = true;\n", "")]),
+    # A real bug that no contract covers, so the proof can't see it.
+    ("misread-text", "OUTSIDE THE CONTRACT: check_room reads a tile's labels in the wrong order", True, [
+        ("check_room/src/main.rt", "Tile { top, right, bottom, left, walkable }",
+            "Tile { top, right: left, bottom, left: right, walkable }")]),
     # Not bugs in the code: changes to what is promised.
     ("one-way", "SPEC: promises only that a yes is right", True, [(LIB,
         "ensures { result ≡ true ↔ specs.Valid room.now }", "ensures { result ≡ true → specs.Valid room.now }")]),

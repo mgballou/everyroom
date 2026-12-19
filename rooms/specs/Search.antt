@@ -1,6 +1,6 @@
 -- What the private functions promise each other about the search. To trust `is_valid`, nobody has to read this.
 
-from RattleGenerated.Prelude use Bool, List, Some, [], false, true, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from RattleGenerated.Prelude use Bool, List, Some, [], false, true, ◌*◌, ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
 from Rattle.rooms.specs.Meaning use CanStand
 from Rattle.rooms.types use Place, Room
 from native.List use get_elem?, set

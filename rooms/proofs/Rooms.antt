@@ -1,15 +1,13 @@
 -- Facts about rooms, tiles and walks, with no word about the code.
 
-from Prim.Native.Nat use suc, zero
+from Prim.Native.Nat use suc
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌<◌, ◌↔◌, ◌∷◌, ◌≡◌,
-    ◌≢◌, ◌≤◌, ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use has_some
+    Bool, List, Some, false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from Rattle.rooms.specs.Meaning use CanStand, NextTo, TileAt, Walk, WellFormed, stay, step
 from Rattle.rooms.types use Place, Room, Tile
 from native.List use get_elem?
 from native.Nat use mul-le-mul_right
-from std.Path use ap, subst, sym, ◌∙◌
+from std.Path use ap, subst, sym
 
 -- Answers
 
@@ -26,24 +24,6 @@ not_both means is p = cc only (is, means.1 p)
 
 abbrev pub Before : {A : Type 0} → List A → (A → Type 0) → ℕ → Type 0
 Before {A} items Holds i = (j : ℕ) (item : A) → j < i → get_elem? items j ≡ Some item → Holds item
-
-pub before_none : {A : Type 0} (items : List A) (Holds : A → Type 0) → Before items Holds 0
-before_none _ _ j _ early _ = absurd (omega only early)
-
-pub before_next : {A : Type 0} (items : List A) (Holds : A → Type 0) (i : ℕ) {next : ℕ} {value : A}
-    → Before items Holds i
-    → next ≡ i + 1
-    → get_elem? items i ≡ Some value
-    → Holds value
-    → Before items Holds next
-before_next items Holds i {value = value} before is_next is holds j item early found =
-    let cases : (j < i) ⊎ (j ≡ i) = omega only (early, is_next) in
-    elim cases [
-    | inl less ↦ before j item less found
-    | inr same ↦
-        let one : value ≡ item = cc only (is, found, ap (get_elem? items) same) in
-        subst Holds one holds
-    ]
 
 -- The grid
 
@@ -82,9 +62,6 @@ pub cell_in_grid : (room : Room) (x y : ℕ) → WellFormed room → x < room.wi
     → y * room.width + x < length room.cells
 cell_in_grid room x y formed column row =
     let inside = in_grid room.width room.height x y column row in omega only (inside, formed.0)
-
-pub same_tile : (room : Room) (x y : ℕ) (a b : Tile) → TileAt room x y a → TileAt room x y b → a ≡ b
-same_tile room x y a b one other = cc only (one.2.1, one.2.2, other.2.1, other.2.2)
 
 -- Walks
 

@@ -37,6 +37,7 @@ pub fn is_valid(room: &Room) -> bool
     is_well_formed(room) && fits(room) && is_connected(room)
 }
 
+/// Answers yes exactly when the grid has the right number of cells, and each names a tile of the set.
 fn is_well_formed(room: &Room) -> bool
     ensures { result ≡ true ↔ specs.WellFormed room.now }
 {
@@ -58,6 +59,7 @@ fn is_well_formed(room: &Room) -> bool
     true
 }
 
+/// Gives the tile at a place on the grid.
 fn tile_at(room: &Room, x: usize, y: usize) -> &Tile
     requires formed { specs.WellFormed room.now }
     requires column { x < room.now.width }
@@ -67,6 +69,7 @@ fn tile_at(room: &Room, x: usize, y: usize) -> &Tile
     &room.tiles[room.cells[y * room.width + x]]
 }
 
+/// Answers yes exactly when every two neighbors have the same label on the edge between them.
 fn fits(room: &Room) -> bool
     requires formed { specs.WellFormed room.now }
     ensures { result ≡ true ↔ specs.Fits room.now }
@@ -89,6 +92,7 @@ fn fits(room: &Room) -> bool
     true
 }
 
+/// The same for one tile, with the one on its right and the one below it.
 fn fits_at(room: &Room, x: usize, y: usize) -> bool
     requires formed { specs.WellFormed room.now }
     requires column { x < room.now.width }
@@ -111,6 +115,7 @@ fn fits_at(room: &Room, x: usize, y: usize) -> bool
     true
 }
 
+/// Answers yes exactly when one can stand on every door, and walk from each to each.
 fn is_connected(room: &Room) -> bool
     requires formed { specs.WellFormed room.now }
     ensures { result ≡ true ↔ specs.Connected room.now }
@@ -125,6 +130,7 @@ fn is_connected(room: &Room) -> bool
     doors_are_seen(room, &seen)
 }
 
+/// Answers yes exactly when the place is on the grid and its tile can be walked on.
 fn can_stand(room: &Room, place: Place) -> bool
     requires formed { specs.WellFormed room.now }
     ensures { result ≡ true ↔ specs.CanStand room.now place }
@@ -135,6 +141,7 @@ fn can_stand(room: &Room, place: Place) -> bool
     tile_at(room, place.x, place.y).walkable
 }
 
+/// Answers yes exactly when one can stand on every door.
 fn doors_are_open(room: &Room) -> bool
     requires formed { specs.WellFormed room.now }
     ensures { result ≡ true ↔ ((door : types.Place) → specs.IsDoor room.now door → specs.CanStand room.now door) }
@@ -149,6 +156,7 @@ fn doors_are_open(room: &Room) -> bool
     true
 }
 
+/// Answers yes exactly when the search has marked every door.
 fn doors_are_seen(room: &Room, seen: &Vec<bool>) -> bool
     requires formed { specs.WellFormed room.now }
     requires sized { length seen.now ≡ length room.now.cells }
@@ -189,6 +197,7 @@ fn search(room: &Room, start: Place) -> Vec<bool>
     seen
 }
 
+/// Marks a place and puts it in the queue, if one can stand there and it has no mark yet.
 fn look(room: &Room, place: Place, seen: &mut Vec<bool>, waiting: &mut Vec<Place>)
     requires formed { specs.WellFormed room.now }
     requires sized { length seen.old ≡ length room.now.cells }

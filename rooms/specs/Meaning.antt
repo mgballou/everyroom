@@ -1,7 +1,13 @@
 -- What a valid room is. This file and the contract of `is_valid` in src/lib.rt are all that has to be read.
 -- It says nothing of how the check works. Places count from 0, and (0, 0) is the top left.
+--
+-- Cases that could have gone either way:
+-- * A grid with too few or too many cells, or with a tile number that the set lacks, isn't valid.
+-- * A room with no doors is connected. Floor that no door leads to is fine.
+-- * A room of width or height 0 has no tiles and no place for a door, so it's valid only with no doors.
+-- * Nothing is asked of the labels on the outer border of the room.
 
-from RattleGenerated.Prelude use List, Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌⊎◌
+from RattleGenerated.Prelude use Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌⊎◌
 from Rattle.rooms.types use Place, Room, Tile
 from native.List use get_elem?
 
