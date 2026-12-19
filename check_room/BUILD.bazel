@@ -3,6 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 rattle_binary(
     name = "check_room",
     deps = [
+        "//room_text",
         "//rooms",
         "@rattle//library/std",
     ],

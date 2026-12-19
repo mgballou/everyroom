@@ -1,61 +1,11 @@
 //! Reads a room as text from standard input, and prints `valid` or `not valid`.
 //!
 //! It exits with 0 for a valid room, 1 for any other, and 2 for text that it can't read. The answer is that of
-//! `rooms::is_valid`, whose contract is proved. No contract covers how this file reads the text.
+//! `rooms::is_valid`, whose contract is proved. No contract covers how the text is read.
 
 #![targets("x86_64-linux")]
 
-use rooms::{Place, Room, Tile};
 use std::io;
-use std::str::SplitWhitespace;
-
-fn number(words: &mut SplitWhitespace<'_>) -> Option<usize> {
-    words.next()?.parse().ok()
-}
-
-fn label(words: &mut SplitWhitespace<'_>) -> Option<u32> {
-    words.next()?.parse().ok()
-}
-
-/// Adds what one line says. `None` means that the line makes no sense.
-fn read_line(room: &mut Room, line: &str) -> Option<()> {
-    let mut words = line.split_whitespace();
-    match words.next() {
-        None => return Some(()),
-        Some("#") => return Some(()),
-        Some("size") => {
-            room.width = number(&mut words)?;
-            room.height = number(&mut words)?;
-        }
-        Some("tile") => {
-            let top = label(&mut words)?;
-            let right = label(&mut words)?;
-            let bottom = label(&mut words)?;
-            let left = label(&mut words)?;
-            let walkable = match words.next()? {
-                "floor" => true,
-                "wall" => false,
-                _ => return None,
-            };
-            room.tiles.push(Tile { top, right, bottom, left, walkable });
-        }
-        Some("row") => {
-            while let Some(word) = words.next() {
-                room.cells.push(word.parse().ok()?);
-            }
-        }
-        Some("entrance") => {
-            let x = number(&mut words)?;
-            let y = number(&mut words)?;
-            room.entrances.push(Place { x, y });
-        }
-        Some(_) => return None,
-    }
-    match words.next() {
-        None => Some(()),
-        Some(_) => None,
-    }
-}
 
 #[unconfined]
 fn main() -> u8 {
@@ -63,15 +13,13 @@ fn main() -> u8 {
         eprintln!("can't read the input");
         return 2;
     };
-    let mut room = Room { width: 0, height: 0, cells: Vec::new(), tiles: Vec::new(), entrances: Vec::new() };
-    let mut count = 0u64;
-    for line in text.lines() {
-        count = count.wrapping_add(1);
-        if read_line(&mut room, line).is_none() {
-            eprintln!("can't read line {count}: {line}");
+    let room = match room_text::read(&text) {
+        Ok(room) => room,
+        Err(line) => {
+            eprintln!("can't read line {line}");
             return 2;
         }
-    }
+    };
     if rooms::is_valid(&room) {
         println!("valid");
         0

@@ -1,18 +1,20 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+pub mod Listing
 pub mod Marks
 pub mod Rooms
 
-from RattleGenerated.Prelude use List, Some, false, inl, inr, length, refl, ℕ, ◌+◌, ◌-◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use List, Some, false, inl, inr, length, refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.rooms.crate.needs use
     entrances_are_open-returns-goal, entrances_are_seen-in_bounds-value-2-goal, entrances_are_seen-overflow_add-y-goal,
     entrances_are_seen-overflow_mul-y-goal, entrances_are_seen-returns-goal, fits-returns-then-not-fits_at-goal,
     fits_at-returns-then-bottom-top-goal, fits_at-returns-then-right-left-goal, is_connected-returns-goal,
-    is_well_formed-returns-goal, search-loop-waiting-init-goal, search-loop-waiting-preserved-goal,
+    is_well_formed-returns-goal, reachable-loop-x-preserved-goal, reachable-returns-goal, search-loop-waiting-init-goal, search-loop-waiting-preserved-goal,
     search-loop-waiting-smaller-goal, search-returns-clause-marks-goal
+from Rattle.rooms.crate.proofs.Listing use Listed, add, all_listed, pass
 from Rattle.rooms.crate.proofs.Marks use
     Down, Going, Left, Right, Turn, Up, at_first, at_last, left_to_do, look_at_side, look_costs, look_keeps, no_place,
     no_side, take_out, unseen, whole_turn
@@ -174,3 +176,40 @@ search-returns-clause-marks known =
     let empty : length known.loop-waiting.waiting ≡ 0 = known.pop.ensures.some known.in-None.is in
     at_last known.args.room.now known.args.start known.loop-waiting.seen known.loop-waiting.waiting
       known.loop-waiting.invariant.0 known.loop-waiting.invariant.1 empty
+
+-- The list of reachable places
+
+pub reachable-loop-x-preserved {𝓁} : reachable-loop-x-preserved-goal {𝓁}
+reachable-loop-x-preserved known =
+    let room = known.args.room.now in
+    let seen = known.search-seen.result in
+    let listed = known.loop-x.invariant in
+    let mark : get_elem? seen (known.loop-y.y * room.width + known.loop-x.x) ≡ Some known.element-value-2.value =
+      cc only (known.element-value-2.is, known.deref-2.ensures.value) in
+    let next : Listed room seen known.if-deref.places (known.loop-x.x + 1) known.loop-y.y =
+      elim known.if-deref.branch [
+      | inl way ↦
+          subst (λ places. Listed room seen places (known.loop-x.x + 1) known.loop-y.y)
+            (sym (way.places-is ∙ way.push.ensures.value))
+            (add room seen known.loop-x.places known.loop-x.x known.loop-y.y known.loop-x-test.is known.loop-y-test.is
+              (mark ∙ ap Some way.if-deref.is) listed)
+      | inr way ↦
+          subst (λ places. Listed room seen places (known.loop-x.x + 1) known.loop-y.y) (sym way.places-is)
+            (pass room seen known.loop-x.places known.loop-x.x known.loop-y.y (mark ∙ ap Some way.if-deref.is) listed)
+      ] in
+    subst (λ x. Listed room seen known.if-deref.places x known.loop-y.y) (sym known.x.is) next
+
+pub reachable-returns {𝓁} : reachable-returns-goal {𝓁}
+reachable-returns known =
+    let room = known.args.room.now in
+    let connected = known.requires.valid.2 in
+    let first = known.element-value.value in
+    let is_entrance : IsEntrance room first = (0, cc only (known.element-value.is, known.deref.ensures.value)) in
+    let marks = known.search-seen.ensures.marks in
+    let listed = all_listed room known.search-seen.result known.loop-y.places known.loop-y.y known.loop-y-test.is
+      known.loop-y.invariant in
+    (λ place.
+      (λ it. (first, is_entrance, (marks place).1 ((listed place).0 it)),
+        λ (entrance, one, walk). (listed place).1
+          ((marks place).0 (join (connected.2 first entrance is_entrance one) walk))),
+      known.loop-y.invariant.1)

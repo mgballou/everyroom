@@ -1,4 +1,5 @@
--- What a valid room is. This file and the contract of `is_valid` in src/lib.rt are all that has to be read.
+-- What a valid room is. This file and the contracts of `is_valid` and `reachable` in
+-- src/lib.rt are all that has to be read.
 -- It says nothing of how the check works. Places count from 0, and (0, 0) is the top left.
 --
 -- Cases that could have gone either way:
@@ -7,7 +8,7 @@
 -- * Floor that no entrance leads to is fine.
 -- * Nothing is asked of the labels on the outer border of the room.
 
-from RattleGenerated.Prelude use Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌⊎◌
+from RattleGenerated.Prelude use List, Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌⊎◌
 from Rattle.rooms.types use Place, Room, Tile
 from native.List use get_elem?
 
@@ -49,9 +50,12 @@ pub data Walk (room : Room) : Place → Place → Type 0 where
   stay : {a : Place} → CanStand room a → Walk room a a
   step : {a b c : Place} → CanStand room a → NextTo a b → Walk room b c → Walk room a c
 
+abbrev pub IsIn : List Place → Place → Type 0
+IsIn places place = (index : ℕ) × (get_elem? places index ≡ Some place)
+
 -- An entrance is any place where the player arrives or leaves: a door, a teleport pad, stairs, a ladder.
 abbrev pub IsEntrance : Room → Place → Type 0
-IsEntrance room place = (index : ℕ) × (get_elem? room.entrances index ≡ Some place)
+IsEntrance room place = IsIn room.entrances place
 
 -- There is an entrance, one can stand on each, and one can walk from each to each.
 abbrev pub Connected : Room → Type 0
@@ -62,3 +66,13 @@ Connected room =
 
 abbrev pub Valid : Room → Type 0
 Valid room = WellFormed room × Fits room × Connected room
+
+-- One can walk to the place from some entrance. In a valid room, that means from every entrance.
+abbrev pub CanReach : Room → Place → Type 0
+CanReach room place = (entrance : Place) × IsEntrance room entrance × Walk room entrance place
+
+-- The list has every place that one can reach and no other, and no place twice.
+abbrev pub JustReachable : Room → List Place → Type 0
+JustReachable room places =
+    ((place : Place) → (IsIn places place ↔ CanReach room place))
+    × ((i j : ℕ) (place : Place) → get_elem? places i ≡ Some place → get_elem? places j ≡ Some place → i ≡ j)

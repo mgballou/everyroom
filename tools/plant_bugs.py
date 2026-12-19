@@ -14,6 +14,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 COPY = HERE.parent / (HERE.name + "-bugs")
+PROGRAMS = ["check_room", "list_floor"]
 LIB = "rooms/src/lib.rt"
 MEANING = "rooms/specs/Meaning.antt"
 
@@ -46,9 +47,21 @@ CASES = [
     ("overflow", "width times height may wrap around", False, [(LIB,
         "match room.width.checked_mul(room.height)", "match Some(room.width.wrapping_mul(room.height))")]),
     ("endless", "the search never marks what it saw", False, [(LIB, "    seen[cell] = true;\n", "")]),
+    ("list-misses-row", "REACHABLE: the last row is never listed", False, [(LIB,
+        "    let mut places = Vec::new();\n    let mut y = 0;\n    while y < room.height {",
+        "    let mut places = Vec::new();\n    let mut y = 0;\n    while y + 1 < room.height {")]),
+    ("list-all-floor", "REACHABLE: lists sealed-off floor too", False, [(LIB,
+        "            if seen[y * room.width + x] {", "            if can_stand(room, Place { x, y }) {")]),
+    ("list-twice", "REACHABLE: lists each place twice", False, [(LIB,
+        "                places.push(Place { x, y });\n",
+        "                places.push(Place { x, y });\n                places.push(Place { x, y });\n")]),
+    ("list-swapped", "REACHABLE: swaps column and row", False, [(LIB,
+        "                places.push(Place { x, y });", "                places.push(Place { x: y, y: x });")]),
+    ("list-unchecked", "REACHABLE: the program lists floor for any room, valid or not", False, [("list_floor/src/main.rt",
+        "    if !rooms::is_valid(&room) {\n        eprintln!(\"not valid\");\n        return 1;\n    }\n", "")]),
     # A real bug that no contract covers, so the proof can't see it.
-    ("misread-text", "OUTSIDE THE CONTRACT: check_room reads a tile's labels in the wrong order", True, [
-        ("check_room/src/main.rt", "Tile { top, right, bottom, left, walkable }",
+    ("misread-text", "OUTSIDE THE CONTRACT: the text reader takes a tile's labels in the wrong order", True, [
+        ("room_text/src/lib.rt", "Tile { top, right, bottom, left, walkable }",
             "Tile { top, right: left, bottom, left: right, walkable }")]),
     # Not bugs in the code: changes to what is promised.
     ("one-way", "SPEC: promises only that a yes is right", True, [(LIB,
@@ -69,8 +82,8 @@ CASES = [
 ]
 
 
-def bazel(target):
-    run = subprocess.run(["bazel", "build", "--noshow_progress", target], cwd=COPY, capture_output=True, text=True)
+def bazel(*targets):
+    run = subprocess.run(["bazel", "build", "--noshow_progress", *targets], cwd=COPY, capture_output=True, text=True)
     return run.returncode, run.stdout + run.stderr
 
 
@@ -97,23 +110,21 @@ def main():
             text = (COPY / path).read_text()
             assert text.count(before) == 1, f"{name}: {path} has {text.count(before)} of: {before}"
             (COPY / path).write_text(text.replace(before, after))
-        code, log = bazel("//check_room")
+        code, log = bazel(*["//" + program for program in PROGRAMS])
         surprises += (code == 0) != should_pass
         print(f"\n== {name}: {what}\nproved build: exit {code}, {'PASSES' if code == 0 else 'REFUSED'}"
             + ("" if (code == 0) == should_pass else "  <-- not what was expected"))
         for line in what_failed(log) if code else []:
             print("  " + line)
-        # The same source with no proofs. Only this copy has such a target.
-        source = COPY / "unproved_copy"
-        shutil.copytree(COPY / "check_room", source)
-        rule = (source / "BUILD.bazel").read_text()
-        (source / "BUILD.bazel").write_text(rule.replace('name = "check_room",', 'name = "unproved_copy",\n    proved = False,'))
-        code, log = bazel("//unproved_copy")
+        # The same source with no proofs. Only this copy ever says `proved = False`.
+        for program in PROGRAMS:
+            rule = COPY / program / "BUILD.bazel"
+            rule.write_text(rule.read_text().replace("    deps = [", "    proved = False,\n    deps = [", 1))
+        code, log = bazel(*["//" + program for program in PROGRAMS])
         if code:
             print("unproved build: exit", code, *what_failed(log))
             continue
-        run = subprocess.run([sys.executable, HERE / "tools/compare.py", COPY / "bazel-bin/unproved_copy/unproved_copy"],
-            capture_output=True, text=True)
+        run = subprocess.run([sys.executable, HERE / "tools/compare.py"], cwd=COPY, capture_output=True, text=True)
         print("unproved, against the slow check: " + (run.stdout + run.stderr).strip().replace("\n", "\n    "), flush=True)
     print(f"\n{surprises} surprises")
     return 1 if surprises else 0

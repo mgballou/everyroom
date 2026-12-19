@@ -65,7 +65,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
    ```sh
    cd /content && tar -xzf rooms.tgz && cd rooms-src
    tools/setup_colab.sh
-   bazel build //check_room
+   bazel build //check_room //list_floor
    ```
 
    The setup and the first build take about three minutes. If it exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
@@ -73,7 +73,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
 3. Check the answers, and watch the planted bugs get refused:
 
    ```sh
-   python3 tools/compare.py bazel-bin/check_room/check_room 20000
+   python3 tools/compare.py 20000
    python3 tools/plant_bugs.py
    ```
 

@@ -1,0 +1,31 @@
+//! Reads a room as text from standard input, and prints the column and row of each place that one can walk to.
+//!
+//! It exits with 0 for a valid room, 1 for any other, and 2 for text that it can't read. The list is that of
+//! `rooms::reachable`, whose contract is proved. No contract covers how the text is read.
+
+#![targets("x86_64-linux")]
+
+use std::io;
+
+#[unconfined]
+fn main() -> u8 {
+    let Ok(text) = io::read_to_string(io::stdin()) else {
+        eprintln!("can't read the input");
+        return 2;
+    };
+    let room = match room_text::read(&text) {
+        Ok(room) => room,
+        Err(line) => {
+            eprintln!("can't read line {line}");
+            return 2;
+        }
+    };
+    if !rooms::is_valid(&room) {
+        eprintln!("not valid");
+        return 1;
+    }
+    for place in rooms::reachable(&room) {
+        println!("{} {}", place.x, place.y);
+    }
+    0
+}

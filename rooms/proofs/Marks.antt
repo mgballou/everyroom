@@ -8,25 +8,22 @@ from Rattle.core.specs.Lemmas.Unsafe.Elements use
     at_back, at_bound, at_end, at_front, at_set_other, at_set_same, at_take, same_or_not, with_last
 from Rattle.rooms.crate.proofs.Rooms use cell, cell_in_grid, one_more, same_cell, stands_first
 from Rattle.rooms.specs.Search use Looked, Seen
-from Rattle.rooms.specs.Meaning use CanStand, NextTo, Walk, WellFormed, stay, step
+from Rattle.rooms.specs.Meaning use CanStand, IsIn, NextTo, Walk, WellFormed, stay, step
 from Rattle.rooms.types use Place, Room
 from native.List use get_elem?, length-append, length-replicate, length-set, length-take, replicate, set
 from std.Path use ap, subst, subst₂, sym, ◌∙◌
 
-abbrev pub IsIn : List Place → Place → Type 0
-IsIn places place = (i : ℕ) × (get_elem? places i ≡ Some place)
-
-is_in_longer : (places : List Place) (last place : Place) → IsIn places place → IsIn (places ++ [ last ]) place
+pub is_in_longer : (places : List Place) (last place : Place) → IsIn places place → IsIn (places ++ [ last ]) place
 is_in_longer places last place (i, found) = (i, at_front places [ last ] i (at_bound places i found) ∙ found)
 
-is_last : (places : List Place) (last : Place) → IsIn (places ++ [ last ]) last
+pub is_last : (places : List Place) (last : Place) → IsIn (places ++ [ last ]) last
 is_last places last = (length places, at_end places last)
 
 only_one : (last place : Place) (j : ℕ) → get_elem? [ last ] j ≡ Some place → place ≡ last
 only_one last place zero found = cc only found
 only_one last place (suc j) found = absurd (cc only found)
 
-last_or_before : (places : List Place) (last place : Place)
+pub last_or_before : (places : List Place) (last place : Place)
     → IsIn (places ++ [ last ]) place
     → (place ≡ last) ⊎ IsIn places place
 last_or_before places last place (i, found) =

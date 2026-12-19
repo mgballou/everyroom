@@ -1,0 +1,120 @@
+-- Why `reachable` lists each marked place once. It goes row by row, and `Listed` is what stays true on the way.
+
+from RattleGenerated.Prelude use
+    Bool, List, Some, [], false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front
+from Rattle.rooms.crate.proofs.Marks use is_in_longer, is_last, last_or_before, nothing_waits
+from Rattle.rooms.specs.Meaning use IsIn
+from Rattle.rooms.specs.Search use Seen
+from Rattle.rooms.types use Place, Room
+from native.List use get_elem?, length-append
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- The place comes before (x, y), row by row.
+abbrev pub Earlier : Place → (x y : ℕ) → Type 0
+Earlier place x y = (place.y < y) ⊎ ((place.y ≡ y) × (place.x < x))
+
+abbrev pub Once : List Place → Type 0
+Once places =
+    (i j : ℕ) (place : Place) → get_elem? places i ≡ Some place → get_elem? places j ≡ Some place → i ≡ j
+
+-- So far, the list has the marked places before (x, y), and each once.
+abbrev pub Listed : Room → List Bool → List Place → (x y : ℕ) → Type 0
+Listed room seen places x y =
+    ((place : Place) → (IsIn places place ↔ (Seen room seen place × Earlier place x y))) × Once places
+
+pub none_listed : (room : Room) (seen : List Bool) → Listed room seen [] 0 0
+none_listed room seen =
+    (λ place. (λ it. absurd (nothing_waits place it), λ it. absurd (omega only it.1)),
+      λ i _ place found _. absurd (nothing_waits place (i, found)))
+
+-- Being before (x + 1, y) is being before (x, y), or at it.
+before_or_here : (place : Place) (x y : ℕ) → Earlier place (x + 1) y → Earlier place x y ⊎ ((place.x ≡ x) × (place.y ≡ y))
+before_or_here place x y (inl above) = inl (inl above)
+before_or_here place x y (inr (row, column)) =
+    let cases : (place.x < x) ⊎ (place.x ≡ x) = omega only column in
+    elim cases [ inl less ↦ inl (inr (row, less)) | inr same ↦ inr (same, row) ]
+
+later : (place : Place) (x y : ℕ) → Earlier place x y → Earlier place (x + 1) y
+later place x y (inl above) = inl above
+later place x y (inr (row, column)) = inr (row, omega only column)
+
+pub pass : (room : Room) (seen : List Bool) (places : List Place) (x y : ℕ)
+    → get_elem? seen (y * room.width + x) ≡ Some false
+    → Listed room seen places x y
+    → Listed room seen places (x + 1) y
+pass room seen places x y dark listed =
+    (λ place. (λ it. let old = (listed.0 place).0 it in (old.0, later place x y old.1),
+      λ it. elim (before_or_here place x y it.1) [
+        | inl before ↦ (listed.0 place).1 (it.0, before)
+        | inr here ↦
+            let lit : get_elem? seen (y * room.width + x) ≡ Some true =
+              subst (λ x. get_elem? seen (y * room.width + x) ≡ Some true) here.0
+                (subst (λ y. get_elem? seen (y * room.width + place.x) ≡ Some true) here.1 it.0.2) in
+            absurd (cc only (lit, dark))
+      ]), listed.1)
+
+pub add : (room : Room) (seen : List Bool) (places : List Place) (x y : ℕ)
+    → x < room.width
+    → y < room.height
+    → get_elem? seen (y * room.width + x) ≡ Some true
+    → Listed room seen places x y
+    → Listed room seen (places ++ [ record { x = x; y = y } ]) (x + 1) y
+add room seen places x y column row lit listed = (λ place. (λ it. to place it, λ it. from_marks place it), once)
+  where
+    here : Place
+    here = record { x = x; y = y }
+    to : (place : Place) → IsIn (places ++ [ here ]) place → Seen room seen place × Earlier place (x + 1) y
+    to place it = elim (last_or_before places here place it) [
+      | inl same ↦ subst (λ place. Seen room seen place × Earlier place (x + 1) y) (sym same)
+          ((column, row, lit), inr (refl, omega))
+      | inr old ↦ let marked = (listed.0 place).0 old in (marked.0, later place x y marked.1)
+    ]
+    from_marks : (place : Place) → Seen room seen place × Earlier place (x + 1) y → IsIn (places ++ [ here ]) place
+    from_marks place it = elim (before_or_here place x y it.1) [
+      | inl before ↦ is_in_longer places here place ((listed.0 place).1 (it.0, before))
+      | inr same ↦
+          let is_here : place ≡ here = λ i. record { x = same.0 i; y = same.1 i } in
+          subst (IsIn (places ++ [ here ])) (sym is_here) (is_last places here)
+    ]
+    -- The new place isn't in the old list, since nothing there is at (x, y).
+    new : ¬ (IsIn places here)
+    new it = let old = ((listed.0 here).0 it).1 in absurd (omega only old)
+    where_it_is : (i : ℕ) (place : Place) → get_elem? (places ++ [ here ]) i ≡ Some place
+        → (get_elem? places i ≡ Some place) ⊎ ((i ≡ length places) × (place ≡ here))
+    where_it_is i place found =
+        let inside = at_bound (places ++ [ here ]) i found in
+        let cases : (i < length places) ⊎ (i ≡ length places) = omega only (inside, length-append places [ here ]) in
+        elim cases [
+        | inl front ↦ inl (sym (at_front places [ here ] i front) ∙ found)
+        | inr last ↦
+            let at_last = at_end places here in
+            let found_last = subst (λ i. get_elem? (places ++ [ here ]) i ≡ Some place) last found in
+            inr (last, cc only (at_last, found_last))
+        ]
+    once : Once (places ++ [ here ])
+    once i j place one two = elim (where_it_is i place one) [
+      | inl old ↦ elim (where_it_is j place two) [
+        | inl too ↦ listed.1 i j place old too
+        | inr last ↦ absurd (new (i, subst (λ place. get_elem? places i ≡ Some place) last.1 old))
+      ]
+      | inr last ↦ elim (where_it_is j place two) [
+        | inl old ↦ absurd (new (j, subst (λ place. get_elem? places j ≡ Some place) last.1 old))
+        | inr too ↦ last.0 ∙ sym too.0
+      ]
+    ]
+
+pub next_row : (room : Room) (seen : List Bool) (places : List Place) (x y : ℕ)
+    → room.width ≤ x
+    → Listed room seen places x y
+    → Listed room seen places 0 (y + 1)
+next_row room seen places x y whole listed =
+    (λ place. (λ it. let old = (listed.0 place).0 it in (old.0, inl (omega only old.1)),
+      λ it. (listed.0 place).1 (it.0, omega only (it.1, it.0.0, whole))), listed.1)
+
+pub all_listed : (room : Room) (seen : List Bool) (places : List Place) (y : ℕ)
+    → room.height ≤ y
+    → Listed room seen places 0 y
+    → (place : Place) → IsIn places place ↔ Seen room seen place
+all_listed room seen places y whole listed place =
+    (λ it. ((listed.0 place).0 it).0, λ it. (listed.0 place).1 (it, inl (omega only (it.1, whole))))

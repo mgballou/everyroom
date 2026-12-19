@@ -1,4 +1,4 @@
-//! Says whether a room made of tiles is valid. `is_valid` is the whole interface.
+//! Says whether a room made of tiles is valid, and where one can walk in it. `is_valid` and `reachable` are the whole interface.
 
 #![targets("x86_64-linux")]
 #![total]
@@ -35,6 +35,28 @@ pub fn is_valid(room: &Room) -> bool
     ensures { result ≡ true ↔ specs.Valid room.now }
 {
     is_well_formed(room) && fits(room) && is_connected(room)
+}
+
+/// Gives the places that one can walk to from the entrances of a valid room: all of them, no others, and each once.
+/// They come row by row from the top left. It always answers, as `is_valid` does.
+pub fn reachable(room: &Room) -> Vec<Place>
+    requires valid { specs.Valid room.now }
+    ensures { specs.JustReachable room.now result }
+{
+    let seen = search(room, room.entrances[0]);
+    let mut places = Vec::new();
+    let mut y = 0;
+    while y < room.height {
+        let mut x = 0;
+        while x < room.width {
+            if seen[y * room.width + x] {
+                places.push(Place { x, y });
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    places
 }
 
 /// Answers yes exactly when the grid has the right number of cells, and each names a tile of the set.

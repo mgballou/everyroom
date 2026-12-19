@@ -1,0 +1,69 @@
+//! The text form of a room, which every program here shares. README.md describes it.
+//!
+//! No contract covers how this file reads text. Its proof says only that it's memory safe.
+
+#![targets("x86_64-linux")]
+
+use rooms::{Place, Room, Tile};
+use std::str::SplitWhitespace;
+
+/// Reads a room. If it can't, it gives the number of the first bad line, from 1.
+pub fn read(text: &str) -> Result<Room, u64> {
+    let mut room = Room { width: 0, height: 0, cells: Vec::new(), tiles: Vec::new(), entrances: Vec::new() };
+    let mut count = 0u64;
+    for line in text.lines() {
+        count = count.wrapping_add(1);
+        if read_line(&mut room, line).is_none() {
+            return Err(count);
+        }
+    }
+    Ok(room)
+}
+
+fn number(words: &mut SplitWhitespace<'_>) -> Option<usize> {
+    words.next()?.parse().ok()
+}
+
+fn label(words: &mut SplitWhitespace<'_>) -> Option<u32> {
+    words.next()?.parse().ok()
+}
+
+/// Adds what one line says. `None` means that the line makes no sense.
+fn read_line(room: &mut Room, line: &str) -> Option<()> {
+    let mut words = line.split_whitespace();
+    match words.next() {
+        None => return Some(()),
+        Some("#") => return Some(()),
+        Some("size") => {
+            room.width = number(&mut words)?;
+            room.height = number(&mut words)?;
+        }
+        Some("tile") => {
+            let top = label(&mut words)?;
+            let right = label(&mut words)?;
+            let bottom = label(&mut words)?;
+            let left = label(&mut words)?;
+            let walkable = match words.next()? {
+                "floor" => true,
+                "wall" => false,
+                _ => return None,
+            };
+            room.tiles.push(Tile { top, right, bottom, left, walkable });
+        }
+        Some("row") => {
+            while let Some(word) = words.next() {
+                room.cells.push(word.parse().ok()?);
+            }
+        }
+        Some("entrance") => {
+            let x = number(&mut words)?;
+            let y = number(&mut words)?;
+            room.entrances.push(Place { x, y });
+        }
+        Some(_) => return None,
+    }
+    match words.next() {
+        None => Some(()),
+        Some(_) => None,
+    }
+}
