@@ -4,20 +4,31 @@
 
 #![targets("x86_64-linux")]
 
+use builder::Pins;
 use rooms::{Place, Room, Tile};
 use std::str::SplitWhitespace;
 
-/// Reads a room. If it can't, it gives the number of the first bad line, from 1.
-pub fn read(text: &str) -> Result<Room, u64> {
-    let mut room = Room { width: 0, height: 0, cells: Vec::new(), tiles: Vec::new(), entrances: Vec::new() };
+/// What the text says: a room, and how to build one like it.
+#[derive(Drop)]
+pub struct Sheet {
+    pub room: Room,
+    pub seed: u64,
+    pub retries: u32,
+    pub pins: Pins,
+}
+
+/// Reads a sheet. If it can't, it gives the number of the first bad line, from 1.
+pub fn read(text: &str) -> Result<Sheet, u64> {
+    let room = Room { width: 0, height: 0, cells: Vec::new(), tiles: Vec::new(), entrances: Vec::new() };
+    let mut sheet = Sheet { room, seed: 0, retries: 20, pins: Pins::Paths };
     let mut count = 0u64;
     for line in text.lines() {
         count = count.wrapping_add(1);
-        if read_line(&mut room, line).is_none() {
+        if read_line(&mut sheet, line).is_none() {
             return Err(count);
         }
     }
-    Ok(room)
+    Ok(sheet)
 }
 
 fn number(words: &mut SplitWhitespace<'_>) -> Option<usize> {
@@ -29,7 +40,8 @@ fn label(words: &mut SplitWhitespace<'_>) -> Option<u32> {
 }
 
 /// Adds what one line says. `None` means that the line makes no sense.
-fn read_line(room: &mut Room, line: &str) -> Option<()> {
+fn read_line(sheet: &mut Sheet, line: &str) -> Option<()> {
+    let room = &mut sheet.room;
     let mut words = line.split_whitespace();
     match words.next() {
         None => return Some(()),
@@ -48,7 +60,11 @@ fn read_line(room: &mut Room, line: &str) -> Option<()> {
                 "wall" => false,
                 _ => return None,
             };
-            room.tiles.push(Tile { top, right, bottom, left, walkable });
+            let weight = match words.next() {
+                None => 1,
+                Some(word) => word.parse().ok()?,
+            };
+            room.tiles.push(Tile { top, right, bottom, left, walkable, weight });
         }
         Some("row") => {
             while let Some(word) = words.next() {
@@ -60,10 +76,44 @@ fn read_line(room: &mut Room, line: &str) -> Option<()> {
             let y = number(&mut words)?;
             room.entrances.push(Place { x, y });
         }
+        Some("seed") => sheet.seed = words.next()?.parse().ok()?,
+        Some("retries") => sheet.retries = words.next()?.parse().ok()?,
+        Some("pins") => {
+            sheet.pins = match words.next()? {
+                "nothing" => Pins::Nothing,
+                "entrances" => Pins::Entrances,
+                "paths" => Pins::Paths,
+                _ => return None,
+            };
+        }
         Some(_) => return None,
     }
     match words.next() {
         None => Some(()),
         Some(_) => None,
     }
+}
+
+/// Writes a room as text that `read` takes.
+pub fn write(room: &Room) -> String {
+    let mut text = format!("size {} {}\n", room.width, room.height);
+    for tile in room.tiles.iter() {
+        let kind = if tile.walkable { "floor" } else { "wall" };
+        let labels = format!("{} {} {} {}", tile.top, tile.right, tile.bottom, tile.left);
+        text.push_str(&format!("tile {labels} {kind} {}\n", tile.weight));
+    }
+    let mut column = 0usize;
+    for cell in room.cells.iter() {
+        text.push_str(if column == 0 { "row " } else { " " });
+        text.push_str(&cell.to_string());
+        column = column.wrapping_add(1);
+        if column == room.width {
+            text.push_str("\n");
+            column = 0;
+        }
+    }
+    for entrance in room.entrances.iter() {
+        text.push_str(&format!("entrance {} {}\n", entrance.x, entrance.y));
+    }
+    text
 }

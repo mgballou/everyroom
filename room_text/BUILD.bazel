@@ -4,6 +4,7 @@ rattle_library(
     name = "room_text",
     visibility = ["//visibility:public"],
     deps = [
+        "//builder",
         "//rooms",
         "@rattle//library/std",
     ],

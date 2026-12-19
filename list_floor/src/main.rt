@@ -14,7 +14,7 @@ fn main() -> u8 {
         return 2;
     };
     let room = match room_text::read(&text) {
-        Ok(room) => room,
+        Ok(sheet) => sheet.room,
         Err(line) => {
             eprintln!("can't read line {line}");
             return 2;

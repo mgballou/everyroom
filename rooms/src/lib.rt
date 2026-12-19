@@ -11,6 +11,8 @@ pub struct Tile {
     pub bottom: u32,
     pub left: u32,
     pub walkable: bool,
+    /// How often the builder chooses this tile, next to the others that fit. Nothing here looks at it.
+    pub weight: u32,
 }
 
 /// Column `x` of row `y`, both from 0.

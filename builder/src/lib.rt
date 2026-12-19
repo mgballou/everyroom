@@ -1,0 +1,387 @@
+//! Builds a room by wave function collapse. `build` is the whole interface.
+//!
+//! The idea is Maxim Gumin's: https://github.com/mxgmn/WaveFunctionCollapse (MIT). This code is our own.
+//!
+//! `rooms::is_valid` looks at each room before `build` gives it, so the solver below needs no proof that its tiles
+//! fit. What is proved of the solver is that it never panics and always ends. So it reads its tables with `get`, and
+//! counts with operations that wrap: a wrong index could only lose a room, and never let a bad one through.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use rooms::{Place, Room, Tile};
+
+/// How much the builder settles before it starts to choose tiles.
+#[derive(Clone, Copy)]
+pub enum Pins {
+    /// Nothing. This is plain wave function collapse.
+    Nothing,
+    /// Each entrance gets a tile that one can walk on.
+    Entrances,
+    /// So does each place on a winding path from each entrance to the next.
+    Paths,
+}
+
+#[derive(Drop)]
+pub struct Order {
+    pub width: usize,
+    pub height: usize,
+    /// Each tile's `weight` says how often to choose it, next to the others that fit.
+    pub tiles: Vec<Tile>,
+    pub entrances: Vec<Place>,
+    /// Another seed gives another room.
+    pub seed: u64,
+    /// How many times to start over, at most.
+    pub retries: u32,
+    pub pins: Pins,
+}
+
+#[derive(Drop)]
+pub struct Built {
+    pub room: Option<Room>,
+    /// How many tries ended at a place that no tile fits.
+    pub stuck: u32,
+    /// How many tries gave a room that isn't valid, most often because one can't walk between its entrances.
+    pub refused: u32,
+}
+
+/// More work than this gets no room. It's enough for 256 x 256 places and 64 tiles.
+const MOST_PLACES: usize = 65_536;
+const MOST_OPTIONS: usize = 4_194_304;
+
+/// Gives a room as ordered, or none. It always answers: it doesn't panic, and it ends.
+pub fn build(order: Order) -> Built
+    ensures { specs.NoneOrAsOrdered order result.room }
+{
+    let mut dice = Dice { state: order.seed };
+    let mut stuck = 0u32;
+    let mut refused = 0u32;
+    let mut left = order.retries;
+    let mut room = Room {
+        width: order.width,
+        height: order.height,
+        cells: Vec::new(),
+        tiles: order.tiles,
+        entrances: order.entrances,
+    };
+    loop {
+        match solve(&room, order.pins, &mut dice) {
+            None => stuck = stuck.wrapping_add(1),
+            Some(cells) => {
+                room.cells = cells;
+                if rooms::is_valid(&room) {
+                    return Built { room: Some(room), stuck, refused };
+                }
+                refused = refused.wrapping_add(1);
+            }
+        }
+        if left == 0 {
+            return Built { room: None, stuck, refused };
+        }
+        left -= 1;
+    }
+}
+
+/// Numbers that look random, and depend only on the seed. This is Sebastiano Vigna's SplitMix64 (public domain).
+#[derive(Drop)]
+struct Dice {
+    state: u64,
+}
+
+impl Dice {
+    fn roll(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9e3779b97f4a7c15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        z ^ (z >> 31)
+    }
+
+    /// A number below `count`, or 0 if that is 0.
+    fn below(&mut self, count: u64) -> u64 {
+        if count == 0 {
+            return 0;
+        }
+        self.roll() % count
+    }
+}
+
+/// What may still stand at each place: one `bool` for each place and tile.
+#[derive(Drop)]
+struct Wave {
+    width: usize,
+    height: usize,
+    kinds: usize,
+    options: Vec<bool>,
+    /// How many options each place has left.
+    counts: Vec<usize>,
+}
+
+impl Wave {
+    fn cell(&self, at: Place) -> usize {
+        at.y.wrapping_mul(self.width).wrapping_add(at.x)
+    }
+
+    fn may_be(&self, at: Place, kind: usize) -> bool {
+        match self.options.get(self.cell(at).wrapping_mul(self.kinds).wrapping_add(kind)) {
+            Some(option) => *option,
+            None => false,
+        }
+    }
+
+    fn count(&self, at: Place) -> usize {
+        match self.counts.get(self.cell(at)) {
+            Some(count) => *count,
+            None => 0,
+        }
+    }
+
+    fn rule_out(&mut self, at: Place, kind: usize) {
+        if !self.may_be(at, kind) {
+            return;
+        }
+        let cell = self.cell(at);
+        if let Some(option) = self.options.get_mut(cell.wrapping_mul(self.kinds).wrapping_add(kind)) {
+            *option = false;
+        }
+        if let Some(count) = self.counts.get_mut(cell) {
+            *count = count.wrapping_sub(1);
+        }
+    }
+
+    /// The place next to this one, if it is on the grid. The sides are top, right, bottom and left.
+    fn beside(&self, at: Place, side: u8) -> Option<Place> {
+        let next = match side {
+            0 => Place { x: at.x, y: at.y.wrapping_sub(1) },
+            1 => Place { x: at.x.wrapping_add(1), y: at.y },
+            2 => Place { x: at.x, y: at.y.wrapping_add(1) },
+            _ => Place { x: at.x.wrapping_sub(1), y: at.y },
+        };
+        if next.x < self.width && next.y < self.height { Some(next) } else { None }
+    }
+}
+
+/// One try. It gives a tile for each place, or none if it gets stuck.
+fn solve(room: &Room, pins: Pins, dice: &mut Dice) -> Option<Vec<usize>> {
+    let size = room.width.checked_mul(room.height)?;
+    let kinds = room.tiles.len();
+    if size > MOST_PLACES || size.checked_mul(kinds)? > MOST_OPTIONS {
+        return None;
+    }
+    let mut wave = Wave {
+        width: room.width,
+        height: room.height,
+        kinds,
+        options: vec![true; size * kinds],
+        counts: vec![kinds; size],
+    };
+    match pins {
+        Pins::Nothing => {}
+        Pins::Entrances => pin_entrances(room, &mut wave),
+        Pins::Paths => {
+            pin_entrances(room, &mut wave);
+            pin_paths(room, &mut wave, dice);
+        }
+    }
+    // Some tiles may fit nothing at all, so look at every place once before the first choice.
+    let mut changed = Vec::new();
+    for y in 0..room.height {
+        for x in 0..room.width {
+            changed.push(Place { x, y });
+        }
+    }
+    if !settle(room, &mut wave, &mut changed) {
+        return None;
+    }
+    for _ in 0..size {
+        let Some(at) = fewest_options(&wave, dice) else {
+            break;
+        };
+        let kind = choose(room, &wave, at, dice);
+        for other in 0..kinds {
+            if other != kind {
+                wave.rule_out(at, other);
+            }
+        }
+        changed.push(at);
+        if !settle(room, &mut wave, &mut changed) {
+            return None;
+        }
+    }
+    read_out(&wave)
+}
+
+fn pin(room: &Room, wave: &mut Wave, at: Place) {
+    for kind in 0..wave.kinds {
+        if let Some(tile) = room.tiles.get(kind) {
+            if !tile.walkable {
+                wave.rule_out(at, kind);
+            }
+        }
+    }
+}
+
+fn pin_entrances(room: &Room, wave: &mut Wave) {
+    for entrance in room.entrances.iter() {
+        if entrance.x < room.width && entrance.y < room.height {
+            pin(room, wave, *entrance);
+        }
+    }
+}
+
+/// Pins a path from each entrance to the next. Each step goes nearer, and the dice say which way.
+fn pin_paths(room: &Room, wave: &mut Wave, dice: &mut Dice) {
+    let mut last = None;
+    for entrance in room.entrances.iter() {
+        let goal = *entrance;
+        if goal.x >= room.width || goal.y >= room.height {
+            return;
+        }
+        if let Some(start) = last {
+            pin_path(room, wave, start, goal, dice);
+        }
+        last = Some(goal);
+    }
+}
+
+fn pin_path(room: &Room, wave: &mut Wave, start: Place, goal: Place, dice: &mut Dice) {
+    let mut at = start;
+    let steps = at.x.abs_diff(goal.x).wrapping_add(at.y.abs_diff(goal.y));
+    for _ in 0..steps {
+        let across = at.x.abs_diff(goal.x) as u64;
+        let down = at.y.abs_diff(goal.y) as u64;
+        if dice.below(across.wrapping_add(down)) < across {
+            at.x = if at.x < goal.x { at.x.wrapping_add(1) } else { at.x.wrapping_sub(1) };
+        } else {
+            at.y = if at.y < goal.y { at.y.wrapping_add(1) } else { at.y.wrapping_sub(1) };
+        }
+        pin(room, wave, at);
+    }
+}
+
+/// Takes the options that no longer fit away from the neighbors of each changed place, then from their neighbors, and
+/// so on. It gives false if some place has no option left.
+fn settle(room: &Room, wave: &mut Wave, changed: &mut Vec<Place>) -> bool {
+    // A place goes on the list at the start, or when it loses an option. So this many turns are enough.
+    let turns = wave.options.len().wrapping_add(wave.counts.len()).wrapping_add(1);
+    for _ in 0..turns {
+        let Some(at) = changed.pop() else {
+            return true;
+        };
+        if wave.count(at) == 0 {
+            return false;
+        }
+        for side in 0..4u8 {
+            let Some(next) = wave.beside(at, side) else {
+                continue;
+            };
+            let before = wave.count(next);
+            for kind in 0..wave.kinds {
+                if wave.may_be(next, kind) && !some_option_fits(room, wave, at, side, kind) {
+                    wave.rule_out(next, kind);
+                }
+            }
+            if wave.count(next) != before {
+                changed.push(next);
+            }
+        }
+    }
+    false
+}
+
+/// Whether some tile that may stand at `at` fits this kind on the given side of it.
+fn some_option_fits(room: &Room, wave: &Wave, at: Place, side: u8, kind: usize) -> bool {
+    let Some(next) = room.tiles.get(kind) else {
+        return false;
+    };
+    for here in 0..wave.kinds {
+        if wave.may_be(at, here) {
+            if let Some(tile) = room.tiles.get(here) {
+                let same = match side {
+                    0 => tile.top == next.bottom,
+                    1 => tile.right == next.left,
+                    2 => tile.bottom == next.top,
+                    _ => tile.left == next.right,
+                };
+                if same {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Of the places with a choice left, one of those with the fewest options. The dice break ties.
+fn fewest_options(wave: &Wave, dice: &mut Dice) -> Option<Place> {
+    let mut fewest = usize::MAX;
+    let mut ties = 0u64;
+    for count in wave.counts.iter() {
+        if *count > 1 && *count < fewest {
+            fewest = *count;
+            ties = 0;
+        }
+        if *count == fewest {
+            ties = ties.wrapping_add(1);
+        }
+    }
+    let mut skip = dice.below(ties);
+    for y in 0..wave.height {
+        for x in 0..wave.width {
+            if wave.count(Place { x, y }) == fewest {
+                if skip == 0 {
+                    return Some(Place { x, y });
+                }
+                skip = skip.wrapping_sub(1);
+            }
+        }
+    }
+    None
+}
+
+/// Chooses a tile for the place by weight. If each weight left is 0, it takes the first.
+fn choose(room: &Room, wave: &Wave, at: Place, dice: &mut Dice) -> usize {
+    let mut total = 0u64;
+    for kind in 0..wave.kinds {
+        if wave.may_be(at, kind) {
+            if let Some(tile) = room.tiles.get(kind) {
+                total = total.wrapping_add(tile.weight as u64);
+            }
+        }
+    }
+    let mut roll = dice.below(total);
+    let mut first = None;
+    for kind in 0..wave.kinds {
+        if wave.may_be(at, kind) {
+            if let Some(tile) = room.tiles.get(kind) {
+                let weight = tile.weight as u64;
+                if roll < weight {
+                    return kind;
+                }
+                roll = roll.wrapping_sub(weight);
+                if first.is_none() {
+                    first = Some(kind);
+                }
+            }
+        }
+    }
+    first.unwrap_or(0)
+}
+
+/// The one tile left at each place.
+fn read_out(wave: &Wave) -> Option<Vec<usize>> {
+    let mut cells = Vec::new();
+    for y in 0..wave.height {
+        for x in 0..wave.width {
+            let at = Place { x, y };
+            let mut found = None;
+            for kind in 0..wave.kinds {
+                if wave.may_be(at, kind) {
+                    found = Some(kind);
+                }
+            }
+            cells.push(found?);
+        }
+    }
+    Some(cells)
+}

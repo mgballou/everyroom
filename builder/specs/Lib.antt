@@ -1,0 +1,19 @@
+-- What the builder promises of a room that it gives. rooms/specs/Meaning.antt says what `Valid` means.
+
+from RattleGenerated.Prelude use Option, Some, ◌≡◌
+from Rattle.builder.types use Order
+from Rattle.rooms.specs.Meaning use Valid
+from Rattle.rooms.types use Room
+
+-- The room is valid, and has the size, the tile set and the entrances that were asked for.
+abbrev pub AsOrdered : Order → Room → Type 0
+AsOrdered order room =
+    Valid room
+    × (room.width ≡ order.width)
+    × (room.height ≡ order.height)
+    × (room.tiles ≡ order.tiles)
+    × (room.entrances ≡ order.entrances)
+
+-- The answer may be none. If it is a room, the room is as ordered.
+abbrev pub NoneOrAsOrdered : Order → Option Room → Type 0
+NoneOrAsOrdered order answer = (room : Room) → answer ≡ Some room → AsOrdered order room

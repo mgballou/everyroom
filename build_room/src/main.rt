@@ -1,0 +1,41 @@
+//! Reads an order as text from standard input, builds a room, and prints it as text that `check_room` reads.
+//!
+//! It exits with 0 for a room, 1 for none, and 2 for text that it can't read. The room is that of `builder::build`,
+//! whose contract is proved. No contract covers how the text is read or printed.
+
+#![targets("x86_64-linux")]
+
+use builder::Order;
+use std::io;
+
+#[unconfined]
+fn main() -> u8 {
+    let Ok(text) = io::read_to_string(io::stdin()) else {
+        eprintln!("can't read the input");
+        return 2;
+    };
+    let sheet = match room_text::read(&text) {
+        Ok(sheet) => sheet,
+        Err(line) => {
+            eprintln!("can't read line {line}");
+            return 2;
+        }
+    };
+    let seed = sheet.seed;
+    let built = builder::build(Order {
+        width: sheet.room.width,
+        height: sheet.room.height,
+        tiles: sheet.room.tiles,
+        entrances: sheet.room.entrances,
+        seed,
+        retries: sheet.retries,
+        pins: sheet.pins,
+    });
+    println!("# seed {seed}: {} tries got stuck and {} gave a room that isn't valid", built.stuck, built.refused);
+    let Some(room) = built.room else {
+        println!("# no room");
+        return 1;
+    };
+    print!("{}", room_text::write(&room));
+    0
+}
