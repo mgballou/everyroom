@@ -1,0 +1,43 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use length, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌
+from Rattle.rooms.crate.given use
+    doors_are_open-given, doors_are_seen-given, fits-given, is_well_formed-given, search-given
+from Rattle.rooms.crate.proofs.Marks use Going, left_to_do, no_place
+from Rattle.rooms.crate.proofs.Rooms use Before
+from Rattle.rooms.specs.Search use Seen
+from Rattle.rooms.specs.Meaning use CanStand, FitsAt
+
+abbrev pub is_well_formed {𝓁} : is_well_formed-given {𝓁, _}
+is_well_formed = record {
+  loop-i = λ now. Before now.room.now.cells (λ number. number < length now.room.now.tiles) now.i;
+  loop-i-measure = λ now. length now.room.cells - now.i;
+}
+
+abbrev pub fits {𝓁} : fits-given {𝓁, _}
+fits = record {
+  loop-y = λ now. (x y : ℕ) → y < now.y → FitsAt now.room.now x y;
+  loop-y-measure = λ now. now.room.height - now.y;
+  loop-x = λ now. (x : ℕ) → x < now.x → FitsAt now.room.now x now.y;
+  loop-x-measure = λ now. now.room.width - now.x;
+}
+
+abbrev pub doors_are_open {𝓁} : doors_are_open-given {𝓁, _}
+doors_are_open = record {
+  loop-i = λ now. Before now.room.now.doors (CanStand now.room.now) now.i;
+  loop-i-measure = λ now. length now.room.doors - now.i;
+}
+
+abbrev pub doors_are_seen {𝓁} : doors_are_seen-given {𝓁, _}
+doors_are_seen = record {
+  loop-i = λ now. Before now.room.now.doors (Seen now.room.now now.seen.now) now.i;
+  loop-i-measure = λ now. length now.room.doors - now.i;
+}
+
+abbrev pub search {𝓁} : search-given {𝓁, _}
+search = record {
+  loop-waiting = λ now.
+      Going now.room.now now.start no_place now.seen now.waiting × Seen now.room.now now.seen now.start;
+  loop-waiting-measure = λ now. left_to_do now.seen now.waiting;
+}

@@ -1,0 +1,111 @@
+-- Facts about rooms, tiles and walks, with no word about the code.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌<◌, ◌↔◌, ◌∷◌, ◌≡◌,
+    ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use has_some
+from Rattle.rooms.specs.Meaning use CanStand, NextTo, TileAt, Walk, WellFormed, stay, step
+from Rattle.rooms.types use Place, Room, Tile
+from native.List use get_elem?
+from native.Nat use mul-le-mul_right
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- Answers
+
+pub yes : {P : Type 0} → P → (true ≡ true) ↔ P
+yes p = (λ _. p, λ _. refl)
+
+pub no : {P : Type 0} → (P → ⊥) → (false ≡ true) ↔ P
+no never = (λ e. absurd (cc only e), λ p. absurd (never p))
+
+pub not_both : {answer : Bool} {P : Type 0} → (answer ≡ true) ↔ P → answer ≡ false → P → ⊥
+not_both means is p = cc only (is, means.1 p)
+
+-- A fact that holds of each item before a position
+
+abbrev pub Before : {A : Type 0} → List A → (A → Type 0) → ℕ → Type 0
+Before {A} items Holds i = (j : ℕ) (item : A) → j < i → get_elem? items j ≡ Some item → Holds item
+
+pub before_none : {A : Type 0} (items : List A) (Holds : A → Type 0) → Before items Holds 0
+before_none _ _ j _ early _ = absurd (omega only early)
+
+pub before_next : {A : Type 0} (items : List A) (Holds : A → Type 0) (i : ℕ) {next : ℕ} {value : A}
+    → Before items Holds i
+    → next ≡ i + 1
+    → get_elem? items i ≡ Some value
+    → Holds value
+    → Before items Holds next
+before_next items Holds i {value = value} before is_next is holds j item early found =
+    let cases : (j < i) ⊎ (j ≡ i) = omega only (early, is_next) in
+    elim cases [
+    | inl less ↦ before j item less found
+    | inr same ↦
+        let one : value ≡ item = cc only (is, found, ap (get_elem? items) same) in
+        subst Holds one holds
+    ]
+
+-- The grid
+
+abbrev pub cell : Room → Place → ℕ
+cell room place = place.y * room.width + place.x
+
+pub in_grid : (width height x y : ℕ) → x < width → y < height → y * width + x < width * height
+in_grid width height x y column row =
+    let rows : suc y * width ≤ height * width = mul-le-mul_right width row in
+    omega only (rows, column)
+
+earlier_row : (width x y x' y' : ℕ) → x < width → y < y' → y * width + x < y' * width + x'
+earlier_row width x y x' y' column row =
+    let rows : suc y * width ≤ y' * width = mul-le-mul_right width row in
+    omega only (rows, column)
+
+pub same_cell : (room : Room) (a b : Place)
+    → a.x < room.width
+    → b.x < room.width
+    → cell room a ≡ cell room b
+    → a ≡ b
+same_cell room a b in_a in_b same =
+    let cases : (a.y < b.y) ⊎ ((b.y < a.y) ⊎ (a.y ≡ b.y)) = omega in
+    elim cases [
+    | inl less ↦
+        let off = earlier_row room.width a.x a.y b.x b.y in_a less in absurd (omega only (off, same))
+    | inr (inl more) ↦
+        let off = earlier_row room.width b.x b.y a.x a.y in_b more in absurd (omega only (off, same))
+    | inr (inr row) ↦
+        let rows = ap (λ y. y * room.width) row in
+        let column : a.x ≡ b.x = omega only (rows, same) in
+        λ i. record { x = column i; y = row i }
+    ]
+
+pub cell_in_grid : (room : Room) (x y : ℕ) → WellFormed room → x < room.width → y < room.height
+    → y * room.width + x < length room.cells
+cell_in_grid room x y formed column row =
+    let inside = in_grid room.width room.height x y column row in omega only (inside, formed.0)
+
+pub same_tile : (room : Room) (x y : ℕ) (a b : Tile) → TileAt room x y a → TileAt room x y b → a ≡ b
+same_tile room x y a b one other = cc only (one.2.1, one.2.2, other.2.1, other.2.2)
+
+-- Walks
+
+pub turn : (a b : Place) → NextTo a b → NextTo b a
+turn a b (inl (row, inl right)) = inl (sym row, inr right)
+turn a b (inl (row, inr left)) = inl (sym row, inl left)
+turn a b (inr (column, inl down)) = inr (sym column, inr down)
+turn a b (inr (column, inr up)) = inr (sym column, inl up)
+
+pub stands_first : {room : Room} {a b : Place} → Walk room a b → CanStand room a
+stands_first (stay stands) = stands
+stands_first (step stands _ _) = stands
+
+pub one_more : {room : Room} {a b c : Place} → Walk room a b → NextTo b c → CanStand room c → Walk room a c
+one_more (stay stands) next last = step stands next (stay last)
+one_more (step stands next walk) after last = step stands next (one_more walk after last)
+
+pub back : {room : Room} {a b : Place} → Walk room a b → Walk room b a
+back (stay stands) = stay stands
+back (step {a = a} {b = b} stands next walk) = one_more (back walk) (turn a b next) stands
+
+pub join : {room : Room} {a b c : Place} → Walk room a b → Walk room b c → Walk room a c
+join (stay _) then = then
+join (step stands next walk) then = step stands next (join walk then)

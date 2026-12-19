@@ -1,0 +1,21 @@
+-- What the private functions promise each other about the search. To trust `is_valid`, nobody has to read this.
+
+from RattleGenerated.Prelude use Bool, List, Some, [], false, true, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from Rattle.rooms.specs.Meaning use CanStand
+from Rattle.rooms.types use Place, Room
+from native.List use get_elem?, set
+
+-- The place is on the grid, and the search has marked it. `seen` has an entry for each cell of the grid.
+abbrev pub Seen : Room → List Bool → Place → Type 0
+Seen room seen place =
+    (place.x < room.width) × (place.y < room.height)
+    × (get_elem? seen (place.y * room.width + place.x) ≡ Some true)
+
+-- What `look` does: nothing if the place is closed or seen already, and else it marks it and puts it in the queue.
+abbrev pub Looked : Room → Place → List Bool → List Place → List Bool → List Place → Type 0
+Looked room place seen waiting seen_then waiting_then =
+    ((seen_then ≡ seen) × (waiting_then ≡ waiting) × (CanStand room place → Seen room seen place))
+    ⊎ (CanStand room place
+      × (get_elem? seen (place.y * room.width + place.x) ≡ Some false)
+      × (seen_then ≡ set seen (place.y * room.width + place.x) true)
+      × (waiting_then ≡ waiting ++ [ place ]))

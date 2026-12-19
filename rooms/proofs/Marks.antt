@@ -1,0 +1,311 @@
+-- Why the search is right, with no word about the code. `Going` is what stays true while it runs.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, refl, take, true, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌,
+    ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_end, at_front, at_set_other, at_set_same, at_take, same_or_not, with_last
+from Rattle.rooms.crate.proofs.Rooms use cell, cell_in_grid, one_more, same_cell, stands_first
+from Rattle.rooms.specs.Search use Looked, Seen
+from Rattle.rooms.specs.Meaning use CanStand, NextTo, Walk, WellFormed, stay, step
+from Rattle.rooms.types use Place, Room
+from native.List use get_elem?, length-append, length-replicate, length-set, length-take, replicate, set
+from std.Path use ap, subst, subst₂, sym, ◌∙◌
+
+abbrev pub IsIn : List Place → Place → Type 0
+IsIn places place = (i : ℕ) × (get_elem? places i ≡ Some place)
+
+is_in_longer : (places : List Place) (last place : Place) → IsIn places place → IsIn (places ++ [ last ]) place
+is_in_longer places last place (i, found) = (i, at_front places [ last ] i (at_bound places i found) ∙ found)
+
+is_last : (places : List Place) (last : Place) → IsIn (places ++ [ last ]) last
+is_last places last = (length places, at_end places last)
+
+only_one : (last place : Place) (j : ℕ) → get_elem? [ last ] j ≡ Some place → place ≡ last
+only_one last place zero found = cc only found
+only_one last place (suc j) found = absurd (cc only found)
+
+last_or_before : (places : List Place) (last place : Place)
+    → IsIn (places ++ [ last ]) place
+    → (place ≡ last) ⊎ IsIn places place
+last_or_before places last place (i, found) =
+    let cases : (i < length places) ⊎ (i ≡ length places + (i - length places)) = omega in
+    elim cases [
+    | inl front ↦ inr (i, sym (at_front places [ last ] i front) ∙ found)
+    | inr beyond ↦
+        inl (only_one last place (i - length places)
+          (sym (at_back places [ last ] i (i - length places) beyond) ∙ found))
+    ]
+
+-- What was waiting before a pop: the place that it gave, and the rest.
+pub popped : (before after : List Place) (at place : Place)
+    → get_elem? before (length before - 1) ≡ Some at
+    → after ≡ take (length before - 1) before
+    → IsIn before place
+    → (place ≡ at) ⊎ IsIn after place
+popped before after at place last rest waits =
+    let whole : before ≡ take (length before - 1) before ++ [ at ] =
+      with_last before (length before - 1) omega last in
+    let whole_after : before ≡ after ++ [ at ] = whole ∙ ap (◌++ [ at ]) (sym rest) in
+    last_or_before after at place (subst (λ places. IsIn places place) whole_after waits)
+
+pub still_waits : (before after : List Place) (place : Place)
+    → after ≡ take (length before - 1) before
+    → IsIn after place
+    → IsIn before place
+still_waits before after place rest (i, found) =
+    let shorter = subst (λ places. get_elem? places i ≡ Some place) rest found in
+    let inside = at_bound (take (length before - 1) before) i shorter in
+    let bound = length-take (length before - 1) before in
+    (i, sym (at_take before (length before - 1) i (omega only (inside, bound))) ∙ shorter)
+
+-- `now` is the place whose neighbors are being looked at, if there is one.
+pub record Going (room : Room) (start : Place) (now : Place → Type 0) (seen : List Bool) (waiting : List Place) :
+    Type 0 where
+  pub sized : length seen ≡ length room.cells
+  pub reached : (place : Place) → Seen room seen place → Walk room start place
+  pub listed : (place : Place) → now place ⊎ IsIn waiting place → Seen room seen place
+  pub closed : (place next : Place)
+      → Seen room seen place
+      → NextTo place next
+      → CanStand room next
+      → Seen room seen next ⊎ (now place ⊎ IsIn waiting place)
+
+nothing_seen : (room : Room) (size : ℕ) (place : Place) → ¬ (Seen room (replicate size false) place)
+nothing_seen room size place (_, _, found) =
+    let inside = at_bound (replicate size false) (cell room place) found in
+    let dark = at_replicate size (cell room place) false (omega only (inside, length-replicate size false)) in
+    absurd (cc only (found, dark))
+
+pub nothing_waits : (place : Place) → ¬ (IsIn [] place)
+nothing_waits place (i, found) = absurd (cc only found)
+
+pub no_place : Place → Type 0
+no_place _ = ⊥
+
+pub at_first : (room : Room) (start : Place) (seen : List Bool)
+    → seen ≡ replicate (length room.cells) false
+    → Going room start no_place seen []
+unfolding no_place
+at_first room start seen is_dark = subst (λ seen. Going room start no_place seen []) (sym is_dark) (record {
+  sized = length-replicate (length room.cells) false;
+  reached = λ place it. absurd (nothing_seen room (length room.cells) place it);
+  listed = λ place it. elim it [ inl never ↦ absurd never | inr it ↦ absurd (nothing_waits place it) ];
+  closed = λ place _ it _ _. absurd (nothing_seen room (length room.cells) place it);
+})
+
+-- What one `look` at a place gives.
+abbrev pub After : (room : Room) (start : Place) (now : Place → Type 0) (looked_at : Place) (seen : List Bool)
+    → (seen_then : List Bool) (waiting_then : List Place) → Type 0
+After room start now looked_at seen seen_then waiting_then =
+    Going room start now seen_then waiting_then
+    × (CanStand room looked_at → Seen room seen_then looked_at)
+    × ((place : Place) → Seen room seen place → Seen room seen_then place)
+
+marked : (room : Room) (start : Place) (now : Place → Type 0) (new : Place) (seen : List Bool) (waiting : List Place)
+    → WellFormed room
+    → Going room start now seen waiting
+    → Walk room start new
+    → CanStand room new
+    → After room start now new seen (set seen (cell room new) true) (waiting ++ [ new ])
+marked room start now new seen waiting formed going walk stands = (record {
+  sized = length-set seen (cell room new) true ∙ going.sized;
+  reached = λ place it. elim (was place it) [
+    | inl old ↦ going.reached place old
+    | inr same ↦ subst (Walk room start) (sym same) walk
+  ];
+  listed = λ place it. elim it [
+    | inl here ↦ keeps place (going.listed place (inl here))
+    | inr waits ↦ elim (last_or_before waiting new place waits) [
+      | inl same ↦ subst (Seen room then) (sym same) new_seen
+      | inr old ↦ keeps place (going.listed place (inr old))
+    ]
+  ];
+  closed = λ place next it near clear. elim (was place it) [
+    | inl old ↦ elim (going.closed place next old near clear) [
+      | inl it ↦ inl (keeps next it)
+      | inr (inl here) ↦ inr (inl here)
+      | inr (inr waits) ↦ inr (inr (is_in_longer waiting new place waits))
+    ]
+    | inr same ↦ inr (inr (subst (IsIn (waiting ++ [ new ])) (sym same) (is_last waiting new)))
+  ];
+}, λ _. new_seen, keeps)
+  where
+    then : List Bool
+    then = set seen (cell room new) true
+    column : new.x < room.width
+    column = stands.1.0
+    row : new.y < room.height
+    row = stands.1.1
+    inside : cell room new < length seen
+    inside = omega only (cell_in_grid room new.x new.y formed column row, going.sized)
+    new_seen : Seen room then new
+    new_seen = (column, row, at_set_same seen (cell room new) true inside)
+    keeps : (place : Place) → Seen room seen place → Seen room then place
+    keeps place (x, y, found) = elim (same_or_not (cell room place) (cell room new)) [
+      | inl same ↦ (x, y, ap (get_elem? then) same ∙ new_seen.2)
+      | inr other ↦ (x, y, at_set_other seen (cell room new) (cell room place) true other ∙ found)
+    ]
+    was : (place : Place) → Seen room then place → Seen room seen place ⊎ (place ≡ new)
+    was place (x, y, found) = elim (same_or_not (cell room place) (cell room new)) [
+      | inl same ↦ inr (same_cell room place new x column same)
+      | inr other ↦ inl (x, y, sym (at_set_other seen (cell room new) (cell room place) true other) ∙ found)
+    ]
+
+pub look_keeps : (room : Room) (start : Place) (now : Place → Type 0) (new : Place)
+    (seen : List Bool) (waiting : List Place) (seen_then : List Bool) (waiting_then : List Place)
+    → WellFormed room
+    → Going room start now seen waiting
+    → (CanStand room new → Walk room start new)
+    → Looked room new seen waiting seen_then waiting_then
+    → After room start now new seen seen_then waiting_then
+look_keeps room start now new seen waiting _ _ _ going _ (inl (same_seen, same_waiting, known)) =
+    subst₂ (After room start now new seen) (sym same_seen) (sym same_waiting) (going, known, λ _ it. it)
+look_keeps room start now new seen waiting _ _ formed going walk (inr (stands, _, is_seen, is_waiting)) =
+    subst₂ (After room start now new seen) (sym is_seen) (sym is_waiting)
+      (marked room start now new seen waiting formed going (walk stands) stands)
+
+-- The search takes a place out of the queue, looks at its neighbors, and forgets it.
+
+pub take_out : (room : Room) (start at : Place) (seen : List Bool) (before after : List Place)
+    → Going room start no_place seen before
+    → get_elem? before (length before - 1) ≡ Some at
+    → after ≡ take (length before - 1) before
+    → Going room start (λ place. place ≡ at) seen after
+unfolding no_place
+take_out room start at seen before after going last rest = record {
+  sized = going.sized;
+  reached = going.reached;
+  listed = λ place it. elim it [
+    | inl same ↦ subst (Seen room seen) (sym same) (going.listed at (inr (length before - 1, last)))
+    | inr waits ↦ going.listed place (inr (still_waits before after place rest waits))
+  ];
+  closed = λ place next it near clear. elim (going.closed place next it near clear) [
+    | inl it ↦ inl it
+    | inr (inl never) ↦ absurd never
+    | inr (inr waits) ↦ inr (popped before after at place last rest waits)
+  ];
+}
+
+pub forget : (room : Room) (start at : Place) (seen : List Bool) (waiting : List Place)
+    → Going room start (λ place. place ≡ at) seen waiting
+    → ((next : Place) → NextTo at next → CanStand room next → Seen room seen next)
+    → Going room start no_place seen waiting
+forget room start at seen waiting going done = record {
+  sized = going.sized;
+  reached = going.reached;
+  listed = λ place it. elim it [ inl never ↦ absurd (unfold no_place in never) | inr waits ↦ going.listed place (inr waits) ];
+  closed = λ place next it near clear. elim (going.closed place next it near clear) [
+    | inl it ↦ inl it
+    | inr (inl same) ↦ inl (done next (subst (λ place. NextTo place next) same near) clear)
+    | inr (inr waits) ↦ inr (inr waits)
+  ];
+}
+
+-- One turn looks at four sides of the place it took. A side is a test for the place there, if there is one.
+
+abbrev pub Left : Place → Place → Type 0
+Left at next = (at.x ≡ next.x + 1) × (at.y ≡ next.y)
+abbrev pub Right : Place → Place → Type 0
+Right at next = (next.x ≡ at.x + 1) × (at.y ≡ next.y)
+abbrev pub Up : Place → Place → Type 0
+Up at next = (at.y ≡ next.y + 1) × (at.x ≡ next.x)
+abbrev pub Down : Place → Place → Type 0
+Down at next = (next.y ≡ at.y + 1) × (at.x ≡ next.x)
+
+-- After one side: the search is still right, that side is done, and no mark is lost.
+abbrev pub Turn : (room : Room) (start at : Place) (Side : Place → Type 0) (seen : List Bool)
+    → (seen_then : List Bool) (waiting_then : List Place) → Type 0
+Turn room start at Side seen seen_then waiting_then =
+    Going room start (λ place. place ≡ at) seen_then waiting_then
+    × ((next : Place) → Side next → CanStand room next → Seen room seen_then next)
+    × ((place : Place) → Seen room seen place → Seen room seen_then place)
+
+pub look_at_side : (room : Room) (start at : Place) (Side : Place → Type 0) (new : Place)
+    (seen : List Bool) (waiting : List Place) (seen_then : List Bool) (waiting_then : List Place)
+    → WellFormed room
+    → Walk room start at
+    → NextTo at new
+    → ((next : Place) → Side next → next ≡ new)
+    → Going room start (λ place. place ≡ at) seen waiting
+    → Looked room new seen waiting seen_then waiting_then
+    → Turn room start at Side seen seen_then waiting_then
+look_at_side room start at Side new seen waiting seen_then waiting_then formed walk near only_new going looked =
+    let after = look_keeps room start (λ place. place ≡ at) new seen waiting seen_then waiting_then formed going
+      (one_more walk near) looked in
+    (after.0,
+      λ next side. subst (λ next. CanStand room next → Seen room seen_then next) (sym (only_new next side)) after.1,
+      after.2)
+
+pub no_side : (room : Room) (start at : Place) (Side : Place → Type 0) (seen : List Bool) (waiting : List Place)
+    → ((next : Place) → ¬ (Side next))
+    → Going room start (λ place. place ≡ at) seen waiting
+    → Turn room start at Side seen seen waiting
+no_side room start at Side seen waiting none going = (going, λ next side. absurd (none next side), λ _ it. it)
+
+pub whole_turn : (room : Room) (start at : Place)
+    (seen seen1 seen2 seen3 seen4 : List Bool) (waiting1 waiting2 waiting3 waiting4 : List Place)
+    → Turn room start at (Left at) seen seen1 waiting1
+    → Turn room start at (Up at) seen1 seen2 waiting2
+    → Turn room start at (Right at) seen2 seen3 waiting3
+    → Turn room start at (Down at) seen3 seen4 waiting4
+    → Seen room seen start
+    → Going room start no_place seen4 waiting4 × Seen room seen4 start
+whole_turn room start at seen seen1 seen2 seen3 seen4 waiting1 waiting2 waiting3 waiting4 left up right down first =
+    (forget room start at seen4 waiting4 down.0 (λ next near clear. elim near [
+      | inl (row, inl it) ↦ down.2 next (right.1 next (it, row) clear)
+      | inl (row, inr it) ↦ down.2 next (right.2 next (up.2 next (left.1 next (it, row) clear)))
+      | inr (column, inl it) ↦ down.1 next (it, column) clear
+      | inr (column, inr it) ↦ down.2 next (right.2 next (up.1 next (it, column) clear))
+    ]), down.2 start (right.2 start (up.2 start (left.2 start first))))
+
+-- With nothing left in the queue, the marks are the places that can be reached.
+
+follow : (room : Room) (seen : List Bool)
+    → ((place next : Place) → Seen room seen place → NextTo place next → CanStand room next → Seen room seen next)
+    → {a b : Place} → Walk room a b → Seen room seen a → Seen room seen b
+follow room seen closed (stay _) it = it
+follow room seen closed (step {a = a} {b = b} _ next walk) it =
+    follow room seen closed walk (closed a b it next (stands_first walk))
+
+pub at_last : (room : Room) (start : Place) (seen : List Bool) (waiting : List Place)
+    → Going room start no_place seen waiting
+    → Seen room seen start
+    → length waiting ≡ 0
+    → (place : Place) → Walk room start place ↔ Seen room seen place
+at_last room start seen waiting going first empty place =
+    (λ walk. follow room seen (λ place next it near clear.
+        elim (going.closed place next it near clear) [
+        | inl it ↦ it
+        | inr (inl never) ↦ absurd (unfold no_place in never)
+        | inr (inr (i, found)) ↦ absurd (omega only (at_bound waiting i found, empty))
+        ]) walk first,
+      going.reached place)
+
+-- The search ends: each turn takes one place out, and a place goes in only when its mark is new.
+
+abbrev pub unseen : List Bool → ℕ
+unseen [] = 0
+unseen (true ∷ rest) = unseen rest
+unseen (false ∷ rest) = suc (unseen rest)
+
+one_less : (seen : List Bool) (i : ℕ) → get_elem? seen i ≡ Some false → unseen (set seen i true) + 1 ≡ unseen seen
+one_less [] _ found = absurd (cc only found)
+one_less (true ∷ rest) zero found = absurd (cc only found)
+one_less (false ∷ rest) zero found = omega
+one_less (true ∷ rest) (suc i) found = one_less rest i found
+one_less (false ∷ rest) (suc i) found = let later = one_less rest i found in omega only later
+
+abbrev pub left_to_do : List Bool → List Place → ℕ
+left_to_do seen waiting = 2 * unseen seen + length waiting
+
+pub look_costs : (room : Room) (new : Place)
+    (seen : List Bool) (waiting : List Place) (seen_then : List Bool) (waiting_then : List Place)
+    → Looked room new seen waiting seen_then waiting_then
+    → left_to_do seen_then waiting_then ≤ left_to_do seen waiting
+look_costs room new seen waiting seen_then waiting_then (inl (same_seen, same_waiting, _)) =
+    omega only (ap unseen same_seen, ap length same_waiting)
+look_costs room new seen waiting seen_then waiting_then (inr (_, dark, is_seen, is_waiting)) =
+    omega only (one_less seen (cell room new) dark, ap unseen is_seen, ap length is_waiting, length-append waiting [ new ])

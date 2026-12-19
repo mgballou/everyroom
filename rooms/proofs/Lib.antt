@@ -1,0 +1,178 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Marks
+pub mod Rooms
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, Some, [], false, inl, inr, length, refl, take, true, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.rooms.crate.needs use
+    doors_are_open-returns-goal, doors_are_seen-in_bounds-value-2-goal, doors_are_seen-overflow_add-y-goal,
+    doors_are_seen-overflow_mul-y-goal, doors_are_seen-returns-goal, fits-returns-then-not-fits_at-goal,
+    fits_at-returns-then-bottom-top-goal, fits_at-returns-then-right-left-goal, is_connected-returns-goal,
+    is_well_formed-returns-goal, search-loop-waiting-init-goal, search-loop-waiting-preserved-goal,
+    search-loop-waiting-smaller-goal, search-returns-clause-marks-goal
+from Rattle.rooms.crate.proofs.Marks use
+    Down, Going, Left, Right, Turn, Up, at_first, at_last, left_to_do, look_at_side, look_costs, look_keeps, no_place,
+    no_side, take_out, unseen, whole_turn
+from Rattle.rooms.crate.proofs.Rooms use back, cell_in_grid, join, no, not_both, yes
+from Rattle.rooms.specs.Meaning use CanStand, IsDoor, NextTo, Walk, stay
+from Rattle.rooms.specs.Search use Seen
+from Rattle.rooms.types use Place, Room
+from native.List use get_elem?
+from std.Path use ap, subst, subst₂, sym, ◌∙◌
+
+pub ruleset default_tactic = auto
+
+-- Well formed, and fits
+
+pub is_well_formed-returns {𝓁} : is_well_formed-returns-goal {𝓁}
+is_well_formed-returns known = yes (
+  grind,
+  λ index number found. known.loop-i.invariant index number
+    (omega only (at_bound known.args.room.now.cells index found, known.loop-i-test.is, known.len-2.ensures.value)) found)
+
+pub fits-returns-then-not-fits_at {𝓁} : fits-returns-then-not-fits_at-goal {𝓁}
+fits-returns-then-not-fits_at known =
+    no λ fits. not_both known.fits_at.ensures.value known.if-not-fits_at.is (fits known.loop-x.x known.loop-y.y)
+
+pub fits_at-returns-then-right-left {𝓁} : fits_at-returns-then-right-left-goal {𝓁}
+fits_at-returns-then-right-left known = no λ fits.
+    known.if-right-left.is (fits.0 _ _ known.tile_at-here.ensures.value known.tile_at-next.ensures.value)
+
+pub fits_at-returns-then-bottom-top {𝓁} : fits_at-returns-then-bottom-top-goal {𝓁}
+fits_at-returns-then-bottom-top known = no λ fits.
+    known.if-bottom-top.is (fits.1 _ _ known.tile_at-here.ensures.value known.tile_at-below.ensures.value)
+
+-- The doors
+
+pub doors_are_open-returns {𝓁} : doors_are_open-returns-goal {𝓁}
+doors_are_open-returns known = yes λ door (index, found).
+    known.loop-i.invariant index door
+      (omega only (at_bound known.args.room.now.doors index found, known.loop-i-test.is, known.len.ensures.value)) found
+
+pub doors_are_seen-in_bounds-value-2 {𝓁} : doors_are_seen-in_bounds-value-2-goal {𝓁}
+doors_are_seen-in_bounds-value-2 known =
+    let door = known.element-value.value in
+    let found : get_elem? known.args.room.now.doors known.loop-i.i ≡ Some door =
+      cc only (known.element-value.is, known.deref-door.ensures.value) in
+    let stands = known.requires.stands door (known.loop-i.i, found) in
+    let inside = cell_in_grid known.args.room.now door.x door.y known.requires.formed stands.1.0 stands.1.1 in
+    let same : length known.deref.result.now ≡ length known.args.seen.now = cc only known.deref.ensures.value in
+    omega only (inside, known.requires.sized, same)
+
+pub doors_are_seen-overflow_add-y {𝓁} : doors_are_seen-overflow_add-y-goal {𝓁}
+doors_are_seen-overflow_add-y known =
+    omega only (doors_are_seen-in_bounds-value-2 known, known.deref.range-length)
+
+pub doors_are_seen-overflow_mul-y {𝓁} : doors_are_seen-overflow_mul-y-goal {𝓁}
+doors_are_seen-overflow_mul-y known =
+    omega only (doors_are_seen-in_bounds-value-2 known, known.deref.range-length)
+
+pub doors_are_seen-returns {𝓁} : doors_are_seen-returns-goal {𝓁}
+doors_are_seen-returns known = yes λ door (index, found).
+    known.loop-i.invariant index door
+      (omega only (at_bound known.args.room.now.doors index found, known.loop-i-test.is, known.len.ensures.value)) found
+
+pub is_connected-returns {𝓁} : is_connected-returns-goal {𝓁}
+is_connected-returns known =
+    let room = known.args.room.now in
+    let first = known.element-value.value in
+    let is_door : IsDoor room first = (0, cc only (known.element-value.is, known.deref.ensures.value)) in
+    let marks = known.search-seen.ensures.marks in
+    let answer = known.doors_are_seen.ensures.value in
+    (λ is.
+      let walk : (door : Place) → IsDoor room door → Walk room first door =
+        λ door it. (marks door).1 (answer.0 is door it) in
+      (known.doors_are_open.ensures.value.0 known.if-not-doors_are_open.is,
+        λ door other one two. join (back (walk door one)) (walk other two)),
+      λ connected. answer.1 λ door it. (marks door).0 (connected.1 first door is_door it))
+
+-- The search
+
+pub search-loop-waiting-init {𝓁} : search-loop-waiting-init-goal {𝓁}
+search-loop-waiting-init known =
+    let room = known.args.room.now in
+    let start = known.args.start in
+    let dark : known.vec!from_zero-seen.result ≡ _ =
+      known.vec!from_zero-seen.ensures.elements ∙ ap (λ size. native.List.replicate size false) known.vec!len.ensures.value in
+    let going = subst (Going room start no_place known.vec!from_zero-seen.result) (sym known.new-waiting.ensures.value)
+      (at_first room start known.vec!from_zero-seen.result dark) in
+    let after = look_keeps room start no_place start _ _ _ _ known.requires.formed going
+      (λ stands. stay stands) known.look.ensures.value in
+    (after.0, after.1 known.requires.stands)
+
+pub search-loop-waiting-preserved {𝓁} : search-loop-waiting-preserved-goal {𝓁}
+search-loop-waiting-preserved known =
+    let room = known.args.room.now in
+    let start = known.args.start in
+    let formed = known.requires.formed in
+    let at = known.in-Some.field-0 in
+    let seen = known.loop-waiting.seen in
+    let last = sym known.pop.ensures.last ∙ known.in-Some.is in
+    let going = take_out room start at seen known.loop-waiting.waiting known.borrow-pop.new known.loop-waiting.invariant.0
+      last known.pop.ensures.rest in
+    let walk : Walk room start at = going.reached at (going.listed at (inl refl)) in
+    let left : Turn room start at (Left at) seen known.if-x-gt0.seen known.if-x-gt0.waiting =
+      elim known.if-x-gt0.branch [
+      | inl way ↦ subst₂ (Turn room start at (Left at) seen) (sym way.seen-is) (sym way.waiting-is)
+          (look_at_side room start at (Left at) (record { x = at.x - 1; y = at.y }) _ _ _ _ formed walk
+            (inl (refl, inr (omega only way.if-x-gt0.is)))
+            (λ next side. let x : next.x ≡ at.x - 1 = omega only side.0 in
+              λ i. record { x = x i; y = sym side.1 i })
+            going way.look-then-x-gt0.ensures.value)
+      | inr way ↦ subst₂ (Turn room start at (Left at) seen) (sym way.seen-is) (sym way.waiting-is)
+          (no_side room start at (Left at) _ _ (λ next side. omega only (side.0, way.if-x-gt0.is)) going)
+      ] in
+    let up : Turn room start at (Up at) known.if-x-gt0.seen known.if-y-gt0.seen known.if-y-gt0.waiting =
+      elim known.if-y-gt0.branch [
+      | inl way ↦ subst₂ (Turn room start at (Up at) known.if-x-gt0.seen) (sym way.seen-is) (sym way.waiting-is)
+          (look_at_side room start at (Up at) (record { x = at.x; y = at.y - 1 }) _ _ _ _ formed walk
+            (inr (refl, inr (omega only way.if-y-gt0.is)))
+            (λ next side. let y : next.y ≡ at.y - 1 = omega only side.0 in
+              λ i. record { x = sym side.1 i; y = y i })
+            left.0 way.look-then-y-gt0.ensures.value)
+      | inr way ↦ subst₂ (Turn room start at (Up at) known.if-x-gt0.seen) (sym way.seen-is) (sym way.waiting-is)
+          (no_side room start at (Up at) _ _ (λ next side. omega only (side.0, way.if-y-gt0.is)) left.0)
+      ] in
+    let right = look_at_side room start at (Right at) (record { x = at.x + 1; y = at.y }) _ _ _ _ formed walk
+      (inl (refl, inl refl)) (λ next side i. record { x = side.0 i; y = sym side.1 i }) up.0
+      known.look-in-Some.ensures.value in
+    let down = look_at_side room start at (Down at) (record { x = at.x; y = at.y + 1 }) _ _ _ _ formed walk
+      (inr (refl, inl refl)) (λ next side i. record { x = sym side.1 i; y = side.0 i }) right.0
+      known.look-in-Some-2.ensures.value in
+    whole_turn room start at _ _ _ _ _ _ _ _ _ left up right down known.loop-waiting.invariant.1
+
+pub search-loop-waiting-smaller {𝓁} : search-loop-waiting-smaller-goal {𝓁}
+search-loop-waiting-smaller known =
+    let room = known.args.room.now in
+    let before = known.loop-waiting.waiting in
+    let last = sym known.pop.ensures.last ∙ known.in-Some.is in
+    let some_left = at_bound before (length before - 1) last in
+    let shorter = ap length known.pop.ensures.rest ∙ native.List.length-take (length before - 1) before in
+    let left : left_to_do known.if-x-gt0.seen known.if-x-gt0.waiting
+        ≤ left_to_do known.loop-waiting.seen known.borrow-pop.new =
+      elim known.if-x-gt0.branch [
+      | inl way ↦ subst₂ (λ seen waiting. left_to_do seen waiting ≤ _) (sym way.seen-is) (sym way.waiting-is)
+          (look_costs room _ _ _ _ _ way.look-then-x-gt0.ensures.value)
+      | inr way ↦ omega only (ap unseen way.seen-is, ap {B = ℕ} length way.waiting-is)
+      ] in
+    let up : left_to_do known.if-y-gt0.seen known.if-y-gt0.waiting
+        ≤ left_to_do known.if-x-gt0.seen known.if-x-gt0.waiting =
+      elim known.if-y-gt0.branch [
+      | inl way ↦ subst₂ (λ seen waiting. left_to_do seen waiting ≤ _) (sym way.seen-is) (sym way.waiting-is)
+          (look_costs room _ _ _ _ _ way.look-then-y-gt0.ensures.value)
+      | inr way ↦ omega only (ap unseen way.seen-is, ap {B = ℕ} length way.waiting-is)
+      ] in
+    let right = look_costs room _ _ _ _ _ known.look-in-Some.ensures.value in
+    let down = look_costs room _ _ _ _ _ known.look-in-Some-2.ensures.value in
+    omega only (some_left, shorter, left, up, right, down)
+
+pub search-returns-clause-marks {𝓁} : search-returns-clause-marks-goal {𝓁}
+search-returns-clause-marks known =
+    let empty : length known.loop-waiting.waiting ≡ 0 = known.pop.ensures.some known.in-None.is in
+    at_last known.args.room.now known.args.start known.loop-waiting.seen known.loop-waiting.waiting
+      known.loop-waiting.invariant.0 known.loop-waiting.invariant.1 empty

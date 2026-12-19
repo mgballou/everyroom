@@ -1,0 +1,6 @@
+-- `Meaning` says what a valid room is. `Search` is only for private functions, and a reader can skip it.
+
+pub mod Meaning
+pub mod Search
+pub from Meaning use *
+pub use Rattle.rooms.specs.Search as search

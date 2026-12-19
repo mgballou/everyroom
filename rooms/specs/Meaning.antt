@@ -1,0 +1,55 @@
+-- What a valid room is. This file and the contract of `is_valid` in src/lib.rt are all that has to be read.
+-- It says nothing of how the check works. Places count from 0, and (0, 0) is the top left.
+
+from RattleGenerated.Prelude use List, Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌⊎◌
+from Rattle.rooms.types use Place, Room, Tile
+from native.List use get_elem?
+
+-- The grid is `width * height` tile numbers, row by row, and each one names a tile of the set.
+abbrev pub WellFormed : Room → Type 0
+WellFormed room =
+    (length room.cells ≡ room.width * room.height)
+    × ((index number : ℕ) → get_elem? room.cells index ≡ Some number → number < length room.tiles)
+
+-- Column x of row y is on the grid, and holds this tile.
+abbrev pub TileAt : Room → (x y : ℕ) → Tile → Type 0
+TileAt room x y tile =
+    (x < room.width) × (y < room.height)
+    × ((number : ℕ)
+      × (get_elem? room.cells (y * room.width + x) ≡ Some number)
+      × (get_elem? room.tiles number ≡ Some tile))
+
+-- The tile at (x, y) matches the one to its right, and the one below it, where there is one.
+abbrev pub FitsAt : Room → (x y : ℕ) → Type 0
+FitsAt room x y =
+    ((here next : Tile) → TileAt room x y here → TileAt room (x + 1) y next → here.right ≡ next.left)
+    × ((here below : Tile) → TileAt room x y here → TileAt room x (y + 1) below → here.bottom ≡ below.top)
+
+abbrev pub Fits : Room → Type 0
+Fits room = (x y : ℕ) → FitsAt room x y
+
+-- The place is on the grid, and its tile can be walked on.
+abbrev pub CanStand : Room → Place → Type 0
+CanStand room place = (tile : Tile) × TileAt room place.x place.y tile × (tile.walkable ≡ true)
+
+-- One step left, right, up or down.
+abbrev pub NextTo : Place → Place → Type 0
+NextTo a b =
+    ((a.y ≡ b.y) × ((b.x ≡ a.x + 1) ⊎ (a.x ≡ b.x + 1)))
+    ⊎ ((a.x ≡ b.x) × ((b.y ≡ a.y + 1) ⊎ (a.y ≡ b.y + 1)))
+
+-- A walk from one place to another, over places where one can stand, the first and last too.
+pub data Walk (room : Room) : Place → Place → Type 0 where
+  stay : {a : Place} → CanStand room a → Walk room a a
+  step : {a b c : Place} → CanStand room a → NextTo a b → Walk room b c → Walk room a c
+
+abbrev pub IsDoor : Room → Place → Type 0
+IsDoor room place = (index : ℕ) × (get_elem? room.doors index ≡ Some place)
+
+abbrev pub Connected : Room → Type 0
+Connected room =
+    ((door : Place) → IsDoor room door → CanStand room door)
+    × ((door other : Place) → IsDoor room door → IsDoor room other → Walk room door other)
+
+abbrev pub Valid : Room → Type 0
+Valid room = WellFormed room × Fits room × Connected room

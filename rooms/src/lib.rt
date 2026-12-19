@@ -1,0 +1,206 @@
+//! Says whether a room made of tiles is valid. `is_valid` is the whole interface.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// A tile of the set. Two neighbors fit if the labels on the edge between them are equal.
+#[derive(Drop)]
+pub struct Tile {
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+    pub walkable: bool,
+}
+
+/// Column `x` of row `y`, both from 0.
+#[derive(Clone, Copy)]
+pub struct Place {
+    pub x: usize,
+    pub y: usize,
+}
+
+#[derive(Drop)]
+pub struct Room {
+    pub width: usize,
+    pub height: usize,
+    /// Each place's tile, as its position in `tiles`, row by row from the top left.
+    pub cells: Vec<usize>,
+    pub tiles: Vec<Tile>,
+    pub doors: Vec<Place>,
+}
+
+/// Answers yes exactly when the room is valid. It always answers: it doesn't panic, and it ends.
+pub fn is_valid(room: &Room) -> bool
+    ensures { result ≡ true ↔ specs.Valid room.now }
+{
+    is_well_formed(room) && fits(room) && is_connected(room)
+}
+
+fn is_well_formed(room: &Room) -> bool
+    ensures { result ≡ true ↔ specs.WellFormed room.now }
+{
+    match room.width.checked_mul(room.height) {
+        Some(size) => {
+            if size != room.cells.len() {
+                return false;
+            }
+        }
+        None => return false,
+    }
+    let mut i = 0;
+    while i < room.cells.len() {
+        if room.cells[i] >= room.tiles.len() {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn tile_at(room: &Room, x: usize, y: usize) -> &Tile
+    requires formed { specs.WellFormed room.now }
+    requires column { x < room.now.width }
+    requires row { y < room.now.height }
+    ensures { specs.TileAt room.now x y result.now }
+{
+    &room.tiles[room.cells[y * room.width + x]]
+}
+
+fn fits(room: &Room) -> bool
+    requires formed { specs.WellFormed room.now }
+    ensures { result ≡ true ↔ specs.Fits room.now }
+{
+    // Without this, an empty room that claims a huge height would take as long as that says.
+    if room.width == 0 {
+        return true;
+    }
+    let mut y = 0;
+    while y < room.height {
+        let mut x = 0;
+        while x < room.width {
+            if !fits_at(room, x, y) {
+                return false;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    true
+}
+
+fn fits_at(room: &Room, x: usize, y: usize) -> bool
+    requires formed { specs.WellFormed room.now }
+    requires column { x < room.now.width }
+    requires row { y < room.now.height }
+    ensures { result ≡ true ↔ specs.FitsAt room.now x y }
+{
+    let here = tile_at(room, x, y);
+    if x + 1 < room.width {
+        let next = tile_at(room, x + 1, y);
+        if here.right != next.left {
+            return false;
+        }
+    }
+    if y + 1 < room.height {
+        let below = tile_at(room, x, y + 1);
+        if here.bottom != below.top {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_connected(room: &Room) -> bool
+    requires formed { specs.WellFormed room.now }
+    ensures { result ≡ true ↔ specs.Connected room.now }
+{
+    if !doors_are_open(room) {
+        return false;
+    }
+    if room.doors.len() == 0 {
+        return true;
+    }
+    let seen = search(room, room.doors[0]);
+    doors_are_seen(room, &seen)
+}
+
+fn can_stand(room: &Room, place: Place) -> bool
+    requires formed { specs.WellFormed room.now }
+    ensures { result ≡ true ↔ specs.CanStand room.now place }
+{
+    if place.x >= room.width || place.y >= room.height {
+        return false;
+    }
+    tile_at(room, place.x, place.y).walkable
+}
+
+fn doors_are_open(room: &Room) -> bool
+    requires formed { specs.WellFormed room.now }
+    ensures { result ≡ true ↔ ((door : types.Place) → specs.IsDoor room.now door → specs.CanStand room.now door) }
+{
+    let mut i = 0;
+    while i < room.doors.len() {
+        if !can_stand(room, room.doors[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn doors_are_seen(room: &Room, seen: &Vec<bool>) -> bool
+    requires formed { specs.WellFormed room.now }
+    requires sized { length seen.now ≡ length room.now.cells }
+    requires stands { (door : types.Place) → specs.IsDoor room.now door → specs.CanStand room.now door }
+    ensures { result ≡ true ↔ ((door : types.Place) → specs.IsDoor room.now door → specs.search.Seen room.now seen.now door) }
+{
+    let mut i = 0;
+    while i < room.doors.len() {
+        let door = room.doors[i];
+        if !seen[door.y * room.width + door.x] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Marks every place that can be walked to from `start`, and no other.
+fn search(room: &Room, start: Place) -> Vec<bool>
+    requires formed { specs.WellFormed room.now }
+    requires stands { specs.CanStand room.now start }
+    ensures sized { length result ≡ length room.now.cells }
+    ensures marks { (place : types.Place) → specs.Walk room.now start place ↔ specs.search.Seen room.now result place }
+{
+    let mut seen = vec![false; room.cells.len()];
+    let mut waiting = Vec::new();
+    look(room, start, &mut seen, &mut waiting);
+    while let Some(at) = waiting.pop() {
+        if at.x > 0 {
+            look(room, Place { x: at.x - 1, y: at.y }, &mut seen, &mut waiting);
+        }
+        if at.y > 0 {
+            look(room, Place { x: at.x, y: at.y - 1 }, &mut seen, &mut waiting);
+        }
+        look(room, Place { x: at.x + 1, y: at.y }, &mut seen, &mut waiting);
+        look(room, Place { x: at.x, y: at.y + 1 }, &mut seen, &mut waiting);
+    }
+    seen
+}
+
+fn look(room: &Room, place: Place, seen: &mut Vec<bool>, waiting: &mut Vec<Place>)
+    requires formed { specs.WellFormed room.now }
+    requires sized { length seen.old ≡ length room.now.cells }
+    ensures { specs.search.Looked room.now place seen.old waiting.old seen.new waiting.new }
+{
+    if !can_stand(room, place) {
+        return;
+    }
+    let cell = place.y * room.width + place.x;
+    if seen[cell] {
+        return;
+    }
+    seen[cell] = true;
+    waiting.push(place);
+}
