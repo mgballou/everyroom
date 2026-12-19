@@ -66,7 +66,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
    bazel build //check_room
    ```
 
-   The build takes about a minute. If it exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
+   The setup and the first build take about three minutes. If it exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
 
 3. Check the answers, and watch the planted bugs get refused:
 
@@ -79,7 +79,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
 
 While you edit, `bazel run //rooms:rooms.dev` checks again in seconds and prints each goal that has no proof. It gives no verdict, so finish with `bazel build //check_room`.
 
-The build takes the proofs of Rattle's own library as the release recorded them. To check those too, run `bazel build --define checked=off //check_room`, which takes about 13 minutes on 8 cores.
+The build takes the proofs of Rattle's own library as the release recorded them. To check those too, run `bazel build --define checked=off //check_room`, which takes 11 to 13 minutes on 8 cores.
 
 ## What is where
 
