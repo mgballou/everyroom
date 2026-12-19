@@ -24,7 +24,7 @@ CASES = [
     ("control", "no bug: two tests in the other order", True, [(LIB,
         "place.x >= room.width || place.y >= room.height", "place.y >= room.height || place.x >= room.width")]),
     ("skipped-edge", "the last column's edges to the row below are never compared", False, [(LIB,
-        "while x < room.width {", "while x + 1 < room.width {")]),
+        "while x < room.width {\n            if !fits_at", "while x + 1 < room.width {\n            if !fits_at")]),
     ("wrong-side", "compares right with right, not with left", False, [(LIB,
         "here.right != next.left", "here.right != next.right")]),
     ("wrong-neighbor", "steps by the height, not the width, to find a tile", False, [(LIB,
@@ -62,8 +62,8 @@ CASES = [
         "    if !rooms::is_valid(&room) {\n        eprintln!(\"not valid\");\n        return 1;\n    }\n", "")]),
     # A real bug that no contract covers, so the proof can't see it.
     ("misread-text", "OUTSIDE THE CONTRACT: the text reader takes a tile's labels in the wrong order", True, [
-        ("room_text/src/lib.rt", "Tile { top, right, bottom, left, walkable }",
-            "Tile { top, right: left, bottom, left: right, walkable }")]),
+        ("room_text/src/lib.rt", "Tile { top, right, bottom, left, walkable, weight }",
+            "Tile { top, right: left, bottom, left: right, walkable, weight }")]),
     ("build-unchecked", "BUILDER: gives the first room, valid or not", False, [(BUILDER,
         "if rooms::is_valid(&room) {", "if true {")]),
     ("build-turned", "BUILDER: swaps width and height", False, [(BUILDER,
@@ -97,7 +97,9 @@ CASES = [
     ("no-fit-anywhere", "SPEC: both the code and the meaning forget the edges", True, [
         (MEANING, "Valid room = WellFormed room × Fits room × Connected room",
             "Valid room = WellFormed room × Connected room"),
-        (LIB, "is_well_formed(room) && fits(room) && is_connected(room)", "is_well_formed(room) && is_connected(room)")]),
+        (LIB, "is_well_formed(room) && fits(room) && is_connected(room)", "is_well_formed(room) && is_connected(room)"),
+        # The proof of `reachable` takes a part of `Valid` by its place.
+        ("rooms/proofs/Lib.antt", "known.requires.valid.2 in", "known.requires.valid.1 in")]),
     ("meaning-only", "SPEC: only the meaning forgets the edges, and the code still checks them", False, [
         (MEANING, "Valid room = WellFormed room × Fits room × Connected room",
             "Valid room = WellFormed room × Connected room")]),

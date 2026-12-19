@@ -2,3 +2,4 @@ build/
 bazel-*
 out/
 .assistant-channel/
+__pycache__/

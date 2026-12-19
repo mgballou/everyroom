@@ -127,15 +127,15 @@ def main():
         if got != expected:
             print(f"room {seen.total()}: expected {expected!r} ({why}), got {got!r}\n{as_text(*room)}", end="")
             return 1
+        expected = floor(*room) if why == "valid" else []
+        got = answer(list_floor, as_text(*room))
+        if sorted(got.splitlines()) != expected:
+            print(f"room {seen.total()} ({why}): expected the list {expected}, got {got.splitlines()}\n{as_text(*room)}", end="")
+            return 1
         if why == "valid":
-            expected = floor(*room)
-            got = answer(list_floor, as_text(*room))
-            if sorted(got.splitlines()) != expected:
-                print(f"room {seen.total()}: expected {expected} to be reachable, got {got.splitlines()}\n{as_text(*room)}", end="")
-                return 1
             sealed += len(expected) < len(standing(room[0], room[2], room[3]))
     print(f"all {seen.total()} agree:", ", ".join(f"{n} {why}" for why, n in seen.most_common()))
-    print(f"the floor lists agree too, and {sealed} of those rooms have sealed-off floor")
+    print(f"the floor lists agree too, and {sealed} of the valid rooms have sealed-off floor")
     return 0
 
 
