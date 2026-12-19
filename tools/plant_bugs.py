@@ -4,7 +4,7 @@
     python3 tools/plant_bugs.py [NAME..]
 
 Run it on the machine that has Rattle. For each bug it builds the copy twice: with proofs, where the build should
-fail, and with no proofs, so that tools/compare.py can look for a room that the program gets wrong.
+fail, and with no proofs, so that tools/compare.py or tools/measure.py can look for a wrong answer.
 """
 import pathlib
 import re
@@ -14,7 +14,8 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 COPY = HERE.parent / (HERE.name + "-bugs")
-PROGRAMS = ["check_room", "list_floor"]
+PROGRAMS = ["check_room", "list_floor", "build_room"]
+BUILDER = "builder/src/lib.rt"
 LIB = "rooms/src/lib.rt"
 MEANING = "rooms/specs/Meaning.antt"
 
@@ -63,7 +64,31 @@ CASES = [
     ("misread-text", "OUTSIDE THE CONTRACT: the text reader takes a tile's labels in the wrong order", True, [
         ("room_text/src/lib.rt", "Tile { top, right, bottom, left, walkable }",
             "Tile { top, right: left, bottom, left: right, walkable }")]),
+    ("build-unchecked", "BUILDER: gives the first room, valid or not", False, [(BUILDER,
+        "if rooms::is_valid(&room) {", "if true {")]),
+    ("build-turned", "BUILDER: swaps width and height", False, [(BUILDER,
+        "        width: order.width,\n        height: order.height,", "        width: order.height,\n        height: order.width,")]),
+    ("build-lost-entrance", "BUILDER: drops the last entrance", False, [(BUILDER,
+        "    loop {\n", "    room.entrances.pop();\n    loop {\n")]),
+    ("build-extra-tile", "BUILDER: slips a tile of its own into the set", False, [(BUILDER,
+        "    loop {\n",
+        "    room.tiles.push(Tile { top: 0, right: 0, bottom: 0, left: 0, walkable: true, weight: 1 });\n    loop {\n")]),
+    ("build-endless", "BUILDER: never counts its retries", False, [(BUILDER, "        left -= 1;\n", "")]),
+    ("build-zero", "BUILDER: divides by 0 when there is nothing to choose from", False, [(BUILDER,
+        "        if count == 0 {\n            return 0;\n        }\n", "")]),
+    ("build-overrun", "BUILDER: reads one past the end of the tile set", False, [(BUILDER,
+        "    let Some(next) = room.tiles.get(kind) else {\n        return false;\n    };",
+        "    let next = &room.tiles[kind.wrapping_add(1)];")]),
+    ("build-wrong-side", "OUTSIDE THE CONTRACT: the solver compares top with top", True, [(BUILDER,
+        "0 => tile.top == next.bottom", "0 => tile.top == next.top")]),
+    ("build-same-room", "OUTSIDE THE CONTRACT: ignores the seed", True, [(BUILDER,
+        "Dice { state: order.seed }", "Dice { state: 1 }")]),
+    ("build-never", "OUTSIDE THE CONTRACT: the solver always gives up", True, [(BUILDER,
+        "    read_out(&wave)\n", "    let _ = read_out(&wave);\n    None\n")]),
     # Not bugs in the code: changes to what is promised.
+    ("build-forgets", "BUILDER, SPEC: drops an entrance, and the promise no longer speaks of them", True, [
+        (BUILDER, "    loop {\n", "    room.entrances.pop();\n    loop {\n"),
+        ("builder/specs/Lib.antt", "\n    × (room.entrances ≡ order.entrances)", "")]),
     ("one-way", "SPEC: promises only that a yes is right", True, [(LIB,
         "ensures { result ≡ true ↔ specs.Valid room.now }", "ensures { result ≡ true → specs.Valid room.now }")]),
     ("one-way-no", "SPEC: the same promise, and the code always says no", True, [
@@ -124,8 +149,12 @@ def main():
         if code:
             print("unproved build: exit", code, *what_failed(log))
             continue
-        run = subprocess.run([sys.executable, HERE / "tools/compare.py"], cwd=COPY, capture_output=True, text=True)
-        print("unproved, against the slow check: " + (run.stdout + run.stderr).strip().replace("\n", "\n    "), flush=True)
+        tool = ["measure.py", "20"] if name.startswith("build-") else ["compare.py"]
+        run = subprocess.run([sys.executable, COPY / "tools" / tool[0], *tool[1:]], cwd=COPY, capture_output=True, text=True)
+        lines = (run.stdout + run.stderr).strip().splitlines()
+        if tool[0] == "measure.py":
+            lines = [line for line in lines if not line.startswith(("tile", "row", "|---"))][:24]
+        print(f"unproved, {tool[0]} says: " + "\n    ".join(lines), flush=True)
     print(f"\n{surprises} surprises")
     return 1 if surprises else 0
 
