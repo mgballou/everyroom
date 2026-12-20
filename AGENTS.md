@@ -1,6 +1,6 @@
-# Rattle rooms
+# Everyroom
 
-A room builder for tile games, written in [Rattle](https://github.com/anthropics/rattle), that gives a valid room or says it found none. "Rattle rooms" is a working name.
+A room builder for tile games, written in [Rattle](https://github.com/anthropics/rattle), that gives a valid room or says it found none.
 
 - No git remote until the maintainer asks for one.
 - Code without a checked proof is called unproved, in every README, commit and report.

@@ -1,6 +1,6 @@
-# Rattle rooms
+# Everyroom
 
-Two builders for tile games, written in [Rattle](https://github.com/anthropics/rattle). "Rattle rooms" is a working name.
+Two builders for tile games, written in [Rattle](https://github.com/anthropics/rattle).
 
 - **The map builder** takes an order, and gives a map of rooms joined by hallways or doors.
 - **The room builder** takes a tile set, and fills one room with tiles that fit.
