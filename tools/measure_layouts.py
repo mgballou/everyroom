@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""Runs build_layout on many seeds of each example order, checks each map in Python, and prints how it went.
+
+    python3 tools/measure_layouts.py [SEEDS] [ORDER..]
+
+Run it after `bazel build //build_layout`. It exits with 1 if a map is wrong, or if a second run of a seed differs.
+The check shares no code with the Rattle one. It works on sets of squares, square by square, so it is slow.
+"""
+import collections
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+PROGRAM = HERE / "bazel-bin/build_layout/build_layout"
+EXAMPLES = [HERE / f"examples/layouts/{name}.order" for name in ("mine-north", "mine-east", "dungeon", "separate")]
+AHEAD = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
+
+
+# What build_layout takes for a line that the order leaves out.
+PLAIN = {"path": [5], "sides": [3], "room_width": [6, 11], "room_height": [5, 8], "hallway": [2], "gap": [3, 7],
+    "loops": [0], "corners": [0], "heading": ["east"], "join": ["hallways"], "ending": ["exit"],
+    "most_product": [2**20, 0, 0], "most_size": [1024, 1024]}
+
+
+def parse(text):
+    order = dict(PLAIN)
+    for line in text.splitlines():
+        word, *rest = line.split() or ["#"]
+        if word != "#":
+            order[word] = [int(each) if each.isdigit() else each for each in rest]
+    return order
+
+
+def squares(area):
+    return {(area["x"] + i, area["y"] + j) for i in range(area["width"]) for j in range(area["height"])}
+
+
+def beside(square):
+    x, y = square
+    return [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+
+
+def grown(cells):
+    """The squares and those beside them."""
+    return cells | {each for square in cells for each in beside(square)}
+
+
+def reached(floor, doors, start):
+    """Each square that one can get to on foot, and through doors that lead to doors."""
+    through = collections.defaultdict(set)
+    for door in doors:
+        if door["leads_to"] is not None:
+            for square in squares(door):
+                through[square] |= squares(doors[door["leads_to"]])
+    seen, waiting = {start}, collections.deque([start])
+    while waiting:
+        at = waiting.popleft()
+        for after in [*beside(at), *through[at]]:
+            if after in floor and after not in seen:
+                seen.add(after)
+                waiting.append(after)
+    return seen
+
+
+def broken_promise(order, made):
+    """What is wrong with the map by the promises that are proved, or None."""
+    width, height, rows = made["width"], made["height"], made["floor"]
+    if len(rows) != height or any(len(row) != width or set(row) - {".", "#"} for row in rows):
+        return "the floor has another size"
+    listed = {(x, y) for y, row in enumerate(rows) for x, square in enumerate(row) if square == "."}
+    rooms = [squares(room) - set().union(*map(squares, room["cuts"])) for room in made["rooms"]]
+    halls = [set().union(*map(squares, hall["parts"])) for hall in made["hallways"]]
+    doors = made["doors"]
+    if listed != set().union(*rooms, *halls, *map(squares, doors)):
+        return "the floor isn't that of the rooms, hallways and doors"
+    if not all(rooms):
+        return "a room has no floor"
+    for i, one in enumerate(rooms):
+        for other in rooms[:i]:
+            if grown(one) & other:
+                return "two rooms overlap or touch"
+    start = min(rooms[made["start"]])
+    if reached(listed, doors, start) != listed:
+        return "one can't get everywhere from the start"
+    if any(door["leads_to"] is not None and doors[door["leads_to"]]["leads_to"] != i for i, door in enumerate(doors)):
+        return "a door doesn't lead back"
+    join = order["join"][0]
+    if join != made["join"] or (join != "hallways" and halls):
+        return "hallways that nobody ordered"
+    if join != "doors" and any(door["leads_to"] is not None for door in doors):
+        return "doors that nobody ordered"
+    product, add_width, add_height = (order["most_product"] + [0, 0])[:3]
+    if (width + add_width) * (height + add_height) > product:
+        return "over the size limit"
+    if width > order["most_size"][0] or height > order["most_size"][1]:
+        return "over the size limit"
+    if len(rooms) != order["path"][0] + order["sides"][0]:
+        return "the wrong number of rooms"
+    ending = order["ending"][0]
+    jobs = collections.Counter(job for room in made["rooms"] for job in room["jobs"])
+    if jobs["start"] != 1 or jobs[ending] != 1 or jobs["boss"] + jobs["exit"] != 1:
+        return "not one start and one end"
+    if "start" not in made["rooms"][made["start"]]["jobs"] or ending not in made["rooms"][made["end"]]["jobs"]:
+        return "start or end name another room"
+    if made["start"] == made["end"] and len(rooms) != 1:
+        return "the start is the end"
+    if ending == "exit":
+        dx, dy = AHEAD[order["heading"][0]]
+        back = [min(x * dx + y * dy for x, y in room) for room in rooms]
+        if back[made["start"]] != min(back):
+            return "a room is farther back than the start"
+    return None
+
+
+def broken_wish(order, made):
+    """What is wrong by the rest of the order, which nothing proves, or None."""
+    rooms = [squares(room) - set().union(*map(squares, room["cuts"])) for room in made["rooms"]]
+    halls = [set().union(*map(squares, hall["parts"])) for hall in made["hallways"]]
+    doors = made["doors"]
+    count, breadth = len(rooms), order["hallway"][0]
+    for room in made["rooms"]:
+        for side in ("width", "height"):
+            least, most = order[f"room_{side}"]
+            if not least <= room[side] <= most:
+                return f"a room's {side} isn't as ordered"
+    pairs = [(hall["from"], hall["to"]) for hall in made["hallways"]]
+    pairs += [(door["room"], doors[door["leads_to"]]["room"]) for i, door in enumerate(doors) if (door["leads_to"] or -1) > i]
+    if len(pairs) != count - 1 + order["loops"][0]:
+        return "the wrong number of links"
+    if len({frozenset(pair) for pair in pairs}) != len(pairs):
+        return "two links join the same rooms"
+    for (a, b), hall in zip(pairs, halls):
+        if any(hall & room for room in rooms):
+            return "a hallway cuts into a room"
+        if {i for i, room in enumerate(rooms) if grown(hall) & room} != {a, b}:
+            return "a hallway touches another room, or misses its own"
+    for hall in made["hallways"]:
+        if any(min(part["width"], part["height"]) < breadth for part in hall["parts"]):
+            return "a hallway is too narrow"
+        for part in hall["parts"]:
+            if part["width"] != breadth and part["height"] != breadth:
+                return "a hallway is too wide"
+    for i, one in enumerate(halls):
+        if any(grown(one) & other for other in halls[:i]):
+            return "two hallways touch"
+    for door in doors:
+        cells, (dx, dy) = squares(door), AHEAD[door["side"]]
+        if len(cells) != breadth or not all((x - dx, y - dy) in rooms[door["room"]] for x, y in cells):
+            return "a door isn't in its room's wall"
+        others = set().union(*(room for i, room in enumerate(rooms) if i != door["room"]), *halls,
+            *(squares(other) for other in doors if other is not door))
+        if grown(cells) & others:
+            return "a door touches something else"
+        if door["leads_to"] is None:
+            edge = {0: "west", made["width"] - 1: "east"} if dx else {0: "north", made["height"] - 1: "south"}
+            floor = set().union(*rooms, *halls)
+            if any((x + dx * k, y + dy * k) in floor for x, y in cells for k in range(1, 1 + len(edge) * 2000)):
+                return "a way out leads to the map's own floor"
+    outside = sorted(door["room"] for door in doors if door["leads_to"] is None)
+    ends = [made["start"]] + [made["end"]] * (order["ending"][0] == "exit")
+    if outside != sorted(ends):
+        return "the wrong ways in and out"
+    # The rooms on a shortest way from the start to the end, by the links alone.
+    def away(start):
+        steps, waiting = {start: 0}, collections.deque([start])
+        while waiting:
+            at = waiting.popleft()
+            for pair in pairs:
+                if at in pair:
+                    after = pair[1] if pair[0] == at else pair[0]
+                    if after not in steps:
+                        steps[after] = steps[at] + 1
+                        waiting.append(after)
+        return steps
+    here, there = away(made["start"]), away(made["end"])
+    shortest = {i for i in range(count) if here[i] + there[i] == here[made["end"]]}
+    jobs = [room["jobs"] for room in made["rooms"]]
+    items = {i for i, each in enumerate(jobs) if "item" in each}
+    fights = [i for i, each in enumerate(jobs) if "fight" in each]
+    path = order["path"][0]
+    if order["ending"][0] == "exit":
+        if items != set(range(count)) - shortest and order["loops"] == [0]:
+            return "the item rooms aren't those off the path"
+        main = shortest
+        if len(shortest) < path - 1:
+            return "too short a path"
+    else:
+        if len(items) != order["sides"][0]:
+            return "the wrong number of item rooms"
+        main = set(range(count)) - items
+    middle = main - {made["start"], made["end"]}
+    if len(fights) != (1 if middle else 0) or not set(fights) <= middle:
+        return "not one big fight on the path"
+    if fights and len(rooms[fights[0]]) != max(len(rooms[i]) for i in middle):
+        return "a larger room could have the big fight"
+    return None
+
+
+def build(asked):
+    try:
+        return subprocess.run([PROGRAM], input=asked, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"no answer in 60 s\n{asked}")
+
+
+def checked(asked):
+    """The map, or None, and how many tries were lost. It stops the program if anything is wrong."""
+    run = build(asked)
+    counts = re.match(r"seed \d+: (\d+) tries got stuck and (\d+) were refused", run.stderr)
+    if not counts or run.returncode not in (0, 1) or (run.returncode == 1) != (run.stdout == "null\n"):
+        sys.exit(f"exit {run.returncode}\n{asked}{run.stdout}{run.stderr}")
+    made, order = json.loads(run.stdout), parse(asked)
+    problem = made and (broken_promise(order, made) or broken_wish(order, made))
+    if problem:
+        sys.exit(f"WRONG: {problem}\n{asked}{run.stdout}")
+    return run.stdout, made, [int(count) for count in counts.groups()]
+
+
+def odd_orders():
+    """Orders that no map can meet, and orders at the edge of what one can ask for."""
+    hopeless = {
+        "no rooms": "path 0\nsides 0\n",
+        "only side rooms": "path 0\nsides 4\n",
+        "a side room with no path to hang it on": "path 1\nsides 1\n",
+        "more rooms than a number can count": f"path {2**64 - 1}\nsides 2\nretries 3\n",
+        "a single room, and then some": "join single\npath 3\nsides 0\n",
+        "too small a limit": "most_size 12 12\n",
+        "a limit that its own margins break": "most_product 100 15 14\n",
+        "margins that wrap around": f"most_product 1000 {2**64 - 1} {2**64 - 1}\n",
+        "rooms larger than a number can say": f"room_width {2**63} {2**64 - 1}\nretries 3\n",
+        "hallways wider than the rooms": "hallway 12\nretries 3\n",
+        "more loops than there are pairs": "loops 40\nretries 3\n",
+    }
+    for name, asked in hopeless.items():
+        _, made, _ = checked(asked)
+        if made:
+            sys.exit(f"{name}: got a map\n{asked}")
+    fine = [f"path 1\nsides 0\njoin {join}\nending {ending}\nheading {heading}\nseed {seed}\n"
+        for join in ("hallways", "doors", "single") for ending in ("exit", "boss") for heading in AHEAD for seed in range(5)]
+    fine += [f"path {path}\nsides {sides}\njoin {join}\nending {ending}\nheading {heading}\nseed 7\ngap 3 9\n"
+        for path, sides in ((2, 0), (2, 3), (9, 6)) for join in ("hallways", "doors") for ending in ("exit", "boss")
+        for heading in AHEAD]
+    none = 0
+    for asked in fine:
+        _, made, _ = checked(asked)
+        none += made is None
+    print(f"{len(hopeless)} orders that no map can meet got none. Of {len(fine)} odd ones, {none} got none, "
+        "and the rest got a right map.")
+
+
+def main():
+    seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
+    orders = [pathlib.Path(each) for each in sys.argv[2:]] or EXAMPLES
+    if not sys.argv[2:]:
+        odd_orders()
+    print(f"{seeds} seeds each, with at most 200 retries. Times are for a whole run of build_layout.\n")
+    print("| Order | Gave a map | On the first try | Tries that got stuck | Tries refused | Mean retries | Most retries "
+        "| Mean time | Slowest | Different maps | Mean size |")
+    print("|" + "---|" * 11, flush=True)
+    for path in orders:
+        text = path.read_text()
+        maps, times, lost, sizes = set(), [], [], []
+        stuck = refused = gave = 0
+        for seed in range(1, seeds + 1):
+            asked = f"{text}seed {seed}\n"
+            start = time.perf_counter()
+            build(asked)
+            times.append(time.perf_counter() - start)
+            printed, made, counts = checked(asked)
+            if build(asked).stdout != printed:
+                sys.exit(f"{path.stem}, seed {seed}: a second run gave another answer")
+            stuck, refused = stuck + counts[0], refused + counts[1]
+            if made:
+                gave += 1
+                lost.append(sum(counts))
+                sizes.append((made["width"], made["height"]))
+                maps.add(json.dumps({**made, "seed": 0}))
+        shown = max(gave, 1)
+        print(f"| {path.stem} | {gave / seeds:.1%} | {lost.count(0) / seeds:.1%} | {stuck} | {refused} "
+            f"| {sum(lost) / shown:.1f} | {max(lost, default=0)} | {1000 * sum(times) / seeds:.1f} ms "
+            f"| {1000 * max(times):.1f} ms | {len(maps)} of {gave} "
+            f"| {sum(w for w, _ in sizes) / shown:.0f} x {sum(h for _, h in sizes) / shown:.0f} |", flush=True)
+    print("\nEvery map passed the check in Python, and a second run of each seed printed the same text.")
+
+
+if __name__ == "__main__":
+    main()
