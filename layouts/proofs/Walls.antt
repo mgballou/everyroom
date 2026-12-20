@@ -1,0 +1,65 @@
+-- Why walls are thick, with no word about the code.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    None, Option, Some, inl, inr, length, refl, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.layouts.specs.Checks use AreaSees, Nearing, SeesThickWalls
+from Rattle.layouts.specs.Meaning use
+    Beside, Columns, Floor, FloorIsListed, InArea, InRoom, IsAt, IsIn, OpenIn, Rows, ThickWalls, Walk, arrive, onward
+from Rattle.layouts.types use Area, Door, Map, Room, Thickness
+from Rattle.rooms.types use Place
+from std.Path use ap, subst, sym
+
+-- Each step leads one nearer, so as many steps as there are columns and rows lead there.
+nearer_and_nearer : (map : Map) (space : Option ℕ) (wall : Thickness)
+    → ((at : Place) → OpenIn map space at → SeesThickWalls map space wall at)
+    → (count : ℕ) (a b : Place) → Columns a b + Rows a b ≡ count
+    → OpenIn map space a → OpenIn map space b → Columns a b ≤ wall.across → Rows a b ≤ wall.down
+    → Walk (OpenIn map space) count a b
+nearer_and_nearer map space wall sees zero a b far open_a open_b across down = elim (sees a open_a b open_b across down) [
+  | inl same ↦ subst (Walk (OpenIn map space) zero a) same (arrive open_a)
+  | inr way ↦
+      let (_, _, _, nearer) = way in
+      absurd (omega only (far, nearer))
+  ]
+nearer_and_nearer map space wall sees (suc count) a b far open_a open_b across down = elim (sees a open_a b open_b across down) [
+  | inl same ↦
+      let x : a.x ≡ b.x = ap (λ at. at.x) same in
+      let y : a.y ≡ b.y = ap (λ at. at.y) same in
+      absurd (omega only (far, x, y))
+  | inr way ↦
+      let (next, open_next, beside, nearer) = way in
+      onward open_a beside
+        (nearer_and_nearer map space wall sees count next b (omega only (far, nearer)) open_next open_b
+          (omega only (across, beside, nearer)) (omega only (down, beside, nearer)))
+  ]
+
+pub all_thick : (map : Map) (space : Option ℕ) (wall : Thickness)
+    → ((at : Place) → OpenIn map space at → SeesThickWalls map space wall at)
+    → ThickWalls wall (OpenIn map space)
+all_thick map space wall sees a b open_a open_b across down =
+    nearer_and_nearer map space wall sees (Columns a b + Rows a b) a b refl open_a open_b across down
+
+pub open_inside : (map : Map) (space : Option ℕ) → FloorIsListed map
+    → (at : Place) → OpenIn map space at → (at.x < map.width) × (at.y < map.height)
+open_inside map None listed at open_at = listed.1 at open_at
+open_inside map (Some i) listed at (inl (room, at_i, in_room)) = listed.1 at (inl (room, (i, at_i), in_room))
+open_inside map (Some i) listed at (inr (door, is_in, _, in_area)) = listed.1 at (inr (inr (door, is_in, in_area)))
+
+pub floor_sees : (map : Map) (wall : Thickness) → FloorIsListed map
+    → AreaSees map None wall (record { x = 0; y = 0; width = map.width; height = map.height })
+    → (at : Place) → OpenIn map None at → SeesThickWalls map None wall at
+floor_sees map wall listed sees at open_at =
+    let inside = open_inside map None listed at open_at in
+    sees at (omega, omega only inside.0, omega, omega only inside.1) open_at
+
+pub room_sees : (map : Map) (i : ℕ) (room : Room) (wall : Thickness)
+    → IsAt map.rooms i room
+    → AreaSees map (Some i) wall room.area
+    → ((door : Door) → IsIn map.doors door → door.room ≡ i → AreaSees map (Some i) wall door.area)
+    → (at : Place) → OpenIn map (Some i) at → SeesThickWalls map (Some i) wall at
+room_sees map i room wall at_i sees doors at (inl (other, at_other, in_room)) =
+    let same : other ≡ room = cc only (at_i, at_other) in
+    sees at (subst (λ room. InArea room.area at) same in_room.0) (inl (other, at_other, in_room))
+room_sees map i room wall at_i sees doors at (inr (door, is_in, its, in_area)) =
+    doors door is_in its at in_area (inr (door, is_in, its, in_area))

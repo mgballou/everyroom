@@ -51,6 +51,13 @@ pub struct Limit {
     pub product: usize,
 }
 
+/// How many squares of wall there are at least between two floor squares of one row, and of one column.
+#[derive(Clone, Copy)]
+pub struct Thickness {
+    pub across: usize,
+    pub down: usize,
+}
+
 #[derive(Drop)]
 pub struct Order {
     /// How many rooms are on the main path, with the first and the last.
@@ -67,6 +74,8 @@ pub struct Order {
     /// The most steps along a hallway from one room to the other. With `None`, it is 12, or twice the longest gap if that
     /// is more. It means nothing where no hallways join the rooms.
     pub longest_hallway: Option<usize>,
+    /// The thinnest wall allowed. With 0 and 0, any wall will do.
+    pub wall: Thickness,
     /// How many links there are beyond those that join all rooms.
     pub loops: usize,
     /// How many rooms of 100 have corners cut out.
@@ -152,6 +161,7 @@ pub fn is_as_ordered(order: &Order, map: &Map) -> bool
         && hallways_are_short(order, map)
         && hallways_keep_off(map)
         && hallways_are_apart(map)
+        && walls_are_thick(order.join, order.wall, map)
 }
 
 // Floor
@@ -902,6 +912,181 @@ fn parts_are_apart(parts: &Vec<Area>, others: &Vec<Area>) -> bool
         i += 1;
     }
     true
+}
+
+// No wall is thinner than ordered
+
+fn walls_are_thick(join: Join, wall: Thickness, map: &Map) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures { result ≡ true → specs.WallsBy join wall map.now }
+{
+    match join {
+        Join::Hallways => floor_is_thick(map, wall),
+        Join::Doors => rooms_are_thick(map, wall),
+        Join::Single => floor_is_thick(map, wall),
+    }
+}
+
+fn floor_is_thick(map: &Map, wall: Thickness) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures { result ≡ true → specs.ThickWalls wall (specs.OpenIn map.now None) }
+{
+    area_sees(map, None, wall, &Area { x: 0, y: 0, width: map.width, height: map.height })
+}
+
+fn rooms_are_thick(map: &Map, wall: Thickness) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures {
+        result ≡ true → (i : ℕ) → i < length map.now.rooms → specs.ThickWalls wall (specs.OpenIn map.now (Some i))
+    }
+{
+    let mut i = 0;
+    while i < map.rooms.len() {
+        if !room_is_thick(map, i, wall) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn room_is_thick(map: &Map, i: usize, wall: Thickness) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    requires room { i < length map.now.rooms }
+    ensures { result ≡ true → specs.ThickWalls wall (specs.OpenIn map.now (Some i)) }
+{
+    if !area_sees(map, Some(i), wall, &map.rooms[i].area) {
+        return false;
+    }
+    let mut j = 0;
+    while j < map.doors.len() {
+        if map.doors[j].room == i && !area_sees(map, Some(i), wall, &map.doors[j].area) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+/// Looks around each open square of the rectangle.
+fn area_sees(map: &Map, space: Option<usize>, wall: Thickness, area: &Area) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures { result ≡ true → specs.checks.AreaSees map.now space wall area.now }
+{
+    let Some(right) = area.x.checked_add(area.width) else {
+        return false;
+    };
+    let Some(bottom) = area.y.checked_add(area.height) else {
+        return false;
+    };
+    let mut y = area.y;
+    while y < bottom {
+        let mut x = area.x;
+        while x < right {
+            if !sees_thick_walls(map, space, wall, Place { x, y }) {
+                return false;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    true
+}
+
+/// A yes means that this square isn't open, or that a step leads from it to each open square that is as close as a wall
+/// is thick.
+fn sees_thick_walls(map: &Map, space: Option<usize>, wall: Thickness, at: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures { result ≡ true → specs.OpenIn map.now space at → specs.checks.SeesThickWalls map.now space wall at }
+{
+    if !is_open(map, space, at) {
+        return true;
+    }
+    if at.x >= map.width || at.y >= map.height {
+        return false;
+    }
+    let right = end_of_view(at.x, wall.across, map.width);
+    let bottom = end_of_view(at.y, wall.down, map.height);
+    let mut y = at.y.saturating_sub(wall.down);
+    while y < bottom {
+        let mut x = at.x.saturating_sub(wall.across);
+        while x < right {
+            if !has_way_toward(map, space, at, Place { x, y }) {
+                return false;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    true
+}
+
+/// One past the last number that is at most `reach` more than `at`, and below `size`.
+fn end_of_view(at: usize, reach: usize, size: usize) -> usize
+    requires inside { at < size }
+    ensures { (result ≤ size) × ((other : ℕ) → other < size → other ≤ at + reach → other < result) }
+{
+    if reach < size - at { at + reach + 1 } else { size }
+}
+
+/// A yes means that `to` isn't open, or is `at`, or that a step from `at` leads nearer to it.
+fn has_way_toward(map: &Map, space: Option<usize>, at: Place, to: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures { result ≡ true → specs.OpenIn map.now space to → (at ≡ to) ⊎ specs.checks.Nearing map.now space at to }
+{
+    if at.x == to.x && at.y == to.y {
+        return true;
+    }
+    if !is_open(map, space, to) {
+        return true;
+    }
+    if at.x < to.x && is_open(map, space, Place { x: at.x + 1, y: at.y }) {
+        return true;
+    }
+    if to.x < at.x && is_open(map, space, Place { x: at.x - 1, y: at.y }) {
+        return true;
+    }
+    if at.y < to.y && is_open(map, space, Place { x: at.x, y: at.y + 1 }) {
+        return true;
+    }
+    to.y < at.y && is_open(map, space, Place { x: at.x, y: at.y - 1 })
+}
+
+fn is_open(map: &Map, space: Option<usize>, at: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures { result ≡ true ↔ specs.OpenIn map.now space at }
+{
+    match space {
+        None => is_listed_floor(map, at),
+        Some(i) => in_room_or_its_doors(map, i, at),
+    }
+}
+
+/// The same answer as `is_floor`, but quicker: it looks the square up in the list.
+fn is_listed_floor(map: &Map, at: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    ensures { result ≡ true ↔ specs.Floor map.now at }
+{
+    if at.x >= map.width || at.y >= map.height {
+        return false;
+    }
+    map.floor[at.y * map.width + at.x]
+}
+
+fn in_room_or_its_doors(map: &Map, i: usize, at: Place) -> bool
+    ensures { result ≡ true ↔ specs.OpenIn map.now (Some i) at }
+{
+    if i < map.rooms.len() && in_room(&map.rooms[i], at) {
+        return true;
+    }
+    let mut j = 0;
+    while j < map.doors.len() {
+        if map.doors[j].room == i && in_area(&map.doors[j].area, at) {
+            return true;
+        }
+        j += 1;
+    }
+    false
 }
 
 // The size limit

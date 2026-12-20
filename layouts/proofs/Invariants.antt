@@ -1,19 +1,20 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use None, Some, length, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use None, Some, length, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from Rattle.layouts.crate.given use
-    all_are_apart-given, all_inside-given, all_lead_into-given, all_are_outside-given, doors_are_inside-given, doors_lead_out-given, doors_pair-given, floor_is_listed-given,
+    area_sees-given, all_are_apart-given, all_inside-given, all_lead_into-given, all_are_outside-given, doors_are_inside-given, doors_lead_out-given, doors_pair-given, floor_is_listed-given,
     hall_is_apart_from_earlier-given, halls_are_inside-given, hallways_are_apart-given, hallways_are_short-given,
     hallways_keep_off-given, has_nearer_door-given, in_some-given, in_some_door-given, in_some_hall-given,
-    in_some_room-given, is_all_joined-given, is_apart_from_earlier-given, is_farthest_back-given,
-    keeps_off_rooms-given, part_leads-given, parts_are_apart-given,
-    rooms_are_apart-given, rooms_are_counted-given, rooms_are_inside-given
+    in_room_or_its_doors-given, in_some_room-given, is_all_joined-given, is_apart_from_earlier-given, is_farthest_back-given,
+    keeps_off_rooms-given, part_leads-given, parts_are_apart-given, room_is_thick-given, rooms_are_thick-given,
+    rooms_are_apart-given, rooms_are_counted-given, rooms_are_inside-given, sees_thick_walls-given
 from Rattle.layouts.crate.proofs.Items use Before
 from Rattle.layouts.crate.proofs.Ways use Found, ListedAt
 from Rattle.layouts.specs.Checks use
-    AllApart, AllInside, Apart, ApartFromEarlier, HallApartFromEarlier, Inside, KeepsOff, Led, Outside, PartsApart
-from Rattle.layouts.specs.Meaning use AsFarBack, InArea, InRoom, InSome, IsAt, ShortHallway
+    AllApart, AllInside, Apart, ApartFromEarlier, AreaSees, HallApartFromEarlier, Inside, KeepsOff, Led, Nearing, Outside,
+    PartsApart, SeesThickWalls
+from Rattle.layouts.specs.Meaning use AsFarBack, InArea, InRoom, InSome, IsAt, OpenIn, ShortHallway, ThickWalls
 from Rattle.layouts.types use Door, Hall, Room
 from Rattle.rooms.types use Place
 
@@ -194,4 +195,47 @@ abbrev pub parts_are_apart {𝓁} : parts_are_apart-given {𝓁, _}
 parts_are_apart = record {
   loop-i = λ now. Before now.others.now (λ other. AllApart now.parts.now other) now.i;
   loop-i-measure = λ now. length now.others - now.i;
+}
+
+abbrev pub in_room_or_its_doors {𝓁} : in_room_or_its_doors-given {𝓁, _}
+in_room_or_its_doors = record {
+  loop-j = λ now. Before now.map.now.doors (λ door. ¬ ((door.room ≡ now.i) × InArea door.area now.at)) now.j;
+  loop-j-measure = λ now. length now.map.doors - now.j;
+}
+
+abbrev pub rooms_are_thick {𝓁} : rooms_are_thick-given {𝓁, _}
+rooms_are_thick = record {
+  loop-i = λ now. (i : ℕ) → i < now.i → ThickWalls now.wall (OpenIn now.map.now (Some i));
+  loop-i-measure = λ now. length now.map.rooms - now.i;
+}
+
+abbrev pub room_is_thick {𝓁} : room_is_thick-given {𝓁, _}
+room_is_thick = record {
+  loop-j = λ now. Before now.map.now.doors
+      (λ door. door.room ≡ now.i → AreaSees now.map.now (Some now.i) now.wall door.area) now.j;
+  loop-j-measure = λ now. length now.map.doors - now.j;
+}
+
+abbrev pub area_sees {𝓁} : area_sees-given {𝓁, _}
+area_sees = record {
+  loop-y = λ now. (x y : ℕ) → now.area.now.x ≤ x → x < now.right → now.area.now.y ≤ y → y < now.y
+      → OpenIn now.map.now now.space (record { x = x; y = y })
+      → SeesThickWalls now.map.now now.space now.wall (record { x = x; y = y });
+  loop-y-measure = λ now. now.bottom - now.y;
+  loop-x = λ now. (x : ℕ) → now.area.now.x ≤ x → x < now.x
+      → OpenIn now.map.now now.space (record { x = x; y = now.y })
+      → SeesThickWalls now.map.now now.space now.wall (record { x = x; y = now.y });
+  loop-x-measure = λ now. now.right - now.x;
+}
+
+abbrev pub sees_thick_walls {𝓁} : sees_thick_walls-given {𝓁, _}
+sees_thick_walls = record {
+  loop-y = λ now. (x y : ℕ) → now.at.x ≤ x + now.wall.across → x < now.right → now.at.y ≤ y + now.wall.down → y < now.y
+      → OpenIn now.map.now now.space (record { x = x; y = y })
+      → (now.at ≡ record { x = x; y = y }) ⊎ Nearing now.map.now now.space now.at (record { x = x; y = y });
+  loop-y-measure = λ now. now.bottom - now.y;
+  loop-x = λ now. (x : ℕ) → now.at.x ≤ x + now.wall.across → x < now.x
+      → OpenIn now.map.now now.space (record { x = x; y = now.y })
+      → (now.at ≡ record { x = x; y = now.y }) ⊎ Nearing now.map.now now.space now.at (record { x = x; y = now.y });
+  loop-x-measure = λ now. now.right - now.x;
 }

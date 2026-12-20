@@ -6,9 +6,10 @@
 
 from Prim.Native.Nat use suc
 from RattleGenerated.Prelude use
-    List, None, Option, Some, length, max, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    List, None, Option, Some, length, max, true, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from Rattle.layouts.types use
-    Area, Boss, Door, Doors, East, Ending, Exit, Hall, Hallways, Join, Limit, Map, North, Order, Room, Side, Single, South, West
+    Area, Boss, Door, Doors, East, Ending, Exit, Hall, Hallways, Join, Limit, Map, North, Order, Room, Side, Single, South,
+    Thickness, West
 from Rattle.rooms.types use Place
 from native.List use get_elem?
 
@@ -167,6 +168,41 @@ HallwaysApart map =
     → IsAt map.halls i one → IsAt map.halls j other
     → InSome one.parts a → InSome other.parts b → (a ≡ b) ⊎ Beside a b → i ≡ j
 
+-- PROMISE 7: NO WALL IS THINNER THAN ORDERED
+
+-- How many columns and how many rows lie from one square to the other.
+abbrev pub Columns : Place → Place → ℕ
+Columns a b = (a.x - b.x) + (b.x - a.x)
+
+abbrev pub Rows : Place → Place → ℕ
+Rows a b = (a.y - b.y) + (b.y - a.y)
+
+-- A walk of so many steps from one square to another, all of it on open squares.
+pub data Walk (Open : Place → Type 0) : ℕ → Place → Place → Type 0 where
+  arrive : {a : Place} → Open a → Walk Open 0 a a
+  onward : {a b c : Place} {more : ℕ} → Open a → Beside a b → Walk Open more b c → Walk Open (suc more) a c
+
+-- Take two open squares that are at most `across` columns and at most `down` rows apart. One can walk from one to the
+-- other with no detour. So a wall between two of them in one row is at least `across` squares thick, and in one column
+-- at least `down`. Where two open areas come close at a corner, one of the two is enough.
+abbrev pub ThickWalls : Thickness → (Place → Type 0) → Type 0
+ThickWalls wall Open =
+    (a b : Place) → Open a → Open b → Columns a b ≤ wall.across → Rows a b ≤ wall.down
+    → Walk Open (Columns a b + Rows a b) a b
+
+-- The squares of one space. `None` is all floor, and `Some i` is room `i` with its doors.
+abbrev pub OpenIn : Map → Option ℕ → Place → Type 0
+OpenIn map None at = Floor map at
+OpenIn map (Some i) at =
+    ((room : Room) × IsAt map.rooms i room × InRoom room at)
+    ⊎ ((door : Door) × IsIn map.doors door × (door.room ≡ i) × InArea door.area at)
+
+-- Where doors join the rooms, each room is a space of its own, and the squares between two rooms mean nothing.
+abbrev pub WallsBy : Join → Thickness → Map → Type 0
+WallsBy Hallways wall map = ThickWalls wall (OpenIn map None)
+WallsBy Single wall map = ThickWalls wall (OpenIn map None)
+WallsBy Doors wall map = (i : ℕ) → i < length map.rooms → ThickWalls wall (OpenIn map (Some i))
+
 -- THE START RULE
 
 -- `one` begins at least as far back as `other`, for someone who walks toward this side.
@@ -199,3 +235,4 @@ AsOrdered order map =
     × HallwaysShort order map
     × HallwaysKeepOff map
     × HallwaysApart map
+    × WallsBy order.join order.wall map

@@ -4,7 +4,7 @@
 
 #![targets("x86_64-linux")]
 
-use layouts::{Area, Door, Ending, Hall, Join, Limit, Map, Order, Room, Side, Span};
+use layouts::{Area, Door, Ending, Hall, Join, Limit, Map, Order, Room, Side, Span, Thickness};
 use std::str::SplitWhitespace;
 
 /// What an order says before its first line.
@@ -17,6 +17,7 @@ fn plain_order() -> Order {
         hallway: 2,
         gap: Span { least: 3, most: 7 },
         longest_hallway: None,
+        wall: Thickness { across: 0, down: 0 },
         loops: 0,
         corners: 0,
         heading: Side::East,
@@ -65,6 +66,7 @@ fn read_line(order: &mut Order, line: &str) -> Option<()> {
         Some("hallway") => order.hallway = number(&mut words)?,
         Some("gap") => order.gap = span(&mut words)?,
         Some("longest_hallway") => order.longest_hallway = Some(number(&mut words)?),
+        Some("wall") => order.wall = Thickness { across: number(&mut words)?, down: number(&mut words)? },
         Some("loops") => order.loops = number(&mut words)?,
         Some("corners") => {
             order.corners = words.next()?.parse().ok()?;

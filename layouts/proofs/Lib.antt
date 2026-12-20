@@ -3,12 +3,16 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Halls
 pub mod Items
+pub mod Walls
 pub mod Ways
 
-from RattleGenerated.Prelude use Bool, List, Some, false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use Bool, List, None, Some, false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.layouts.crate.needs use
+    area_sees-loop-x-preserved-goal, floor_is_thick-returns-goal,
+    room_is_thick-returns-goal, rooms_are_thick-returns-goal, sees_thick_walls-loop-x-preserved-goal, sees_thick_walls-returns-goal,
+    in_room_or_its_doors-returns-goal, is_listed_floor-returns-then-y-height-goal,
     all_are_apart-returns-goal, all_inside-returns-goal, all_lead_into-returns-goal, all_are_outside-returns-goal, doors_are_inside-returns-goal, doors_lead_out-returns-goal, doors_pair-returns-goal,
     floor_is_listed-returns-goal, floor_is_listed-returns-then-width-eq0-goal, halls_are_inside-returns-goal,
     hallways_are_apart-returns-goal, hallways_are_short-returns-goal, hallways_keep_off-returns-goal,
@@ -18,9 +22,11 @@ from Rattle.layouts.crate.needs use
     rooms_are_apart-returns-goal, rooms_are_counted-returns-goal, rooms_are_inside-returns-goal
 from Rattle.layouts.crate.proofs.Halls use all_halls_apart, all_keep_off, all_walk, widen_hall
 from Rattle.layouts.crate.proofs.Items use all_apart, all_before, floor_inside, none_of
+from Rattle.layouts.crate.proofs.Walls use all_thick, floor_sees, open_inside, room_sees
 from Rattle.layouts.crate.proofs.Ways use Found, ListedAt, all_joined
-from Rattle.layouts.specs.Checks use AllApart, AllInside, Apart, HasNearer, Inside, KeepsOff, Led, Outside
-from Rattle.layouts.specs.Meaning use AsFarBack, Floor, InArea, InRoom, InSome, IsAt, IsIn, ShortHallway
+from Rattle.layouts.specs.Checks use
+    AllApart, AllInside, Apart, AreaSees, HasNearer, Inside, KeepsOff, Led, Nearing, Outside, SeesThickWalls
+from Rattle.layouts.specs.Meaning use AsFarBack, Floor, InArea, InRoom, InSome, IsAt, IsIn, OpenIn, ShortHallway
 from Rattle.layouts.types use Area, Door, Hall, Room
 from Rattle.rooms.types use Place
 from std.Path use ap, subst, sym, ◌∙◌
@@ -225,3 +231,94 @@ is_short-returns known answer = elim known.after-if-in_area.branch [
           way.all_lead_into-then-all_lead_into.ensures.value way.if-all_lead_into-then-all_lead_into.is))
   | inr way ↦ absurd (cc only (answer, way.value-is))
   ]
+
+-- Walls
+
+pub floor_is_thick-returns {𝓁} : floor_is_thick-returns-goal {𝓁}
+floor_is_thick-returns known answer =
+    let map = known.args.map.now in
+    let wall = known.args.wall in
+    all_thick map None wall
+      (floor_sees map wall known.requires.listed (known.area_sees.ensures.value answer))
+
+pub rooms_are_thick-returns {𝓁} : rooms_are_thick-returns-goal {𝓁}
+rooms_are_thick-returns known _ i less =
+    known.loop-i.invariant i (omega only (less, known.loop-i-test.is, known.len.ensures.value))
+
+pub room_is_thick-returns {𝓁} : room_is_thick-returns-goal {𝓁}
+room_is_thick-returns known _ =
+    let map = known.args.map.now in
+    let wall = known.args.wall in
+    let i = known.args.i in
+    let room = known.element-value.value in
+    let at_i : IsAt map.rooms i room = cc only (known.element-value.is, known.deref.ensures.value) in
+    all_thick map (Some i) wall
+      (room_sees map i room wall at_i
+        (known.area_sees.ensures.value known.if-not-area_sees.is)
+        (all_before map.doors (λ door. door.room ≡ i → AreaSees map (Some i) wall door.area) known.loop-j.j
+          (omega only (known.loop-j-test.is, known.len.ensures.value)) known.loop-j.invariant))
+
+pub area_sees-loop-x-preserved {𝓁} : area_sees-loop-x-preserved-goal {𝓁}
+area_sees-loop-x-preserved known x from_x less =
+    let map = known.args.map.now in
+    let space = known.args.space in
+    let y_here = known.loop-y.y in
+    let x_here = known.loop-x.x in
+    let cases : (x < x_here) ⊎ (x ≡ x_here) = omega only (less, known.x.is) in
+    elim cases [
+    | inl old ↦ known.loop-x.invariant x from_x old
+    | inr same ↦
+        subst (λ x. OpenIn map space (record { x = x; y = y_here })
+            → SeesThickWalls map space known.args.wall (record { x = x; y = y_here }))
+          (sym same) (known.sees_thick_walls.ensures.value known.if-not-sees_thick_walls.is)
+    ]
+
+pub sees_thick_walls-loop-x-preserved {𝓁} : sees_thick_walls-loop-x-preserved-goal {𝓁}
+sees_thick_walls-loop-x-preserved known x from_x less =
+    let map = known.args.map.now in
+    let space = known.args.space in
+    let at = known.args.at in
+    let y_here = known.loop-y.y in
+    let x_here = known.loop-x.x in
+    let cases : (x < x_here) ⊎ (x ≡ x_here) = omega only (less, known.x.is) in
+    elim cases [
+    | inl old ↦ known.loop-x.invariant x from_x old
+    | inr same ↦
+        subst (λ x. OpenIn map space (record { x = x; y = y_here })
+            → (at ≡ record { x = x; y = y_here }) ⊎ Nearing map space at (record { x = x; y = y_here }))
+          (sym same) (known.has_way_toward.ensures.value known.if-not-has_way_toward.is)
+    ]
+
+pub sees_thick_walls-returns {𝓁} : sees_thick_walls-returns-goal {𝓁}
+sees_thick_walls-returns known _ _ to open_to across down =
+    let inside = open_inside known.args.map.now known.args.space known.requires.listed to open_to in
+    let column = known.end_of_view-right.ensures.value.1 to.x inside.0 (omega only across) in
+    let row = known.end_of_view-bottom.ensures.value.1 to.y inside.1 (omega only down) in
+    known.loop-y.invariant to.x to.y (omega only across) column (omega only down)
+      (omega only (row, known.loop-y-test.is)) open_to
+
+pub is_listed_floor-returns-then-y-height {𝓁} : is_listed_floor-returns-then-y-height-goal {𝓁}
+is_listed_floor-returns-then-y-height known =
+    (λ never. absurd (cc only never), λ floor.
+      let inside = known.requires.listed.1 known.args.at floor in
+      elim known.after-if-x-width-2.branch [
+      | inl way ↦ absurd (omega only (inside, way.if-x-width.is))
+      | inr way ↦ absurd (omega only (inside, way.if-y-height.is))
+      ])
+
+pub in_room_or_its_doors-returns {𝓁} : in_room_or_its_doors-returns-goal {𝓁}
+in_room_or_its_doors-returns known = (λ never. absurd (cc only never), neither)
+  where
+    neither : OpenIn known.args.map.now (Some known.args.i) known.args.at → false ≡ true
+    neither (inl (room, at_i, in_it)) = elim known.not-then-i-len.branch [
+      | inl way ↦ absurd (omega only (at_bound known.args.map.now.rooms known.args.i at_i, way.if-i-len.is, known.len.ensures.value))
+      | inr way ↦
+          let same : room ≡ way.element-value.value =
+            cc only (at_i, way.element-value.is, way.deref.ensures.value) in
+          let yes = way.in_room.ensures.value.1 (subst (λ room. InRoom room known.args.at) same in_it) in
+          absurd (cc only (yes, way.if-in_room.is))
+      ]
+    neither (inr (door, is_in, its, in_it)) =
+        absurd (all_before known.args.map.now.doors
+          (λ door. ¬ ((door.room ≡ known.args.i) × InArea door.area known.args.at)) known.loop-j.j
+          (omega only (known.loop-j-test.is, known.len-2.ensures.value)) known.loop-j.invariant door is_in (its, in_it))

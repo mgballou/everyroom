@@ -1,8 +1,9 @@
 -- What the private functions promise each other. To trust `is_as_ordered`, nobody has to read this.
 
-from RattleGenerated.Prelude use List, Some, length, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
-from Rattle.layouts.specs.Meaning use Beside, Floor, InArea, InRoom, InSome, IsAt, IsIn, ThroughDoor
-from Rattle.layouts.types use Area, Hall, Map, Room
+from RattleGenerated.Prelude use List, Option, Some, length, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.layouts.specs.Meaning use
+    Beside, Columns, Floor, InArea, InRoom, InSome, IsAt, IsIn, OpenIn, Rows, ThroughDoor
+from Rattle.layouts.types use Area, Hall, Map, Room, Thickness
 from Rattle.rooms.types use Place
 
 -- The whole rectangle is inside the map.
@@ -75,3 +76,19 @@ abbrev pub Led : Map → Hall → Room → List ℕ → ℕ → Place → Type 0
 Led map hall room steps longest at =
     (here : ℕ) × Steps map steps at here × (here < longest)
     × ((next : Place) × Beside at next × Onward map hall room steps here next)
+
+-- An open square beside `at` is one step nearer to `to`.
+abbrev pub Nearing : Map → Option ℕ → Place → Place → Type 0
+Nearing map space at to =
+    (next : Place) × OpenIn map space next × Beside at next
+    × (Columns next to + Rows next to + 1 ≡ Columns at to + Rows at to)
+
+-- That holds for each other open square that is as close as a wall is thick.
+abbrev pub SeesThickWalls : Map → Option ℕ → Thickness → Place → Type 0
+SeesThickWalls map space wall at =
+    (to : Place) → OpenIn map space to → Columns at to ≤ wall.across → Rows at to ≤ wall.down
+    → (at ≡ to) ⊎ Nearing map space at to
+
+abbrev pub AreaSees : Map → Option ℕ → Thickness → Area → Type 0
+AreaSees map space wall area =
+    (at : Place) → InArea area at → OpenIn map space at → SeesThickWalls map space wall at
