@@ -34,6 +34,10 @@ IGNORES_LIMIT = (MAP_BUILDER,
     "if width > limit.width || height > limit.height || product > limit.product || size > MOST_SQUARES {",
     "if size > MOST_SQUARES {")
 
+GOES_LONG = (MAP_BUILDER, "    if on_foot(order) && length.wrapping_add(aside) > layouts::longest_hallway(order) {\n"
+    "        return None;\n    }\n", "    let _ = aside;\n")
+BRUSHES_PAST = (MAP_BUILDER, "if !is_clear(plan, part, 1, a, b) {", "if !is_clear(plan, part, 0, a, b) {")
+
 # Name, what it is, whether the proved build should pass, and the edits.
 CASES = [
     ("control", "no bug: two tests in the other order", True, [(LIB,
@@ -161,6 +165,29 @@ CASES = [
     ("map-wrong-ending", "MAP, PROMISE 4: a boss where an exit was ordered", False, [
         (MAPS, "    is_same_ending(map.ending, order.ending)\n", "    true\n"),
         (MAP_BUILDER, "ending: order.ending,", "ending: Ending::Boss,")]),
+    ("map-long-hallway", "MAP, PROMISE 5: no step count is compared with the limit, and the solver ignores it", False, [
+        GOES_LONG, (MAPS, "if here >= longest || at.x", "if at.x")]),
+    ("map-one-step-more", "MAP, PROMISE 5: a hallway may be one step longer than ordered, in the checker and the solver", False, [
+        (MAPS, "if here >= longest || at.x", "if here > longest || at.x"),
+        (MAP_BUILDER, "> layouts::longest_hallway(order) {", "> layouts::longest_hallway(order).wrapping_add(1) {")]),
+    ("map-default-long", "MAP, PROMISE 5, DEFAULT: without a number the limit is 40, and not 12", False, [
+        (MAPS, "if twice > 12 { twice } else { 12 }", "if twice > 40 { twice } else { 40 }")]),
+    ("map-default-gap", "MAP, PROMISE 5, DEFAULT: takes four times the longest gap, and not twice", False, [
+        (MAPS, "order.gap.most.saturating_mul(2)", "order.gap.most.saturating_mul(4)")]),
+    ("map-shortcut", "MAP, PROMISE 5: the walk along a hallway may leave it", False, [
+        (MAPS, "    if !in_some(&hall.parts, next) {\n        return false;\n    }\n", "")]),
+    ("map-hallway-circle", "MAP, PROMISE 5: the walk along a hallway may go in a circle", False, [
+        (MAPS, "Some(number) => number < here,", "Some(number) => number <= here,")]),
+    ("map-dead-end", "MAP, PROMISE 6: nobody asks if a hallway reaches its second room, and the solver cuts loops short", False, [
+        (MAPS, "\n        && all_lead_into(map, hall, &map.rooms[hall.to], ahead, longest)", ""),
+        (MAP_BUILDER, "    let passage = join_up(order, dice, a, b, flat)?;\n",
+            "    let mut passage = join_up(order, dice, a, b, flat)?;\n    passage.parts.pop();\n")]),
+    ("map-cuts-in", "MAP, PROMISE 6: nobody asks if a hallway cuts into a room, and the solver lets rooms overlap", False, [
+        OVERLAPS, (MAPS, "        && hallways_keep_off(map)\n", "")]),
+    ("map-brushes-past", "MAP, PROMISE 6: a hallway may touch a room that it doesn't join", False, [BRUSHES_PAST,
+        (MAPS, "i == hall.to || all_are_apart(", "i == hall.to || all_are_outside(")]),
+    ("map-hallways-touch", "MAP, PROMISE 6: two hallways may touch", False, [BRUSHES_PAST,
+        (MAPS, "\n        && hallways_are_apart(map)", "")]),
     ("map-start-rule", "MAP, START RULE: compares no room, and the solver starts in the first that it placed", False, [
         (MAPS, "Ending::Exit => is_farthest_back(order.heading, map, map.start),", "Ending::Exit => true,"),
         (MAP_BUILDER, "let start = if walks_through(order) { farthest_back(&plan, order.heading, last) } else { 0 };",
@@ -179,6 +206,9 @@ CASES = [
     # The checker has the last word: bugs in the solver alone pass, and only lose maps.
     ("map-solver-hallway", "OUTSIDE THE CONTRACT: the solver loses a hallway, with the checker whole", True, [LOSES_HALLWAY]),
     ("map-solver-overlap", "OUTSIDE THE CONTRACT: the solver lets rooms overlap, with the checker whole", True, [OVERLAPS]),
+    ("map-solver-long", "OUTSIDE THE CONTRACT: the solver ignores the longest hallway, with the checker whole", True, [GOES_LONG]),
+    ("map-default-short", "OUTSIDE THE CONTRACT: without a number the limit is 9, and not 12", True, [
+        (MAPS, "if twice > 12 { twice } else { 12 }", "if twice > 9 { twice } else { 9 }")]),
     ("map-solver-limit", "OUTSIDE THE CONTRACT: the solver ignores the limit, with the checker whole", True, [IGNORES_LIMIT]),
     ("map-never", "OUTSIDE THE CONTRACT: the solver always gives up", True, [(MAP_BUILDER,
         "    finish(order, plan, start, last, &route)\n}", "    let _ = finish(order, plan, start, last, &route);\n    None\n}")]),
@@ -204,6 +234,8 @@ CASES = [
             "    → Apart one other → InArea one a → InArea other b → ¬ ((a ≡ b) ⊎ ⊥)")]),
     ("map-meaning-only", "MAP, SPEC: the meaning wants a map under the limit, and the code allows one right at it", False, [
         (MAP_MEANING, "(map.height + limit.add_height) ≤ limit.product)", "(map.height + limit.add_height) < limit.product)")]),
+    ("map-meaning-default", "MAP, SPEC: the meaning's limit without a number is 11, and the code's is 12", False, [
+        (MAP_MEANING, "(max 12 (2", "(max 11 (2")]),
 ]
 
 
