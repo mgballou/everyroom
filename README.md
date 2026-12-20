@@ -130,13 +130,19 @@ Most failed tries got stuck. `is_as_ordered` turned away 169, 153, 398 and 0, ea
 
 ![Mine 4 in 2D and in 3D](examples/exports/mine-4-both.png)
 
-`export/` turns a map's JSON into a file that game tools open: a **Tiled map** for 2D, or a **glTF file** (`.glb`) for 3D. Both pictures come from the same JSON.
+Everyroom can turn a map's JSON into a file that game tools open: a **Tiled map** for 2D, or a **glTF file** (`.glb`) for 3D. Both pictures come from the same JSON.
+
+The code is in `export/`.
 
 **The exporters are unproved.** The proofs are about the map, not about these files. Tests compare the floor and walls of each file with the JSON, on 12 maps.
 
+The art is only a kit file away. Here is another map with a space station's walls; it needed no new code:
+
+![Dungeon 1 as a space station](examples/exports/dungeon-1-space.png)
+
 ## Export a map
 
-You need [Node](https://nodejs.org) 20 or later, and nothing else.
+You need [Node](https://nodejs.org), and nothing else. We used version 24.
 
 ```
 cd export
@@ -152,7 +158,7 @@ The end of the last name picks the format:
 | `.tmx` | The same map as XML | Unity with SuperTiled2Unity |
 | `.glb` | A 3D scene with its art inside | three.js, Godot, Unity and most 3D tools |
 
-A Tiled map needs its sheet of tiles beside it, so the command copies that too. If a kit has no tile for some square, the command puts in a near one and says what is missing.
+`export/test/maps/` has 12 maps to try this on. A Tiled map needs its sheet of tiles beside it, so the command copies that too. If a kit has no tile for some square, the command puts in a near one and says what is missing.
 
 A web page can do the same with `export/src/index.js`, which needs no other package:
 
@@ -190,13 +196,13 @@ The JSON says only which room has the chest or the fight, so the exporter picks 
 | **Godot** 4.8 | Drag the `.glb` into the project | Add the [YATI](https://github.com/Kiamo2/YATI) importer, then drag in the `.tmj` and its sheet |
 | **Unity** 6.3 | Add the package `com.unity.cloud.gltfast`, then drag in the `.glb` | Add [SuperTiled2Unity](https://github.com/Seanba/SuperTiled2Unity), then drag in the `.tmx` and its sheet |
 
-- **three.js:** `const { scene } = await new GLTFLoader().loadAsync("my.glb")`. Each node's `userData` has its details from the JSON.
-- **Godot, 2D:** copy YATI's `addons/YATI` folder into your project, and turn it on under Project > Project Settings > Plugins. For sharp pixels, set the default texture filter to Nearest there. Walls collide, and rooms and doors are `Area2D` nodes that one can walk into.
+- **three.js:** `const { scene } = await new GLTFLoader().loadAsync("my.glb")`. Each node's `userData` has its details from the JSON. If you use shadows, let the floor receive them but not cast them, or a thin floor may darken itself.
+- **Godot, 2D:** copy YATI's `addons/YATI` folder into your project, and turn it on under Project > Project Settings > Plugins. For sharp pixels, set the default texture filter to Nearest there. YATI 2.2.7 puts walls' collision boxes on the wrong tiles if the sheet has gaps between its tiles, so use a sheet without gaps. Walls collide, and rooms and doors are `Area2D` nodes that one can walk into.
 - **Godot, 3D:** each node's details are in its metadata, under `extras`. Walls have no collision until you add it.
 - **Unity, 3D:** in Window > Package Manager, choose "Install package by name". Unity flips x, so with squares of 2 m, square (x, y) is at `-(x + 0.5) * 2, 0, (y + 0.5) * 2`. The names come through, except that the top node takes the file's name. The other details don't. Walls have no collider until you add one.
 - **Unity, 2D:** copy SuperTiled2Unity's package folder, `com.seanba.super-tiled2unity`, into your project's `Packages` folder. Walls collide, and rooms and doors are triggers.
 
-We opened two maps in three.js r187, Godot 4.8 with YATI 2.2.7, and Unity 6000.3.26f1 with glTFast 6.7.1 and SuperTiled2Unity 2.4.0: one mine, and one set of separate rooms. In each tool, a script read back which squares are floor and which are solid, and every square matched the JSON. **Nobody has opened the maps in the Tiled app itself.** [`export/check/`](export/check/README.md) has the scripts.
+We opened three maps in 3D and three in 2D, both in Godot 4.8 with YATI 2.2.7 and in Unity 6000.3.26f1 with glTFast 6.7.1 and SuperTiled2Unity 2.4.0. In three.js r187 we opened all 12. In each tool, a script read back which squares are floor and which are solid, and every square matched the JSON. **Nobody has opened the maps in the Tiled app itself.** [`export/check/`](export/check/README.md) has the scripts.
 
 ## Bring your own art
 
@@ -205,7 +211,7 @@ A **kit file** says which picture or 3D piece is what. To use your own, write on
 - **A list** means "pick one of these at random". `"weight": 3` makes one come three times as often as a weight of 1.
 - **`"turn": 90`** turns it clockwise, seen from above.
 
-Each kit also gives its `name`, `by`, `license` and `source`, which go into the exported file.
+Each kit also gives its `name`, `by`, `license` and `source`. The first three go into the exported file.
 
 ### A kit of tiles
 
@@ -228,7 +234,7 @@ Tiles count from 0, left to right and then down. If your sheet has gaps, add `"m
 | `floor` | `plain` is enough. `n`, `w`, `nw`, `corner nw` and so on are floor with a wall on those sides, for shade along the walls |
 | `rock` | The solid squares. `plain` has rock all around. `n`, `es` and so on have floor on those sides, in the order n, e, s, w. `corner ne` has floor only at that corner |
 | `face` | Bricks on the wall just above the floor, as if one saw it from the front. Leave it out for a flat look. `e`, `w` and `ew` are for its ends |
-| `doors` | For each side of a room: `single` for a door 1 square wide, or `first`, `middle` and `last` |
+| `doors` | For each side of a room: `single` for a door 1 square wide, and `first`, `middle` and `last` for wider ones. `single` alone will do for both |
 | `things` | What stands at each job |
 
 A tile can be `"mirror": true` too. No tile can be both wall and something to walk on, since the tile itself tells the engine what is solid.
@@ -255,7 +261,7 @@ A tile can be `"mirror": true` too. No tile can be both wall and something to wa
 | `wall` | Along x, with its middle at 0, its front on the line z = 0 facing +z, and its body behind that. `squares` says how many it covers. One of 1 square is a must |
 | `corner_in` | Fills the gap behind the corner of a room, where x and z are below 0 |
 | `corner_out` | Covers the corner of rock that juts out into the floor, also where x and z are below 0 |
-| `door` | Like a wall, but one can walk through it. `squares` says how wide it is, and `stretch` makes it fit other widths |
+| `door` | Like a wall, but one can walk through it. `squares` says how wide it is, and `stretch` makes it fit other widths. For a gate with thick posts, give the width of its opening, such as 1.2 |
 | `things` | On the floor, with its middle at 0, 0, 0 |
 
 If a piece stands otherwise, `"move": [x, y, z]`, `"turn"`, `"tip"` (forward or back, in degrees) and `"scale"` put it right. `"leave_out": ["name"]` drops a part of it, such as a door leaf. Corners and doors may be left out.
@@ -265,6 +271,9 @@ If a piece stands otherwise, `"move": [x, y, z]`, `"turn"`, `"tip"` (forward or 
 | Kit | By | License | From |
 |---|---|---|---|
 | [Tiny Dungeon](export/kits/tiny-dungeon/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/tiny-dungeon) |
+| [Roguelike Caves & Dungeons](export/kits/kenney-caves/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/roguelike-caves-dungeons-pack) |
+| [Modular Space Kit](export/kits/kenney-space/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/modular-space-kit) |
+| [Space Station Kit](export/kits/kenney-space/SOURCE.md), for the props | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/space-station-kit) |
 | [Dungeon Remastered](export/kits/kaykit-dungeon/SOURCE.md) | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) |
 
 The exporters use no package. The checks use [three.js](https://github.com/mrdoob/three.js) (MIT), [playwright-core](https://github.com/microsoft/playwright) (Apache 2.0) and [gltf-validator](https://github.com/KhronosGroup/glTF-Validator) (Apache 2.0). The importers belong in your project, not here: YATI (MIT), SuperTiled2Unity (MIT) and glTFast (Apache 2.0).
