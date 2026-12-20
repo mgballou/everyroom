@@ -36,7 +36,13 @@ Seeds 1 to 4 of three orders: a mine that one walks through from south to north,
 7. **No hallway is longer than ordered.** From any square of a hallway, one can walk into either of its two rooms in at most `longest_hallway` steps, without leaving the hallway on the way. The last step is the one into the room.
 8. **A hallway touches only the two rooms it joins.** It reaches both. No square of it is in a room, or beside a square of any other room. Two hallways never touch each other either.
 
-Where doors join the rooms there are no hallways, so 7 and 8 say nothing there, and `longest_hallway` changes nothing.
+9. **No wall is thinner than ordered.** With `wall 2 3`, take any two floor squares that are at most 2 columns and at most 3 rows apart. One can walk from one to the other with no detour: in as many steps as there are columns and rows between them.
+
+Where doors join the rooms there are no hallways, so 7 and 8 say nothing there, and `longest_hallway` changes nothing. `wall` then counts within each room and its own doors, such as between two doors in the same side. The squares between two rooms mean nothing.
+
+**Why does 9 make walls thick?** If wall lies between two floor squares of one row, the way round it is a detour. So they are more than 2 columns apart, with at least 2 squares of wall between them. In a column, it's at least 3. Where two floor areas come close at a corner, 2 columns or 3 rows of wall between them are enough. The corner of one room is no thin wall, since one can walk round the inside of it with no detour.
+
+`wall 2 3` leaves room to draw a wall with bricks on the square above each floor edge, and rock behind that. No wall square then has floor or bricks on two opposite sides, or on one side and at a far corner. The slow check tests that on every map with such an order; the proof is about 9.
 
 **How long is a hallway?** Count the squares that one walks from one room to the other, bends included. A straight hallway across a gap of 7 squares has length 7, whether it is 1 or 3 wide. One that also shifts 5 squares to the side has length 12. The steps in 7 come to the same number, since the square that is farthest from one room lies beside the other. That last part is tested on every map, not proved.
 
@@ -61,6 +67,7 @@ Write an order, like [`examples/layouts/dungeon.order`](examples/layouts/dungeon
 | `hallway 2` | How wide hallways and doors are | 2 |
 | `gap 3 7` | The least and the most squares between a room and the one before it | 3 7 |
 | `longest_hallway 12` | The most squares that one walks along a hallway from room to room, bends included | 12, or twice the longest `gap` if that is more |
+| `wall 2 3` | The thinnest wall allowed between two floor squares: 2 squares across, and 3 down | 0 0, so any wall will do |
 | `loops 2` | How many links to add to those that join all rooms | 0 |
 | `corners 60` | How many rooms of 100 have corners cut out | 0 |
 | `heading north` | Where the main path goes: `north`, `east`, `south` or `west` | east |
@@ -72,7 +79,7 @@ Write an order, like [`examples/layouts/dungeon.order`](examples/layouts/dungeon
 | `retries 200` | How often to start over at most | 200 |
 | `# ...` | A comment | |
 
-A short `longest_hallway` leaves fewer places for loops, so the builder starts over more often, or finds no map.
+A short `longest_hallway` or a thick `wall` leaves fewer places for loops, so the builder starts over more often, or finds no map.
 
 A map with loops may have a way to the end that is shorter than its main path. For a single room, write `path 1`, `sides 0` and `join single`. The builder gives none for more than 256 rooms, or a map of more than 1,048,576 squares.
 
@@ -106,7 +113,7 @@ With `join doors`, the rooms still share one grid, so that one can draw them. Th
 4. Give out the jobs. The big fight goes to the largest room between the start and the end.
 5. Ask `is_as_ordered`. If it says no, or a step got stuck, start over.
 
-Step 5 is why the promises hold, so steps 1 to 4 need no proof that their rooms fit. `is_as_ordered` doesn't search for ways either. A plain search numbers each square by its distance from one square, and the proved code checks that each square has a neighbor with a lower number. Follow the numbers down and you always get there. It checks the length of each hallway in the same way, with numbers that count the steps to each of its rooms.
+Step 5 is why the promises hold, so steps 1 to 4 need no proof that their rooms fit. `is_as_ordered` doesn't search for ways either. A plain search numbers each square by its distance from one square, and the proved code checks that each square has a neighbor with a lower number. Follow the numbers down and you always get there. It checks the length of each hallway in the same way, with numbers that count the steps to each of its rooms. For walls, it looks at each two floor squares that are close, and checks that some step from the one leads nearer to the other.
 
 Here are 1,000 seeds of each example:
 
