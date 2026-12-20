@@ -32,6 +32,8 @@ def parse(text):
         word, *rest = line.split() or ["#"]
         if word != "#":
             order[word] = [int(each) if each.isdigit() else each for each in rest]
+    # An order that gives no longest hallway gets 12, or twice its longest gap if that is more.
+    order.setdefault("longest_hallway", [max(12, 2 * order["gap"][1])])
     return order
 
 
@@ -64,6 +66,51 @@ def reached(floor, doors, start):
                 seen.add(after)
                 waiting.append(after)
     return seen
+
+
+def steps_into(hall, room):
+    """For each square of a hallway that leads to the room, the fewest steps into it with no other room on the way."""
+    steps = {square: 1 for square in hall & grown(room)}
+    waiting = collections.deque(steps)
+    while waiting:
+        at = waiting.popleft()
+        for after in beside(at):
+            if after in hall and after not in steps:
+                steps[after] = steps[at] + 1
+                waiting.append(after)
+    return steps
+
+
+def hallway_length(made, hall):
+    """The most steps from any square of it into either of its rooms, or None if some square leads to only one."""
+    cells = set().union(*map(squares, hall["parts"]))
+    longest = 0
+    for i in (hall["from"], hall["to"]):
+        room = squares(made["rooms"][i]) - set().union(*map(squares, made["rooms"][i]["cuts"]))
+        steps = steps_into(cells, room)
+        if not cells or set(steps) != cells:
+            return None
+        longest = max(longest, *steps.values())
+    return longest
+
+
+def broken_hallway(order, made, rooms, halls):
+    """What is wrong with a hallway by the promises that are proved, or None."""
+    for hall, cells in zip(made["hallways"], halls):
+        ends = {hall["from"], hall["to"]}
+        if any(cells & room for room in rooms):
+            return "a hallway cuts into a room"
+        if any(grown(cells) & room for i, room in enumerate(rooms) if i not in ends):
+            return "a hallway touches a room that it doesn't join"
+        length = hallway_length(made, hall)
+        if length is None or len(ends) != 2:
+            return "a hallway doesn't reach two rooms"
+        if length > order["longest_hallway"][0]:
+            return "a hallway is longer than ordered"
+    for i, one in enumerate(halls):
+        if any(grown(one) & other for other in halls[:i]):
+            return "two hallways touch"
+    return None
 
 
 def broken_promise(order, made):
@@ -113,7 +160,7 @@ def broken_promise(order, made):
         back = [min(x * dx + y * dy for x, y in room) for room in rooms]
         if back[made["start"]] != min(back):
             return "a room is farther back than the start"
-    return None
+    return broken_hallway(order, made, rooms, halls)
 
 
 def broken_wish(order, made):
@@ -133,20 +180,13 @@ def broken_wish(order, made):
         return "the wrong number of links"
     if len({frozenset(pair) for pair in pairs}) != len(pairs):
         return "two links join the same rooms"
-    for (a, b), hall in zip(pairs, halls):
-        if any(hall & room for room in rooms):
-            return "a hallway cuts into a room"
-        if {i for i, room in enumerate(rooms) if grown(hall) & room} != {a, b}:
-            return "a hallway touches another room, or misses its own"
     for hall in made["hallways"]:
-        if any(min(part["width"], part["height"]) < breadth for part in hall["parts"]):
-            return "a hallway is too narrow"
         for part in hall["parts"]:
             if part["width"] != breadth and part["height"] != breadth:
-                return "a hallway is too wide"
-    for i, one in enumerate(halls):
-        if any(grown(one) & other for other in halls[:i]):
-            return "two hallways touch"
+                return "a hallway has the wrong width"
+    for hall, cells in zip(made["hallways"], halls):
+        if len(cells) != breadth * hallway_length(made, hall):
+            return "a hallway isn't as large as its length times its width"
     for door in doors:
         cells, (dx, dy) = squares(door), AHEAD[door["side"]]
         if len(cells) != breadth or not all((x - dx, y - dy) in rooms[door["room"]] for x, y in cells):
@@ -237,6 +277,8 @@ def odd_orders():
         "rooms larger than a number can say": f"room_width {2**63} {2**64 - 1}\nretries 3\n",
         "hallways wider than the rooms": "hallway 12\nretries 3\n",
         "more loops than there are pairs": "loops 40\nretries 3\n",
+        "hallways shorter than any gap": "gap 5 7\nlongest_hallway 4\n",
+        "hallways of no length": "longest_hallway 0\n",
     }
     for name, asked in hopeless.items():
         _, made, _ = checked(asked)
@@ -250,6 +292,8 @@ def odd_orders():
     # Limits that turn away many tries, so that a map which breaks one would show.
     fine += [f"{limit}\njoin {join}\ngap 3 9\nseed {seed}\n" for join in ("hallways", "doors") for seed in range(20)
         for limit in ("most_product 2000", "most_product 3400 15 14", "most_size 45 40", "most_size 1024 30")]
+    fine += [f"longest_hallway {longest}\ngap 2 5\nhallway {breadth}\nloops {loops}\nseed {seed}\n" for longest in (2, 3, 5, 9)
+        for breadth in (1, 2, 3) for loops in (0, 1) for seed in range(5)]
     none = 0
     for asked in fine:
         _, made, _ = checked(asked)
@@ -258,18 +302,41 @@ def odd_orders():
         "and the rest got a right map.")
 
 
+def plain_longest():
+    """With no `longest_hallway`, an order gets what it would get with the number that README.md gives. Some hallway is
+    exactly that long, so the limit isn't shorter either. Where doors join the rooms, the number changes nothing."""
+    found = []
+    for gap, longest in (("3 5", 12), ("3 7", 14), ("6 15", 30)):
+        most = 0
+        for seed in range(1, 101):
+            asked = f"gap {gap}\nloops 2\nsides 4\nhallway 1\nseed {seed}\n"
+            printed, made, _ = checked(asked)
+            if printed != checked(f"{asked}longest_hallway {longest}\n")[0]:
+                sys.exit(f"WRONG: without longest_hallway, gap {gap} doesn't mean {longest}\n{asked}")
+            most = max([most] + [hallway_length(made, hall) for hall in made["hallways"]] if made else [most])
+        if most != longest:
+            sys.exit(f"WRONG: gap {gap} allows {longest} steps, but no hallway had more than {most}")
+        found.append(f"{longest} for gap {gap}")
+    for seed in range(1, 21):
+        asked = f"join doors\nloops 1\nseed {seed}\n"
+        if checked(asked)[0] != checked(f"{asked}longest_hallway 1\n")[0]:
+            sys.exit(f"WRONG: longest_hallway matters where doors join the rooms\n{asked}")
+    print(f"With no longest_hallway, it is {', '.join(found)}. It changes nothing where doors join the rooms.")
+
+
 def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
     orders = [pathlib.Path(each) for each in sys.argv[2:]] or EXAMPLES
     if not sys.argv[2:]:
         odd_orders()
+        plain_longest()
     print(f"{seeds} seeds each, with at most 200 retries. Times are for a whole run of build_layout.\n")
     print("| Order | Gave a map | On the first try | Tries that got stuck | Tries refused | Mean retries | Most retries "
-        "| Mean time | Slowest | Different maps | Mean size |")
-    print("|" + "---|" * 11, flush=True)
+        "| Mean time | Slowest | Different maps | Mean size | Longest hallway | Mean hallway |")
+    print("|" + "---|" * 13, flush=True)
     for path in orders:
         text = path.read_text()
-        maps, times, lost, sizes = set(), [], [], []
+        maps, times, lost, sizes, lengths = set(), [], [], [], []
         stuck = refused = gave = 0
         for seed in range(1, seeds + 1):
             asked = f"{text}seed {seed}\n"
@@ -284,12 +351,14 @@ def main():
                 gave += 1
                 lost.append(sum(counts))
                 sizes.append((made["width"], made["height"]))
+                lengths += [hallway_length(made, hall) for hall in made["hallways"]]
                 maps.add(json.dumps({**made, "seed": 0}))
         shown = max(gave, 1)
         print(f"| {path.stem} | {gave / seeds:.1%} | {lost.count(0) / seeds:.1%} | {stuck} | {refused} "
             f"| {sum(lost) / shown:.1f} | {max(lost, default=0)} | {1000 * sum(times) / seeds:.1f} ms "
             f"| {1000 * max(times):.1f} ms | {len(maps)} of {gave} "
-            f"| {sum(w for w, _ in sizes) / shown:.0f} x {sum(h for _, h in sizes) / shown:.0f} |", flush=True)
+            f"| {sum(w for w, _ in sizes) / shown:.0f} x {sum(h for _, h in sizes) / shown:.0f} "
+            f"| {max(lengths, default='none')} | {sum(lengths) / max(len(lengths), 1):.1f} |", flush=True)
     print("\nEvery map passed the check in Python, and a second run of each seed printed the same text.")
 
 
