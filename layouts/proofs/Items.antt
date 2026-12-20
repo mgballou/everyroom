@@ -53,7 +53,7 @@ in_grid width height x y column row =
 
 -- Rooms
 
-not_near : (one other : Area) (a b : Place)
+pub not_near : (one other : Area) (a b : Place)
     → Apart one other → InArea one a → InArea other b → ¬ ((a ≡ b) ⊎ Beside a b)
 not_near one other a b apart in_a in_b (inl same) =
     let x : a.x ≡ b.x = ap (λ at. at.x) same in

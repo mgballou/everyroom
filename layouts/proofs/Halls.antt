@@ -1,0 +1,89 @@
+-- Facts about hallways, with no word about the code.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use List, inl, inr, length, refl, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.layouts.crate.proofs.Items use not_near
+from Rattle.layouts.specs.Checks use HallApartFromEarlier, KeepsOff, Led, Outside, Steps
+from Rattle.layouts.specs.Meaning use
+    Beside, HallwaysApart, HallwaysKeepOff, InArea, InSome, IsAt, IsIn, ShortHallway, WalkInto, along, enter
+from Rattle.layouts.types use Area, Hall, Map, Room
+from Rattle.rooms.types use Place
+from std.Path use ap
+
+-- Walks. Each step but the last leads to a lower number, so one gets there before the numbers run out.
+
+walk : (map : Map) (hall : Hall) (room : Room) (steps : List ℕ) (longest : ℕ)
+    → ((at : Place) → InSome hall.parts at → Led map hall room steps longest at)
+    → (bound number : ℕ) (at : Place) → number < bound → InSome hall.parts at → Steps map steps at number
+    → WalkInto hall room bound at
+walk map hall room steps longest led zero number at less in_hall is = absurd (omega only less)
+walk map hall room steps longest led (suc bound) number at less in_hall is =
+    let (here, is_here, _, (next, beside, onward)) = led at in_hall in
+    elim onward [
+    | inl in_room ↦ enter in_hall beside in_room
+    | inr way ↦
+        let (in_next, (fewer, is_fewer, lower)) = way in
+        let same : here ≡ number = cc only (is_here, is) in
+        along in_hall beside
+          (walk map hall room steps longest led bound fewer next (omega only (lower, same, less)) in_next is_fewer)
+    ]
+
+pub all_walk : (map : Map) (hall : Hall) (room : Room) (steps : List ℕ) (longest : ℕ)
+    → ((part : Area) → IsIn hall.parts part → (at : Place) → InArea part at → Led map hall room steps longest at)
+    → (at : Place) → InSome hall.parts at → WalkInto hall room longest at
+all_walk map hall room steps longest leads at in_hall =
+    let first = led at in_hall in
+    walk map hall room steps longest led longest first.0 at first.2 in_hall first.1
+  where
+    led : (at : Place) → InSome hall.parts at → Led map hall room steps longest at
+    led at (part, is_in, in_area) = leads part is_in at in_area
+
+-- A longer limit allows the same walks
+
+widen : {hall : Hall} {room : Room} {few most : ℕ} {at : Place}
+    → few ≤ most → WalkInto hall room few at → WalkInto hall room most at
+widen {most = zero} less (enter _ _ _) = absurd (omega only less)
+widen {most = zero} less (along _ _ _) = absurd (omega only less)
+widen {most = suc most} less (enter in_hall beside in_room) = enter in_hall beside in_room
+widen {most = suc most} less (along in_hall beside way) = along in_hall beside (widen (omega only less) way)
+
+pub widen_hall : (map : Map) (hall : Hall) {few most : ℕ}
+    → few ≤ most → ShortHallway map few hall → ShortHallway map most hall
+widen_hall map hall less (differ, floor, (one, at_one, walks), (other, at_other, others)) =
+    (differ, floor,
+      (one, at_one, λ at in_hall. widen less (walks at in_hall)),
+      (other, at_other, λ at in_hall. widen less (others at in_hall)))
+
+-- What a hallway touches
+
+not_same : (one other : Area) (a b : Place) → Outside one other → InArea one a → InArea other b → ¬ (a ≡ b)
+not_same one other a b outside in_a in_b same =
+    let x : a.x ≡ b.x = ap (λ at. at.x) same in
+    let y : a.y ≡ b.y = ap (λ at. at.y) same in
+    omega only (outside, in_a, in_b, x, y)
+
+pub all_keep_off : (map : Map)
+    → ((hall : Hall) → IsIn map.halls hall → (i : ℕ) (room : Room) → IsAt map.rooms i room → KeepsOff hall i room)
+    → HallwaysKeepOff map
+all_keep_off map keeps i hall room a b is_in at_i (part, part_is_in, in_a) in_b =
+    let off = keeps hall is_in i room at_i in
+    (not_same part room.area a b (off.0 part part_is_in) in_a in_b.0,
+      λ beside. elim off.1 [
+      | inl apart ↦ absurd (not_near part room.area a b (apart part part_is_in) in_a in_b.0 (inr beside))
+      | inr joined ↦ joined
+      ])
+
+pub all_halls_apart : (map : Map)
+    → ((i : ℕ) → i < length map.halls → HallApartFromEarlier map i) → HallwaysApart map
+all_halls_apart map earlier i j one other a b at_i at_j (part, part_is_in, in_a) (piece, piece_is_in, in_b) near =
+    let cases : (j < i) ⊎ ((i < j) ⊎ (i ≡ j)) = omega in
+    elim cases [
+    | inl less ↦
+        let apart = earlier i (at_bound map.halls i at_i) j one other less at_i at_j piece piece_is_in part part_is_in in
+        absurd (not_near part piece a b apart in_a in_b near)
+    | inr (inl more) ↦
+        let apart = earlier j (at_bound map.halls j at_j) i other one more at_j at_i part part_is_in piece piece_is_in in
+        absurd (not_near part piece a b (omega only apart) in_a in_b near)
+    | inr (inr same) ↦ same
+    ]

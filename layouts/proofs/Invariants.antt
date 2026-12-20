@@ -1,17 +1,20 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use None, Some, length, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌≡◌
+from RattleGenerated.Prelude use None, Some, length, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
 from Rattle.layouts.crate.given use
-    all_inside-given, doors_are_inside-given, doors_lead_out-given, doors_pair-given, floor_is_listed-given,
-    halls_are_inside-given, has_nearer_door-given, in_some-given, in_some_door-given, in_some_hall-given,
+    all_are_apart-given, all_inside-given, all_lead_into-given, all_are_outside-given, doors_are_inside-given, doors_lead_out-given, doors_pair-given, floor_is_listed-given,
+    hall_is_apart_from_earlier-given, halls_are_inside-given, hallways_are_apart-given, hallways_are_short-given,
+    hallways_keep_off-given, has_nearer_door-given, in_some-given, in_some_door-given, in_some_hall-given,
     in_some_room-given, is_all_joined-given, is_apart_from_earlier-given, is_farthest_back-given,
+    keeps_off_rooms-given, part_leads-given, parts_are_apart-given,
     rooms_are_apart-given, rooms_are_counted-given, rooms_are_inside-given
 from Rattle.layouts.crate.proofs.Items use Before
 from Rattle.layouts.crate.proofs.Ways use Found, ListedAt
-from Rattle.layouts.specs.Checks use AllInside, Apart, ApartFromEarlier, Inside
-from Rattle.layouts.specs.Meaning use AsFarBack, InArea, InRoom, InSome, IsAt
-from Rattle.layouts.types use Door, Room
+from Rattle.layouts.specs.Checks use
+    AllApart, AllInside, Apart, ApartFromEarlier, HallApartFromEarlier, Inside, KeepsOff, Led, Outside, PartsApart
+from Rattle.layouts.specs.Meaning use AsFarBack, InArea, InRoom, InSome, IsAt, ShortHallway
+from Rattle.layouts.types use Door, Hall, Room
 from Rattle.rooms.types use Place
 
 abbrev pub in_some {𝓁} : in_some-given {𝓁, _}
@@ -123,4 +126,72 @@ is_farthest_back = record {
   loop-i = λ now. (one : Room) → IsAt now.map.now.rooms now.start one
       → Before now.map.now.rooms (λ other. AsFarBack now.heading one.area other.area) now.i;
   loop-i-measure = λ now. length now.map.rooms - now.i;
+}
+
+abbrev pub hallways_are_short {𝓁} : hallways_are_short-given {𝓁, _}
+hallways_are_short = record {
+  loop-i = λ now. Before now.map.now.halls (ShortHallway now.map.now now.longest) now.i;
+  loop-i-measure = λ now. length now.map.halls - now.i;
+}
+
+abbrev pub all_lead_into {𝓁} : all_lead_into-given {𝓁, _}
+all_lead_into = record {
+  loop-i = λ now. Before now.hall.now.parts
+      (λ part. (at : Place) → InArea part at
+        → Led now.map.now now.hall.now now.room.now now.steps.now now.longest at) now.i;
+  loop-i-measure = λ now. length now.hall.parts - now.i;
+}
+
+abbrev pub part_leads {𝓁} : part_leads-given {𝓁, _}
+part_leads = record {
+  loop-y = λ now. (x y : ℕ) → now.part.now.x ≤ x → x < now.right → now.part.now.y ≤ y → y < now.y
+      → Led now.map.now now.hall.now now.room.now now.steps.now now.longest (record { x = x; y = y });
+  loop-y-measure = λ now. now.bottom - now.y;
+  loop-x = λ now. (x : ℕ) → now.part.now.x ≤ x → x < now.x
+      → Led now.map.now now.hall.now now.room.now now.steps.now now.longest (record { x = x; y = now.y });
+  loop-x-measure = λ now. now.right - now.x;
+}
+
+abbrev pub all_are_outside {𝓁} : all_are_outside-given {𝓁, _}
+all_are_outside = record {
+  loop-i = λ now. Before now.areas.now (λ area. Outside area now.other.now) now.i;
+  loop-i-measure = λ now. length now.areas - now.i;
+}
+
+abbrev pub all_are_apart {𝓁} : all_are_apart-given {𝓁, _}
+all_are_apart = record {
+  loop-i = λ now. Before now.areas.now (λ area. Apart area now.other.now) now.i;
+  loop-i-measure = λ now. length now.areas - now.i;
+}
+
+abbrev pub hallways_keep_off {𝓁} : hallways_keep_off-given {𝓁, _}
+hallways_keep_off = record {
+  loop-i = λ now. Before now.map.now.halls
+      (λ hall. (j : ℕ) (room : Room) → IsAt now.map.now.rooms j room → KeepsOff hall j room) now.i;
+  loop-i-measure = λ now. length now.map.halls - now.i;
+}
+
+abbrev pub keeps_off_rooms {𝓁} : keeps_off_rooms-given {𝓁, _}
+keeps_off_rooms = record {
+  loop-j = λ now. (j : ℕ) (room : Room) → j < now.j → IsAt now.map.now.rooms j room → KeepsOff now.hall.now j room;
+  loop-j-measure = λ now. length now.map.rooms - now.j;
+}
+
+abbrev pub hallways_are_apart {𝓁} : hallways_are_apart-given {𝓁, _}
+hallways_are_apart = record {
+  loop-i = λ now. (i : ℕ) → i < now.i → HallApartFromEarlier now.map.now i;
+  loop-i-measure = λ now. length now.map.halls - now.i;
+}
+
+abbrev pub hall_is_apart_from_earlier {𝓁} : hall_is_apart_from_earlier-given {𝓁, _}
+hall_is_apart_from_earlier = record {
+  loop-j = λ now. (j : ℕ) (one other : Hall)
+      → j < now.j → IsAt now.map.now.halls now.i one → IsAt now.map.now.halls j other → PartsApart one.parts other.parts;
+  loop-j-measure = λ now. now.i - now.j;
+}
+
+abbrev pub parts_are_apart {𝓁} : parts_are_apart-given {𝓁, _}
+parts_are_apart = record {
+  loop-i = λ now. Before now.others.now (λ other. AllApart now.parts.now other) now.i;
+  loop-i-measure = λ now. length now.others - now.i;
 }

@@ -162,6 +162,25 @@ fn is_flat(side: Side) -> bool {
 
 // Rooms
 
+/// Whether hallways join the rooms, and not doors.
+fn on_foot(order: &Order) -> bool {
+    match order.join {
+        Join::Hallways => true,
+        Join::Doors => false,
+        Join::Single => false,
+    }
+}
+
+/// The gaps to choose from. A hallway is at least as long as its gap, so a gap over the longest hallway is no use.
+fn gaps(order: &Order) -> Span {
+    let longest = layouts::longest_hallway(order);
+    if on_foot(order) && longest < order.gap.most {
+        Span { least: order.gap.least, most: longest }
+    } else {
+        order.gap
+    }
+}
+
 fn between(dice: &mut Dice, span: Span) -> usize {
     if span.most <= span.least {
         return span.least;
@@ -211,7 +230,7 @@ fn try_room(order: &Order, plan: &Plan, dice: &mut Dice, i: usize, sides: &[Side
     let side = *sides.get(dice.below(4) as usize)?;
     let width = between(dice, order.room_width);
     let height = between(dice, order.room_height);
-    let gap = between(dice, order.gap);
+    let gap = between(dice, gaps(order));
     let old = from.area;
     let x = match side {
         Side::East => old.x.wrapping_add(old.width).wrapping_add(gap),
@@ -419,6 +438,10 @@ fn join_up(order: &Order, dice: &mut Dice, a: &Room, b: &Room, flat: bool) -> Op
         parts.push(laid(flat, start, at_a, bend.wrapping_add(breadth), breadth));
         parts.push(laid(flat, middle, low, breadth, high.wrapping_sub(low).wrapping_add(breadth)));
         parts.push(laid(flat, middle, at_b, length.wrapping_sub(bend), breadth));
+    }
+    let aside = if at_a < at_b { at_b.wrapping_sub(at_a) } else { at_a.wrapping_sub(at_b) };
+    if on_foot(order) && length.wrapping_add(aside) > layouts::longest_hallway(order) {
+        return None;
     }
     let door_a = laid(flat, start, at_a, 1, breadth);
     let door_b = laid(flat, end.wrapping_sub(1), at_b, 1, breadth);
@@ -689,16 +712,11 @@ fn draw(
     fight: Option<usize>,
     items: Vec<usize>,
 ) -> Option<Map> {
-    let on_foot = match order.join {
-        Join::Hallways => true,
-        Join::Doors => false,
-        Join::Single => false,
-    };
     let mut bounds = Bounds { left: usize::MAX, top: usize::MAX, right: 0, bottom: 0 };
     for room in plan.rooms.iter() {
         bounds.take_in(&room.area);
     }
-    if on_foot {
+    if on_foot(order) {
         for link in plan.links.iter() {
             for part in link.passage.parts.iter() {
                 bounds.take_in(part);
@@ -731,7 +749,7 @@ fn draw(
     let mut halls = Vec::new();
     let mut doors = Vec::new();
     for link in plan.links.iter() {
-        if on_foot {
+        if on_foot(order) {
             halls.push(Hall { from: link.a, to: link.b, parts: all_moved(&link.passage.parts, left, top) });
         } else {
             let flat = link.passage.flat;

@@ -1,6 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+pub mod Halls
 pub mod Items
 pub mod Ways
 
@@ -8,15 +9,18 @@ from RattleGenerated.Prelude use Bool, List, Some, false, inl, inr, length, refl
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.layouts.crate.needs use
-    all_inside-returns-goal, doors_are_inside-returns-goal, doors_lead_out-returns-goal, doors_pair-returns-goal,
+    all_are_apart-returns-goal, all_inside-returns-goal, all_lead_into-returns-goal, all_are_outside-returns-goal, doors_are_inside-returns-goal, doors_lead_out-returns-goal, doors_pair-returns-goal,
     floor_is_listed-returns-goal, floor_is_listed-returns-then-width-eq0-goal, halls_are_inside-returns-goal,
+    hallways_are_apart-returns-goal, hallways_are_short-returns-goal, hallways_keep_off-returns-goal,
     in_some-returns-goal, in_some_door-returns-goal, in_some_hall-returns-goal, in_some_room-returns-goal,
-    is_all_joined-loop-x-preserved-goal, is_all_joined-returns-goal, is_farthest_back-returns-goal,
+    is_all_joined-loop-x-preserved-goal, is_short-returns-goal, keeps_off_rooms-returns-goal, is_all_joined-returns-goal, is_farthest_back-returns-goal,
+    part_leads-loop-x-preserved-goal, parts_are_apart-returns-goal,
     rooms_are_apart-returns-goal, rooms_are_counted-returns-goal, rooms_are_inside-returns-goal
+from Rattle.layouts.crate.proofs.Halls use all_halls_apart, all_keep_off, all_walk, widen_hall
 from Rattle.layouts.crate.proofs.Items use all_apart, all_before, floor_inside, none_of
 from Rattle.layouts.crate.proofs.Ways use Found, ListedAt, all_joined
-from Rattle.layouts.specs.Checks use AllInside, HasNearer, Inside
-from Rattle.layouts.specs.Meaning use AsFarBack, Floor, InArea, InRoom, InSome, IsAt, IsIn
+from Rattle.layouts.specs.Checks use AllApart, AllInside, Apart, HasNearer, Inside, KeepsOff, Led, Outside
+from Rattle.layouts.specs.Meaning use AsFarBack, Floor, InArea, InRoom, InSome, IsAt, IsIn, ShortHallway
 from Rattle.layouts.types use Area, Door, Hall, Room
 from Rattle.rooms.types use Place
 from std.Path use ap, subst, sym, ◌∙◌
@@ -140,3 +144,84 @@ pub is_farthest_back-returns {𝓁} : is_farthest_back-returns-goal {𝓁}
 is_farthest_back-returns known _ one other at_start =
     all_before known.args.map.now.rooms (λ other. AsFarBack known.args.heading one.area other.area) known.loop-i.i
       (omega only (known.loop-i-test.is, known.len.ensures.value)) (known.loop-i.invariant one at_start) other
+
+-- Hallways
+
+pub hallways_are_short-returns {𝓁} : hallways_are_short-returns-goal {𝓁}
+hallways_are_short-returns known _ hall is_in =
+    let map = known.args.map.now in
+    widen_hall map hall known.longest_hallway-longest.ensures.value
+      (all_before map.halls (ShortHallway map known.longest_hallway-longest.result) known.loop-i.i
+        (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant hall is_in)
+
+pub all_lead_into-returns {𝓁} : all_lead_into-returns-goal {𝓁}
+all_lead_into-returns known _ =
+    let map = known.args.map.now in
+    let hall = known.args.hall.now in
+    let room = known.args.room.now in
+    let steps = known.args.steps.now in
+    let longest = known.args.longest in
+    all_walk map hall room steps longest
+      (all_before hall.parts (λ part. (at : Place) → InArea part at → Led map hall room steps longest at)
+        known.loop-i.i (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant)
+
+pub part_leads-loop-x-preserved {𝓁} : part_leads-loop-x-preserved-goal {𝓁}
+part_leads-loop-x-preserved known x from_x less =
+    let y_here = known.loop-y.y in
+    let x_here = known.loop-x.x in
+    let cases : (x < x_here) ⊎ (x ≡ x_here) = omega only (less, known.x.is) in
+    elim cases [
+    | inl old ↦ known.loop-x.invariant x from_x old
+    | inr same ↦
+        subst (λ x. Led known.args.map.now known.args.hall.now known.args.room.now known.args.steps.now known.args.longest
+          (record { x = x; y = y_here })) (sym same) (known.is_led.ensures.value known.if-not-is_led.is)
+    ]
+
+pub all_are_outside-returns {𝓁} : all_are_outside-returns-goal {𝓁}
+all_are_outside-returns known _ = all_before known.args.areas.now (λ area. Outside area known.args.other.now) known.loop-i.i
+    (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub all_are_apart-returns {𝓁} : all_are_apart-returns-goal {𝓁}
+all_are_apart-returns known _ = all_before known.args.areas.now (λ area. Apart area known.args.other.now) known.loop-i.i
+    (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub parts_are_apart-returns {𝓁} : parts_are_apart-returns-goal {𝓁}
+parts_are_apart-returns known _ =
+    all_before known.args.others.now (λ other. AllApart known.args.parts.now other) known.loop-i.i
+      (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub hallways_keep_off-returns {𝓁} : hallways_keep_off-returns-goal {𝓁}
+hallways_keep_off-returns known _ =
+    let map = known.args.map.now in
+    all_keep_off map
+      (all_before map.halls (λ hall. (j : ℕ) (room : Room) → IsAt map.rooms j room → KeepsOff hall j room) known.loop-i.i
+        (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant)
+
+pub hallways_are_apart-returns {𝓁} : hallways_are_apart-returns-goal {𝓁}
+hallways_are_apart-returns known _ =
+    all_halls_apart known.args.map.now λ i less.
+      known.loop-i.invariant i (omega only (less, known.loop-i-test.is, known.len.ensures.value))
+
+pub keeps_off_rooms-returns {𝓁} : keeps_off_rooms-returns-goal {𝓁}
+keeps_off_rooms-returns known _ j room at_j =
+    known.loop-j.invariant j room
+      (omega only (at_bound known.args.map.now.rooms j at_j, known.loop-j-test.is, known.len.ensures.value)) at_j
+
+pub is_short-returns {𝓁} : is_short-returns-goal {𝓁}
+is_short-returns known answer = elim known.after-if-in_area.branch [
+  | inl way ↦
+      let map = known.args.map.now in
+      let hall = known.args.hall.now in
+      let first = known.element-value.value in
+      let at_first : IsAt hall.parts 0 first = cc only (known.element-value.is, known.deref-first.ensures.value) in
+      let at_one : IsAt map.rooms hall.from way.element-value-2.value =
+        cc only (way.element-value-2.is, way.deref.ensures.value) in
+      let at_other : IsAt map.rooms hall.to way.element-value-3.value =
+        cc only (way.element-value-3.is, way.deref-then-all_lead_into.ensures.value) in
+      (known.if-from-to.is,
+        (record { x = first.x; y = first.y }, (first, (0, at_first), known.in_area.ensures.value.0 way.if-in_area.is)),
+        (way.element-value-2.value, at_one, way.all_lead_into.ensures.value way.if-all_lead_into.is),
+        (way.element-value-3.value, at_other,
+          way.all_lead_into-then-all_lead_into.ensures.value way.if-all_lead_into-then-all_lead_into.is))
+  | inr way ↦ absurd (cc only (answer, way.value-is))
+  ]

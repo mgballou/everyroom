@@ -16,6 +16,7 @@ fn plain_order() -> Order {
         room_height: Span { least: 5, most: 8 },
         hallway: 2,
         gap: Span { least: 3, most: 7 },
+        longest_hallway: None,
         loops: 0,
         corners: 0,
         heading: Side::East,
@@ -63,6 +64,7 @@ fn read_line(order: &mut Order, line: &str) -> Option<()> {
         Some("room_height") => order.room_height = span(&mut words)?,
         Some("hallway") => order.hallway = number(&mut words)?,
         Some("gap") => order.gap = span(&mut words)?,
+        Some("longest_hallway") => order.longest_hallway = Some(number(&mut words)?),
         Some("loops") => order.loops = number(&mut words)?,
         Some("corners") => {
             order.corners = words.next()?.parse().ok()?;

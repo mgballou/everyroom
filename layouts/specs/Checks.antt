@@ -1,8 +1,8 @@
 -- What the private functions promise each other. To trust `is_as_ordered`, nobody has to read this.
 
 from RattleGenerated.Prelude use List, Some, length, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
-from Rattle.layouts.specs.Meaning use Beside, Floor, InArea, IsAt, IsIn, ThroughDoor
-from Rattle.layouts.types use Area, Map, Room
+from Rattle.layouts.specs.Meaning use Beside, Floor, InArea, InRoom, InSome, IsAt, IsIn, ThroughDoor
+from Rattle.layouts.types use Area, Hall, Map, Room
 from Rattle.rooms.types use Place
 
 -- The whole rectangle is inside the map.
@@ -17,6 +17,32 @@ abbrev pub Apart : Area → Area → Type 0
 Apart one other =
     (one.x + one.width < other.x) ⊎ ((other.x + other.width < one.x)
     ⊎ ((one.y + one.height < other.y) ⊎ (other.y + other.height < one.y)))
+
+-- The rectangles share no square, but may touch.
+abbrev pub Outside : Area → Area → Type 0
+Outside one other =
+    (one.x + one.width ≤ other.x) ⊎ ((other.x + other.width ≤ one.x)
+    ⊎ ((one.y + one.height ≤ other.y) ⊎ (other.y + other.height ≤ one.y)))
+
+abbrev pub AllOutside : List Area → Area → Type 0
+AllOutside areas other = (area : Area) → IsIn areas area → Outside area other
+
+abbrev pub AllApart : List Area → Area → Type 0
+AllApart areas other = (area : Area) → IsIn areas area → Apart area other
+
+-- No part of the one hallway touches a part of the other.
+abbrev pub PartsApart : List Area → List Area → Type 0
+PartsApart parts others = (other : Area) → IsIn others other → AllApart parts other
+
+abbrev pub HallApartFromEarlier : Map → ℕ → Type 0
+HallApartFromEarlier map i =
+    (j : ℕ) (one other : Hall) → j < i → IsAt map.halls i one → IsAt map.halls j other
+    → PartsApart one.parts other.parts
+
+-- The hallway is outside room `i`, and it keeps a square away unless it joins that room.
+abbrev pub KeepsOff : Hall → ℕ → Room → Type 0
+KeepsOff hall i room =
+    AllOutside hall.parts room.area × (AllApart hall.parts room.area ⊎ ((i ≡ hall.from) ⊎ (i ≡ hall.to)))
 
 -- Each earlier room is apart from this one.
 abbrev pub ApartFromEarlier : Map → ℕ → Type 0
@@ -38,3 +64,14 @@ Nearer map steps from_here to =
 abbrev pub HasNearer : Map → List ℕ → Place → Type 0
 HasNearer map steps to =
     (from_here : Place) × Nearer map steps from_here to × (Beside from_here to ⊎ ThroughDoor map from_here to)
+
+-- This square is in the room, or it is in the hallway and has a number lower than `here`.
+abbrev pub Onward : Map → Hall → Room → List ℕ → ℕ → Place → Type 0
+Onward map hall room steps here next =
+    InRoom room next ⊎ (InSome hall.parts next × ((less : ℕ) × Steps map steps next less × (less < here)))
+
+-- The square's number is less than `longest`, and a step leads onward from it.
+abbrev pub Led : Map → Hall → Room → List ℕ → ℕ → Place → Type 0
+Led map hall room steps longest at =
+    (here : ℕ) × Steps map steps at here × (here < longest)
+    × ((next : Place) × Beside at next × Onward map hall room steps here next)

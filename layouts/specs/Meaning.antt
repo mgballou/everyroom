@@ -4,7 +4,9 @@
 -- What it leaves out, so nothing proves it: the sizes of rooms, the gaps, the width and number of hallways, the loops,
 -- the cut corners, and which rooms have the big fight and the items.
 
-from RattleGenerated.Prelude use List, None, Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use
+    List, None, Option, Some, length, max, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from Rattle.layouts.types use
     Area, Boss, Door, Doors, East, Ending, Exit, Hall, Hallways, Join, Limit, Map, North, Order, Room, Side, Single, South, West
 from Rattle.rooms.types use Place
@@ -118,6 +120,53 @@ EndsAsOrdered order map =
     × (map.start ≡ map.end → length map.rooms ≡ 1)
     × (map.ending ≡ order.ending)
 
+-- PROMISE 5: NO HALLWAY IS LONGER THAN ORDERED
+
+-- The most steps along a hallway: the number in the order. Without one it is 12, or twice the longest gap if that is more.
+abbrev pub NumberOr : Option ℕ → ℕ → ℕ
+NumberOr (Some number) _ = number
+NumberOr None other = other
+
+abbrev pub LongestHallway : Order → ℕ
+LongestHallway order = NumberOr order.longest_hallway (max 12 (2 * order.gap.most))
+
+-- One can walk from this square into the room in at most so many steps, and only the last one leaves the hallway.
+pub data WalkInto (hall : Hall) (room : Room) : ℕ → Place → Type 0 where
+  enter : {a b : Place} {more : ℕ}
+      → InSome hall.parts a → Beside a b → InRoom room b → WalkInto hall room (suc more) a
+  along : {a b : Place} {more : ℕ}
+      → InSome hall.parts a → Beside a b → WalkInto hall room more b → WalkInto hall room (suc more) a
+
+-- The hallway joins two rooms and has floor. From each square of it, one can walk into either room in at most `longest`
+-- steps. So it reaches both, and from one room to the other it is no longer than that.
+abbrev pub ShortHallway : Map → ℕ → Hall → Type 0
+ShortHallway map longest hall =
+    (hall.from ≢ hall.to)
+    × ((at : Place) × InSome hall.parts at)
+    × ((one : Room) × IsAt map.rooms hall.from one
+        × ((at : Place) → InSome hall.parts at → WalkInto hall one longest at))
+    × ((other : Room) × IsAt map.rooms hall.to other
+        × ((at : Place) → InSome hall.parts at → WalkInto hall other longest at))
+
+abbrev pub HallwaysShort : Order → Map → Type 0
+HallwaysShort order map = (hall : Hall) → IsIn map.halls hall → ShortHallway map (LongestHallway order) hall
+
+-- PROMISE 6: A HALLWAY TOUCHES ONLY THE TWO ROOMS IT JOINS
+
+-- No square of a hallway is in a room. If one is beside a square of a room, the hallway joins that room.
+abbrev pub HallwaysKeepOff : Map → Type 0
+HallwaysKeepOff map =
+    (i : ℕ) (hall : Hall) (room : Room) (a b : Place)
+    → IsIn map.halls hall → IsAt map.rooms i room → InSome hall.parts a → InRoom room b
+    → (a ≢ b) × (Beside a b → (i ≡ hall.from) ⊎ (i ≡ hall.to))
+
+-- No square is in two hallways, and no square of one is beside a square of another.
+abbrev pub HallwaysApart : Map → Type 0
+HallwaysApart map =
+    (i j : ℕ) (one other : Hall) (a b : Place)
+    → IsAt map.halls i one → IsAt map.halls j other
+    → InSome one.parts a → InSome other.parts b → (a ≡ b) ⊎ Beside a b → i ≡ j
+
 -- THE START RULE
 
 -- `one` begins at least as far back as `other`, for someone who walks toward this side.
@@ -147,3 +196,6 @@ AsOrdered order map =
     × RoomsCounted order map
     × EndsAsOrdered order map
     × StartsFarthestBack order map
+    × HallwaysShort order map
+    × HallwaysKeepOff map
+    × HallwaysApart map

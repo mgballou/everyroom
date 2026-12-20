@@ -64,6 +64,9 @@ pub struct Order {
     pub hallway: usize,
     /// How many squares are between a room and the one that it is joined to.
     pub gap: Span,
+    /// The most steps along a hallway from one room to the other. With `None`, it is 12, or twice the longest gap if that
+    /// is more. It means nothing where no hallways join the rooms.
+    pub longest_hallway: Option<usize>,
     /// How many links there are beyond those that join all rooms.
     pub loops: usize,
     /// How many rooms of 100 have corners cut out.
@@ -146,6 +149,9 @@ pub fn is_as_ordered(order: &Order, map: &Map) -> bool
         && doors_pair(map)
         && floor_is_listed(map)
         && is_all_joined(map)
+        && hallways_are_short(order, map)
+        && hallways_keep_off(map)
+        && hallways_are_apart(map)
 }
 
 // Floor
@@ -583,6 +589,317 @@ fn is_apart_from_earlier(map: &Map, i: usize) -> bool
             return false;
         }
         j += 1;
+    }
+    true
+}
+
+// No hallway is longer than ordered
+
+/// The most steps that the order allows along a hallway.
+pub fn longest_hallway(order: &Order) -> usize
+    ensures { result ≤ specs.LongestHallway order.now }
+{
+    match order.longest_hallway {
+        Some(steps) => steps,
+        None => {
+            let twice = order.gap.most.saturating_mul(2);
+            if twice > 12 { twice } else { 12 }
+        }
+    }
+}
+
+fn hallways_are_short(order: &Order, map: &Map) -> bool
+    ensures { result ≡ true → specs.HallwaysShort order.now map.now }
+{
+    let longest = longest_hallway(order);
+    let back = steps_into_rooms(map, false);
+    let ahead = steps_into_rooms(map, true);
+    let mut i = 0;
+    while i < map.halls.len() {
+        if !is_short(map, &map.halls[i], &back, &ahead, longest) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn is_short(map: &Map, hall: &Hall, back: &Vec<usize>, ahead: &Vec<usize>, longest: usize) -> bool
+    ensures { result ≡ true → specs.ShortHallway map.now longest hall.now }
+{
+    if hall.from == hall.to || hall.from >= map.rooms.len() || hall.to >= map.rooms.len() || hall.parts.len() == 0 {
+        return false;
+    }
+    let first = &hall.parts[0];
+    in_area(first, Place { x: first.x, y: first.y })
+        && all_lead_into(map, hall, &map.rooms[hall.from], back, longest)
+        && all_lead_into(map, hall, &map.rooms[hall.to], ahead, longest)
+}
+
+/// A yes means that one can walk into the room in at most `longest` steps from each square of the hallway.
+fn all_lead_into(map: &Map, hall: &Hall, room: &Room, steps: &Vec<usize>, longest: usize) -> bool
+    ensures {
+        result ≡ true → (at : _) → specs.InSome hall.now.parts at → specs.WalkInto hall.now room.now longest at
+    }
+{
+    let mut i = 0;
+    while i < hall.parts.len() {
+        if !part_leads(map, hall, room, steps, longest, &hall.parts[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn part_leads(map: &Map, hall: &Hall, room: &Room, steps: &Vec<usize>, longest: usize, part: &Area) -> bool
+    ensures {
+        result ≡ true → (at : _) → specs.InArea part.now at
+        → specs.checks.Led map.now hall.now room.now steps.now longest at
+    }
+{
+    let Some(right) = part.x.checked_add(part.width) else {
+        return false;
+    };
+    let Some(bottom) = part.y.checked_add(part.height) else {
+        return false;
+    };
+    let mut y = part.y;
+    while y < bottom {
+        let mut x = part.x;
+        while x < right {
+            if !is_led(map, hall, room, steps, longest, Place { x, y }) {
+                return false;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    true
+}
+
+/// A yes means that a step leads from this square into the room, or to a square of the hallway with a lower number.
+fn is_led(map: &Map, hall: &Hall, room: &Room, steps: &Vec<usize>, longest: usize, at: Place) -> bool
+    ensures { result ≡ true → specs.checks.Led map.now hall.now room.now steps.now longest at }
+{
+    let Some(here) = number_at(map, steps, at) else {
+        return false;
+    };
+    if here >= longest || at.x == usize::MAX || at.y == usize::MAX {
+        return false;
+    }
+    if at.x > 0 && leads_onward(map, hall, room, steps, here, Place { x: at.x - 1, y: at.y }) {
+        return true;
+    }
+    if at.y > 0 && leads_onward(map, hall, room, steps, here, Place { x: at.x, y: at.y - 1 }) {
+        return true;
+    }
+    if leads_onward(map, hall, room, steps, here, Place { x: at.x + 1, y: at.y }) {
+        return true;
+    }
+    leads_onward(map, hall, room, steps, here, Place { x: at.x, y: at.y + 1 })
+}
+
+fn leads_onward(map: &Map, hall: &Hall, room: &Room, steps: &Vec<usize>, here: usize, next: Place) -> bool
+    ensures { result ≡ true → specs.checks.Onward map.now hall.now room.now steps.now here next }
+{
+    if in_room(room, next) {
+        return true;
+    }
+    if !in_some(&hall.parts, next) {
+        return false;
+    }
+    match number_at(map, steps, next) {
+        Some(number) => number < here,
+        None => false,
+    }
+}
+
+fn number_at(map: &Map, steps: &Vec<usize>, at: Place) -> Option<usize>
+    ensures { (number : _) → result ≡ Some number → specs.checks.Steps map.now steps.now at number }
+{
+    let before = at.y.checked_mul(map.width)?;
+    let cell = before.checked_add(at.x)?;
+    if cell >= steps.len() {
+        return None;
+    }
+    Some(steps[cell])
+}
+
+/// How many steps in the hallway each of its squares is from the room that it goes to if `ahead`, and else from the one
+/// that it comes from. A square beside the room has 0. Nothing is promised of these numbers either: `is_led` checks them.
+fn steps_into_rooms(map: &Map, ahead: bool) -> Vec<usize> {
+    let mut steps = vec![usize::MAX; map.floor.len()];
+    for hall in map.halls.iter() {
+        let Some(room) = map.rooms.get(if ahead { hall.to } else { hall.from }) else {
+            continue;
+        };
+        let mut waiting = Vec::new();
+        for part in hall.parts.iter() {
+            for y in part.y..part.y.wrapping_add(part.height) {
+                for x in part.x..part.x.wrapping_add(part.width) {
+                    if is_beside(room, Place { x, y }) {
+                        reach(map, Place { x, y }, 0, &mut steps, &mut waiting);
+                    }
+                }
+            }
+        }
+        for next in 0..map.floor.len() {
+            let Some(found) = waiting.get(next) else {
+                break;
+            };
+            let at = *found;
+            let far = match steps.get(at.y.wrapping_mul(map.width).wrapping_add(at.x)) {
+                Some(number) => number.wrapping_add(1),
+                None => 0,
+            };
+            for after in around(at).iter() {
+                if in_some(&hall.parts, *after) {
+                    reach(map, *after, far, &mut steps, &mut waiting);
+                }
+            }
+        }
+    }
+    steps
+}
+
+/// The squares one step away. At the edge of the map some of them may be nonsense.
+fn around(at: Place) -> [Place; 4] {
+    [
+        Place { x: at.x.wrapping_sub(1), y: at.y },
+        Place { x: at.x, y: at.y.wrapping_sub(1) },
+        Place { x: at.x.wrapping_add(1), y: at.y },
+        Place { x: at.x, y: at.y.wrapping_add(1) },
+    ]
+}
+
+fn is_beside(room: &Room, at: Place) -> bool {
+    for next in around(at).iter() {
+        if in_room(room, *next) {
+            return true;
+        }
+    }
+    false
+}
+
+// A hallway touches only the two rooms it joins
+
+fn are_outside(one: &Area, other: &Area) -> bool
+    ensures { result ≡ true → specs.checks.Outside one.now other.now }
+{
+    ends_at(one.x, one.width, other.x)
+        || ends_at(other.x, other.width, one.x)
+        || ends_at(one.y, one.height, other.y)
+        || ends_at(other.y, other.height, one.y)
+}
+
+/// A yes means that `start + size` is at most `next`.
+fn ends_at(start: usize, size: usize, next: usize) -> bool
+    ensures { result ≡ true → start + size ≤ next }
+{
+    if next < start {
+        return false;
+    }
+    size <= next - start
+}
+
+fn all_are_outside(areas: &Vec<Area>, other: &Area) -> bool
+    ensures { result ≡ true → specs.checks.AllOutside areas.now other.now }
+{
+    let mut i = 0;
+    while i < areas.len() {
+        if !are_outside(&areas[i], other) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn all_are_apart(areas: &Vec<Area>, other: &Area) -> bool
+    ensures { result ≡ true → specs.checks.AllApart areas.now other.now }
+{
+    let mut i = 0;
+    while i < areas.len() {
+        if !are_apart(&areas[i], other) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn hallways_keep_off(map: &Map) -> bool
+    ensures { result ≡ true → specs.HallwaysKeepOff map.now }
+{
+    let mut i = 0;
+    while i < map.halls.len() {
+        if !keeps_off_rooms(map, &map.halls[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn keeps_off_rooms(map: &Map, hall: &Hall) -> bool
+    ensures {
+        result ≡ true → (j : ℕ) (room : types.Room) → specs.IsAt map.now.rooms j room
+        → specs.checks.KeepsOff hall.now j room
+    }
+{
+    let mut j = 0;
+    while j < map.rooms.len() {
+        if !keeps_off(hall, j, &map.rooms[j]) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+fn keeps_off(hall: &Hall, i: usize, room: &Room) -> bool
+    ensures { result ≡ true → specs.checks.KeepsOff hall.now i room.now }
+{
+    all_are_outside(&hall.parts, &room.area) && (i == hall.from || i == hall.to || all_are_apart(&hall.parts, &room.area))
+}
+
+fn hallways_are_apart(map: &Map) -> bool
+    ensures { result ≡ true → specs.HallwaysApart map.now }
+{
+    let mut i = 0;
+    while i < map.halls.len() {
+        if !hall_is_apart_from_earlier(map, i) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn hall_is_apart_from_earlier(map: &Map, i: usize) -> bool
+    requires hall { i < length map.now.halls }
+    ensures { result ≡ true → specs.checks.HallApartFromEarlier map.now i }
+{
+    let mut j = 0;
+    while j < i {
+        if !parts_are_apart(&map.halls[i].parts, &map.halls[j].parts) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+fn parts_are_apart(parts: &Vec<Area>, others: &Vec<Area>) -> bool
+    ensures { result ≡ true → specs.checks.PartsApart parts.now others.now }
+{
+    let mut i = 0;
+    while i < others.len() {
+        if !all_are_apart(parts, &others[i]) {
+            return false;
+        }
+        i += 1;
     }
     true
 }
