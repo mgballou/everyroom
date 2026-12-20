@@ -111,7 +111,7 @@ With `join doors`, the rooms still share one grid, so that one can draw them. Th
 2. On a map with an exit, take the room that is farthest back as the start. If that makes the main path longer or shorter than ordered, start over.
 3. Add the loops, with hallways or doors that touch no other room. Wherever a hallway would be too long, try another place.
 4. Give out the jobs. The big fight goes to the largest room between the start and the end.
-5. Ask `is_as_ordered`. If it says no, or a step got stuck, start over.
+5. Ask `is_as_ordered`. If it says no, or a step got stuck, start over. At first, steps 1 to 3 pay no heed to thin walls. After the first no, they leave walls as thick as ordered. So `wall` changes only the maps that would break it.
 
 Step 5 is why the promises hold, so steps 1 to 4 need no proof that their rooms fit. `is_as_ordered` doesn't search for ways either. A plain search numbers each square by its distance from one square, and the proved code checks that each square has a neighbor with a lower number. Follow the numbers down and you always get there. It checks the length of each hallway in the same way, with numbers that count the steps to each of its rooms. For walls, it looks at each two floor squares that are close, and checks that some step from the one leads nearer to the other.
 
@@ -119,12 +119,12 @@ Here are 1,000 seeds of each example:
 
 | Order | Gave a map | On the first try | Most retries | Mean time | Slowest |
 |---|---|---|---|---|---|
-| `mine-north` | 100% | 62.4% | 9 | 0.7 ms | 1.9 ms |
-| `mine-east` | 100% | 56.2% | 10 | 0.7 ms | 1.1 ms |
-| `dungeon` | 100% | 44.2% | 12 | 0.8 ms | 1.5 ms |
-| `separate` | 100% | 43.1% | 13 | 0.8 ms | 2.7 ms |
+| `mine-north` | 100% | 51.3% | 9 | 1.6 ms | 2.6 ms |
+| `mine-east` | 100% | 46.9% | 10 | 1.6 ms | 3.3 ms |
+| `dungeon` | 100% | 20.9% | 25 | 2.0 ms | 3.5 ms |
+| `separate` | 100% | 43.1% | 13 | 1.3 ms | 2.8 ms |
 
-Every failed try got stuck, and `is_as_ordered` turned none away. All the maps of one order were different, and all passed a slow check in Python that shares no code with the builder. Harder orders fail more often: 60 rooms on the path and 100 off it, joined by doors, gave none in 201 tries. So did 6 of 200 maps held to 45 x 40 squares.
+Most failed tries got stuck. `is_as_ordered` turned away 169, 153, 398 and 0, each for a wall that was too thin. All the maps of one order were different, and all passed a slow check in Python that shares no code with the builder. Harder orders fail more often: 60 rooms on the path and 100 off it, joined by doors, gave none in 201 tries. With the size held to 45 x 40 squares, `dungeon` gave none for 146 of 200 seeds, and `mine-east` for 1. The dungeon with four loops and not two gave none for any of 100 seeds, since hallways of 12 leave too few places for them. With `longest_hallway 100` and no `wall`, 31 of 100 gave one.
 
 # The room builder
 
@@ -236,7 +236,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
 
    The setup and the first build take about three minutes. If the build exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
 
-3. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 15 minutes:
+3. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 45 minutes:
 
    ```sh
    python3 tools/compare.py 20000
