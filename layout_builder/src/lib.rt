@@ -113,16 +113,21 @@ fn lay_out(order: &Order, dice: &mut Dice) -> Option<Map> {
             return None;
         }
     }
-    let all_sides = [Side::North, Side::East, Side::South, Side::West];
     for _ in 0..order.sides {
-        if !add_side_room(order, &mut plan, dice, last, &all_sides) {
+        if !add_side_room(order, &mut plan, dice, last, &turns) {
             return None;
         }
+    }
+    let start = if walks_through(order) { farthest_back(&plan, order.heading, last) } else { 0 };
+    // Starting farther back may have left out some of the path, or added to it.
+    let route = route_to(&plan, start, last);
+    if length_of(&route) != order.path {
+        return None;
     }
     if !add_loops(order, &mut plan, dice, last) {
         return None;
     }
-    finish(order, plan, last)
+    finish(order, plan, start, last, &route)
 }
 
 // Sides
@@ -247,14 +252,17 @@ fn slide(dice: &mut Dice, start: usize, old: usize, new: usize) -> usize {
     start.wrapping_sub(back).wrapping_add(dice.below(old.wrapping_add(1) as u64) as usize)
 }
 
-/// Puts a side room beside some room of the path, but not beside the last one.
-fn add_side_room(order: &Order, plan: &mut Plan, dice: &mut Dice, last: usize, sides: &[Side; 4]) -> bool {
+/// Puts a side room beside some room of the path, but not beside the last one. `turns` are the sides other than back.
+fn add_side_room(order: &Order, plan: &mut Plan, dice: &mut Dice, last: usize, turns: &[Side; 4]) -> bool {
+    let all_sides = [Side::North, Side::East, Side::South, Side::West];
     let mut left = Vec::new();
     for i in 0..last {
         left.push(i);
     }
     shuffle(dice, &mut left);
     for i in left.iter() {
+        // Behind the first room, it would be farther back than the start.
+        let sides = if *i == 0 && walks_through(order) { turns } else { &all_sides };
         if add_room(order, plan, dice, *i, sides) {
             return true;
         }
@@ -502,37 +510,37 @@ fn come_nearer(steps: &mut Vec<usize>, from: usize, to: usize) {
 
 // Jobs, ways in and out, and the finished map
 
-fn finish(order: &Order, plan: Plan, last: usize) -> Option<Map> {
-    let walks_through = match order.ending {
+fn walks_through(order: &Order) -> bool {
+    match order.ending {
         Ending::Exit => true,
         Ending::Boss => false,
-    };
-    let start = if walks_through { farthest_back(&plan, order.heading, last) } else { 0 };
-    let route = route_to(&plan, start, last);
+    }
+}
+
+fn length_of(route: &Vec<bool>) -> usize {
     let mut length = 0usize;
     for on_route in route.iter() {
         if *on_route {
             length = length.wrapping_add(1);
         }
     }
-    // Starting farther back may have left out some of the path.
-    if walks_through && length.wrapping_add(1) < order.path {
-        return None;
-    }
+    length
+}
+
+/// `route` says which rooms are on the main path.
+fn finish(order: &Order, plan: Plan, start: usize, last: usize, route: &Vec<bool>) -> Option<Map> {
     let mut ways_out = Vec::new();
     let behind = opposite(order.heading);
     ways_out.push(Door { room: start, side: behind, area: way_out(order, &plan, start, behind)?, leads_to: None });
-    if walks_through {
+    if walks_through(order) {
         let area = way_out(order, &plan, last, order.heading)?;
         ways_out.push(Door { room: last, side: order.heading, area, leads_to: None });
     }
-    // What the builder calls the path is the first rooms that it placed. On a map one walks through, it is the route.
     let mut items = Vec::new();
     let mut fight = None;
     let mut largest = 0usize;
     for i in 0..plan.rooms.len() {
-        let on_path = if walks_through { route.get(i) == Some(&true) } else { i <= last };
-        if !on_path {
+        if route.get(i) != Some(&true) {
             items.push(i);
         } else if i != start && i != last {
             if let Some(room) = plan.rooms.get(i) {
