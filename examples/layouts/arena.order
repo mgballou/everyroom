@@ -1,0 +1,11 @@
+# One big room with a boss in it, and a way in.
+path 1
+sides 0
+room_width 18 24
+room_height 14 18
+hallway 3
+corners 100
+heading north
+join single
+ending boss
+seed 1

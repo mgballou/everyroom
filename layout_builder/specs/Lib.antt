@@ -1,0 +1,9 @@
+-- What the builder promises of a map that it gives. layouts/specs/Meaning.antt says what `AsOrdered` means.
+
+from RattleGenerated.Prelude use Option, Some, ◌≡◌
+from Rattle.layouts.specs.Meaning use AsOrdered
+from Rattle.layouts.types use Map, Order
+
+-- The answer may be none. If it is a map, the map is as ordered.
+abbrev pub NoneOrAsOrdered : Order → Option Map → Type 0
+NoneOrAsOrdered order answer = (map : Map) → answer ≡ Some map → AsOrdered order map

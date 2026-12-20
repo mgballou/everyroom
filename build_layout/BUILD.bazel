@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "build_layout",
+    deps = [
+        "//layout_builder",
+        "//layout_text",
+        "//layouts",
+        "@rattle//library/std",
+    ],
+)

@@ -1,0 +1,766 @@
+//! Builds a map of rooms. `build` is the whole interface.
+//!
+//! It puts down the rooms of the main path one by one, each a hallway away from the last, then the side rooms, and then
+//! the loops. If it gets stuck, it starts over.
+//!
+//! `layouts::is_as_ordered` looks at each map before `build` gives it, so the code below needs no proof that its rooms
+//! fit. What is proved of it is that it never panics and always ends. So it reads its lists with `get`, and counts with
+//! operations that wrap: a wrong number could only lose a map, and never let a bad one through.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use builder::Dice;
+use layouts::{Area, Door, Ending, Hall, Join, Map, Order, Room, Side, Span};
+
+#[derive(Drop)]
+pub struct Built {
+    pub map: Option<Map>,
+    /// How many tries got stuck, or gave a map over the size limit.
+    pub stuck: u32,
+    /// How many tries gave a map that isn't as ordered.
+    pub refused: u32,
+}
+
+/// An order for more rooms gets no map, and neither does a map of more squares.
+const MOST_ROOMS: usize = 256;
+const MOST_SQUARES: usize = 1_048_576;
+
+/// The first room goes here, far from 0, so that the others can go on any side of it. `finish` moves them all back.
+const MIDDLE: usize = 1 << 40;
+/// Farther than any map goes.
+const FAR: usize = 1 << 30;
+
+/// How often to try one more room before the whole map starts over.
+const PLACINGS: usize = 60;
+/// Of 100 hallways that could be straight, how many leave from the middle of the wall that the two rooms share.
+const CENTERED: u64 = 60;
+/// A loop joins two rooms that are at most this far apart, or twice the longest gap, and at least so many rooms apart.
+const LOOP_REACH: usize = 14;
+const LOOP_ROOMS: usize = 3;
+
+/// Gives a map as ordered, or none. It always answers: it doesn't panic, and it ends.
+pub fn build(order: &Order) -> Built
+    ensures { specs.NoneOrAsOrdered order.now result.map }
+{
+    let mut dice = Dice { state: order.seed };
+    let mut stuck = 0u32;
+    let mut refused = 0u32;
+    let mut left = order.retries;
+    'map: loop {
+        match lay_out(order, &mut dice) {
+            None => stuck = stuck.wrapping_add(1),
+            Some(map) => {
+                if layouts::is_as_ordered(order, &map) {
+                    return Built { map: Some(map), stuck, refused };
+                }
+                refused = refused.wrapping_add(1);
+            }
+        }
+        if left == 0 {
+            return Built { map: None, stuck, refused };
+        }
+        left -= 1;
+    }
+}
+
+/// Two rooms that are joined. `a` is the one to the north or the west.
+#[derive(Drop)]
+struct Link {
+    a: usize,
+    b: usize,
+    passage: Passage,
+}
+
+/// The hallway between two rooms, and the doors at its ends. A map whose rooms are joined by doors leaves out `parts`,
+/// but nothing else may stand there.
+#[derive(Drop)]
+struct Passage {
+    parts: Vec<Area>,
+    /// The hallway goes from west to east, and not from north to south.
+    flat: bool,
+    door_a: Area,
+    door_b: Area,
+}
+
+#[derive(Drop)]
+struct Plan {
+    rooms: Vec<Room>,
+    links: Vec<Link>,
+}
+
+/// One try.
+fn lay_out(order: &Order, dice: &mut Dice) -> Option<Map> {
+    let count = order.path.checked_add(order.sides)?;
+    if order.path == 0 || count > MOST_ROOMS || order.hallway == 0 {
+        return None;
+    }
+    if count > 1 {
+        if let Join::Single = order.join {
+            return None;
+        }
+    }
+    let mut plan = Plan { rooms: Vec::new(), links: Vec::new() };
+    let width = between(dice, order.room_width);
+    let height = between(dice, order.room_height);
+    plan.rooms.push(make_room(order, dice, Area { x: MIDDLE, y: MIDDLE, width, height }));
+    // The path goes ahead half of the time, and to each side a quarter of it.
+    let ahead = order.heading;
+    let turns = [ahead, ahead, turned(ahead), opposite(turned(ahead))];
+    let last = order.path.wrapping_sub(1);
+    for i in 0..last {
+        if !add_room(order, &mut plan, dice, i, &turns) {
+            return None;
+        }
+    }
+    let all_sides = [Side::North, Side::East, Side::South, Side::West];
+    for _ in 0..order.sides {
+        if !add_side_room(order, &mut plan, dice, last, &all_sides) {
+            return None;
+        }
+    }
+    if !add_loops(order, &mut plan, dice, last) {
+        return None;
+    }
+    finish(order, plan, last)
+}
+
+// Sides
+
+fn opposite(side: Side) -> Side {
+    match side {
+        Side::North => Side::South,
+        Side::East => Side::West,
+        Side::South => Side::North,
+        Side::West => Side::East,
+    }
+}
+
+/// A quarter turn to the right.
+fn turned(side: Side) -> Side {
+    match side {
+        Side::North => Side::East,
+        Side::East => Side::South,
+        Side::South => Side::West,
+        Side::West => Side::North,
+    }
+}
+
+fn is_flat(side: Side) -> bool {
+    match side {
+        Side::East => true,
+        Side::West => true,
+        Side::North => false,
+        Side::South => false,
+    }
+}
+
+// Rooms
+
+fn between(dice: &mut Dice, span: Span) -> usize {
+    if span.most <= span.least {
+        return span.least;
+    }
+    let count = span.most.wrapping_sub(span.least).wrapping_add(1);
+    span.least.wrapping_add(dice.below(count as u64) as usize)
+}
+
+/// Cuts one corner out of some rooms, and two out of a third of those. A cut takes at most a third of a side.
+fn make_room(order: &Order, dice: &mut Dice, area: Area) -> Room {
+    let mut cuts = Vec::new();
+    if area.width >= 3 && area.height >= 3 && dice.below(100) < order.corners {
+        let first = dice.below(4);
+        cuts.push(cut_corner(dice, area, first));
+        if dice.below(3) == 0 {
+            let other = first.wrapping_add(1).wrapping_add(dice.below(3)) % 4;
+            cuts.push(cut_corner(dice, area, other));
+        }
+    }
+    Room { area, cuts }
+}
+
+fn cut_corner(dice: &mut Dice, area: Area, corner: u64) -> Area {
+    let width = between(dice, Span { least: 1, most: area.width / 3 });
+    let height = between(dice, Span { least: 1, most: area.height / 3 });
+    let x = if corner % 2 == 0 { area.x } else { area.x.wrapping_add(area.width).wrapping_sub(width) };
+    let y = if corner < 2 { area.y } else { area.y.wrapping_add(area.height).wrapping_sub(height) };
+    Area { x, y, width, height }
+}
+
+/// Tries to put a new room beside room `i`, a hallway away from it on one of the given sides.
+fn add_room(order: &Order, plan: &mut Plan, dice: &mut Dice, i: usize, sides: &[Side; 4]) -> bool {
+    for _ in 0..PLACINGS {
+        let Some(link) = try_room(order, plan, dice, i, sides) else {
+            continue;
+        };
+        let (room, link) = link;
+        plan.rooms.push(room);
+        plan.links.push(link);
+        return true;
+    }
+    false
+}
+
+fn try_room(order: &Order, plan: &Plan, dice: &mut Dice, i: usize, sides: &[Side; 4]) -> Option<(Room, Link)> {
+    let from = plan.rooms.get(i)?;
+    let side = *sides.get(dice.below(4) as usize)?;
+    let width = between(dice, order.room_width);
+    let height = between(dice, order.room_height);
+    let gap = between(dice, order.gap);
+    let old = from.area;
+    let x = match side {
+        Side::East => old.x.wrapping_add(old.width).wrapping_add(gap),
+        Side::West => old.x.wrapping_sub(gap).wrapping_sub(width),
+        Side::North => slide(dice, old.x, old.width, width),
+        Side::South => slide(dice, old.x, old.width, width),
+    };
+    let y = match side {
+        Side::South => old.y.wrapping_add(old.height).wrapping_add(gap),
+        Side::North => old.y.wrapping_sub(gap).wrapping_sub(height),
+        Side::East => slide(dice, old.y, old.height, height),
+        Side::West => slide(dice, old.y, old.height, height),
+    };
+    let room = make_room(order, dice, Area { x, y, width, height });
+    let new = plan.rooms.len();
+    // Two squares between rooms, so that each has its own wall.
+    if !is_clear(plan, &room.area, 2, new, new) {
+        return None;
+    }
+    let comes_first = match side {
+        Side::East => true,
+        Side::South => true,
+        Side::West => false,
+        Side::North => false,
+    };
+    let flat = is_flat(side);
+    let passage = if comes_first { join_up(order, dice, from, &room, flat)? } else { join_up(order, dice, &room, from, flat)? };
+    if !passage_is_clear(plan, &passage, i, new) {
+        return None;
+    }
+    let link = if comes_first { Link { a: i, b: new, passage } } else { Link { a: new, b: i, passage } };
+    Some((room, link))
+}
+
+/// Where the new room starts along the wall of the old one. At least about half of one faces the other.
+fn slide(dice: &mut Dice, start: usize, old: usize, new: usize) -> usize {
+    let back = new.wrapping_sub(new / 2);
+    start.wrapping_sub(back).wrapping_add(dice.below(old.wrapping_add(1) as u64) as usize)
+}
+
+/// Puts a side room beside some room of the path, but not beside the last one.
+fn add_side_room(order: &Order, plan: &mut Plan, dice: &mut Dice, last: usize, sides: &[Side; 4]) -> bool {
+    let mut left = Vec::new();
+    for i in 0..last {
+        left.push(i);
+    }
+    shuffle(dice, &mut left);
+    for i in left.iter() {
+        if add_room(order, plan, dice, *i, sides) {
+            return true;
+        }
+    }
+    false
+}
+
+fn shuffle(dice: &mut Dice, items: &mut Vec<usize>) {
+    for i in 0..items.len() {
+        let j = dice.below(i.wrapping_add(1) as u64) as usize;
+        let one = match items.get(i) {
+            Some(item) => *item,
+            None => return,
+        };
+        let other = match items.get(j) {
+            Some(item) => *item,
+            None => return,
+        };
+        if let Some(item) = items.get_mut(i) {
+            *item = other;
+        }
+        if let Some(item) = items.get_mut(j) {
+            *item = one;
+        }
+    }
+}
+
+// Room to spare
+
+/// Whether at least `gap` squares are between the two rectangles.
+fn is_apart(one: &Area, other: &Area, gap: usize) -> bool {
+    one.x.wrapping_add(one.width).wrapping_add(gap) <= other.x
+        || other.x.wrapping_add(other.width).wrapping_add(gap) <= one.x
+        || one.y.wrapping_add(one.height).wrapping_add(gap) <= other.y
+        || other.y.wrapping_add(other.height).wrapping_add(gap) <= one.y
+}
+
+/// Whether at least `gap` squares are between the rectangle and all rooms but two, and all hallways.
+fn is_clear(plan: &Plan, area: &Area, gap: usize, but: usize, and: usize) -> bool {
+    for i in 0..plan.rooms.len() {
+        if let Some(room) = plan.rooms.get(i) {
+            if i != but && i != and && !is_apart(&room.area, area, gap) {
+                return false;
+            }
+        }
+    }
+    for link in plan.links.iter() {
+        for part in link.passage.parts.iter() {
+            if !is_apart(part, area, gap) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn passage_is_clear(plan: &Plan, passage: &Passage, a: usize, b: usize) -> bool {
+    for part in passage.parts.iter() {
+        if !is_clear(plan, part, 1, a, b) {
+            return false;
+        }
+    }
+    true
+}
+
+// Hallways
+
+/// The squares along one side of a room that no cut takes away: the first, and one past the last.
+fn wall(room: &Room, side: Side) -> (usize, usize) {
+    let area = room.area;
+    let flat = is_flat(side);
+    let start = if flat { area.y } else { area.x };
+    let mut first = start;
+    let mut end = start.wrapping_add(if flat { area.height } else { area.width });
+    for cut in room.cuts.iter() {
+        let takes = match side {
+            Side::North => cut.y == area.y,
+            Side::West => cut.x == area.x,
+            Side::South => cut.y.wrapping_add(cut.height) == area.y.wrapping_add(area.height),
+            Side::East => cut.x.wrapping_add(cut.width) == area.x.wrapping_add(area.width),
+        };
+        if takes {
+            let from = if flat { cut.y } else { cut.x };
+            let size = if flat { cut.height } else { cut.width };
+            if from == start {
+                first = from.wrapping_add(size);
+            } else {
+                end = from;
+            }
+        }
+    }
+    (first, end)
+}
+
+/// A rectangle given along the hallway and across it.
+fn laid(flat: bool, along: usize, across: usize, length: usize, breadth: usize) -> Area {
+    if flat {
+        Area { x: along, y: across, width: length, height: breadth }
+    } else {
+        Area { x: across, y: along, width: breadth, height: length }
+    }
+}
+
+/// A hallway from `a` to `b`, which is to the east of it if `flat`, and else to the south. It is straight where the two
+/// rooms face each other, and has one bend to the side where they don't.
+fn join_up(order: &Order, dice: &mut Dice, a: &Room, b: &Room, flat: bool) -> Option<Passage> {
+    let breadth = order.hallway;
+    let (leaves, arrives) = if flat { (Side::East, Side::West) } else { (Side::South, Side::North) };
+    let start = if flat { a.area.x.wrapping_add(a.area.width) } else { a.area.y.wrapping_add(a.area.height) };
+    let end = if flat { b.area.x } else { b.area.y };
+    // Two doors that touched would be one opening, so leave a square between them.
+    let shortest = match order.join {
+        Join::Doors => 3,
+        Join::Hallways => 2,
+        Join::Single => 2,
+    };
+    if end < start.wrapping_add(shortest) {
+        return None;
+    }
+    let length = end.wrapping_sub(start);
+    let (first_a, end_a) = wall(a, leaves);
+    let (first_b, end_b) = wall(b, arrives);
+    if end_a < first_a.wrapping_add(breadth) || end_b < first_b.wrapping_add(breadth) {
+        return None;
+    }
+    let last_a = end_a.wrapping_sub(breadth);
+    let last_b = end_b.wrapping_sub(breadth);
+    let first = if first_a > first_b { first_a } else { first_b };
+    let last = if last_a < last_b { last_a } else { last_b };
+    let mut parts = Vec::new();
+    let mut at_a = 0usize;
+    let mut at_b = 0usize;
+    if first <= last {
+        let count = last.wrapping_sub(first).wrapping_add(1);
+        let ahead = if dice.below(100) < CENTERED { count / 2 } else { dice.below(count as u64) as usize };
+        at_a = first.wrapping_add(ahead);
+        at_b = at_a;
+        parts.push(laid(flat, start, at_a, length, breadth));
+    } else {
+        if length < breadth.wrapping_add(2) {
+            return None;
+        }
+        if last_a < first_b {
+            at_a = last_a;
+            at_b = first_b;
+        } else {
+            at_a = first_a;
+            at_b = last_b;
+        }
+        let bend = length.wrapping_sub(breadth) / 2;
+        let low = if at_a < at_b { at_a } else { at_b };
+        let high = if at_a < at_b { at_b } else { at_a };
+        let middle = start.wrapping_add(bend);
+        parts.push(laid(flat, start, at_a, bend.wrapping_add(breadth), breadth));
+        parts.push(laid(flat, middle, low, breadth, high.wrapping_sub(low).wrapping_add(breadth)));
+        parts.push(laid(flat, middle, at_b, length.wrapping_sub(bend), breadth));
+    }
+    let door_a = laid(flat, start, at_a, 1, breadth);
+    let door_b = laid(flat, end.wrapping_sub(1), at_b, 1, breadth);
+    Some(Passage { parts, flat, door_a, door_b })
+}
+
+/// Joins more rooms that face each other, until there are as many loops as ordered. The last room gets none.
+fn add_loops(order: &Order, plan: &mut Plan, dice: &mut Dice, last: usize) -> bool {
+    if order.loops == 0 {
+        return true;
+    }
+    let count = plan.rooms.len();
+    let mut pairs = Vec::new();
+    for pair in 0..count.wrapping_mul(count).wrapping_mul(2) {
+        pairs.push(pair);
+    }
+    shuffle(dice, &mut pairs);
+    let mut made = 0usize;
+    for pair in pairs.iter() {
+        let flat = *pair % 2 == 0;
+        let both = *pair / 2;
+        if count == 0 {
+            return false;
+        }
+        if let Some(link) = try_loop(order, plan, dice, last, both / count, both % count, flat) {
+            plan.links.push(link);
+            made = made.wrapping_add(1);
+            if made == order.loops {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn try_loop(order: &Order, plan: &Plan, dice: &mut Dice, last: usize, i: usize, j: usize, flat: bool) -> Option<Link> {
+    if i == j || i == last || j == last {
+        return None;
+    }
+    let a = plan.rooms.get(i)?;
+    let b = plan.rooms.get(j)?;
+    let end = if flat { a.area.x.wrapping_add(a.area.width) } else { a.area.y.wrapping_add(a.area.height) };
+    let start = if flat { b.area.x } else { b.area.y };
+    let twice = order.gap.most.wrapping_mul(2);
+    let reach = if twice > LOOP_REACH { twice } else { LOOP_REACH };
+    if start < end || start.wrapping_sub(end) > reach {
+        return None;
+    }
+    let steps = rooms_away(plan, i);
+    if *steps.get(j)? < LOOP_ROOMS {
+        return None;
+    }
+    let passage = join_up(order, dice, a, b, flat)?;
+    if !passage_is_clear(plan, &passage, i, j) {
+        return None;
+    }
+    Some(Link { a: i, b: j, passage })
+}
+
+/// How many rooms away each room is from this one.
+fn rooms_away(plan: &Plan, from: usize) -> Vec<usize> {
+    let mut steps = vec![usize::MAX; plan.rooms.len()];
+    if let Some(number) = steps.get_mut(from) {
+        *number = 0;
+    }
+    for _ in 0..plan.rooms.len() {
+        for link in plan.links.iter() {
+            come_nearer(&mut steps, link.a, link.b);
+            come_nearer(&mut steps, link.b, link.a);
+        }
+    }
+    steps
+}
+
+fn come_nearer(steps: &mut Vec<usize>, from: usize, to: usize) {
+    let near = match steps.get(from) {
+        Some(number) => *number,
+        None => return,
+    };
+    if near == usize::MAX {
+        return;
+    }
+    if let Some(number) = steps.get_mut(to) {
+        if near.wrapping_add(1) < *number {
+            *number = near.wrapping_add(1);
+        }
+    }
+}
+
+// Jobs, ways in and out, and the finished map
+
+fn finish(order: &Order, plan: Plan, last: usize) -> Option<Map> {
+    let walks_through = match order.ending {
+        Ending::Exit => true,
+        Ending::Boss => false,
+    };
+    let start = if walks_through { farthest_back(&plan, order.heading, last) } else { 0 };
+    let route = route_to(&plan, start, last);
+    let mut length = 0usize;
+    for on_route in route.iter() {
+        if *on_route {
+            length = length.wrapping_add(1);
+        }
+    }
+    // Starting farther back may have left out some of the path.
+    if walks_through && length.wrapping_add(1) < order.path {
+        return None;
+    }
+    let mut ways_out = Vec::new();
+    let behind = opposite(order.heading);
+    ways_out.push(Door { room: start, side: behind, area: way_out(order, &plan, start, behind)?, leads_to: None });
+    if walks_through {
+        let area = way_out(order, &plan, last, order.heading)?;
+        ways_out.push(Door { room: last, side: order.heading, area, leads_to: None });
+    }
+    // What the builder calls the path is the first rooms that it placed. On a map one walks through, it is the route.
+    let mut items = Vec::new();
+    let mut fight = None;
+    let mut largest = 0usize;
+    for i in 0..plan.rooms.len() {
+        let on_path = if walks_through { route.get(i) == Some(&true) } else { i <= last };
+        if !on_path {
+            items.push(i);
+        } else if i != start && i != last {
+            if let Some(room) = plan.rooms.get(i) {
+                let size = squares(room);
+                if size > largest {
+                    largest = size;
+                    fight = Some(i);
+                }
+            }
+        }
+    }
+    draw(order, plan, ways_out, start, last, fight, items)
+}
+
+fn squares(room: &Room) -> usize {
+    let mut count = room.area.width.wrapping_mul(room.area.height);
+    for cut in room.cuts.iter() {
+        count = count.wrapping_sub(cut.width.wrapping_mul(cut.height));
+    }
+    count
+}
+
+/// Of all rooms but the last, the one that begins farthest back for someone who walks toward this side.
+fn farthest_back(plan: &Plan, heading: Side, last: usize) -> usize {
+    let mut best = last;
+    let mut least = usize::MAX;
+    for i in 0..plan.rooms.len() {
+        if let Some(room) = plan.rooms.get(i) {
+            let area = room.area;
+            let far = match heading {
+                Side::East => area.x,
+                Side::South => area.y,
+                Side::West => usize::MAX.wrapping_sub(area.x.wrapping_add(area.width)),
+                Side::North => usize::MAX.wrapping_sub(area.y.wrapping_add(area.height)),
+            };
+            if i != last && far < least {
+                least = far;
+                best = i;
+            }
+        }
+    }
+    best
+}
+
+/// Whether each room is on a shortest way between the two.
+fn route_to(plan: &Plan, start: usize, last: usize) -> Vec<bool> {
+    let steps = rooms_away(plan, start);
+    let mut route = vec![false; plan.rooms.len()];
+    let mut at = last;
+    for _ in 0..plan.rooms.len() {
+        if let Some(on_route) = route.get_mut(at) {
+            *on_route = true;
+        }
+        if at == start {
+            break;
+        }
+        let here = match steps.get(at) {
+            Some(number) => *number,
+            None => break,
+        };
+        for link in plan.links.iter() {
+            let next = if link.a == at { link.b } else { link.a };
+            if link.a == at || link.b == at {
+                if let Some(number) = steps.get(next) {
+                    if number.wrapping_add(1) == here {
+                        at = next;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    route
+}
+
+/// A door in the middle of one side of a room, if nothing at all is beyond it.
+fn way_out(order: &Order, plan: &Plan, i: usize, side: Side) -> Option<Area> {
+    let breadth = order.hallway;
+    let room = plan.rooms.get(i)?;
+    let area = room.area;
+    let flat = is_flat(side);
+    let (first, end) = wall(room, side);
+    if end < first.wrapping_add(breadth) {
+        return None;
+    }
+    let across = first.wrapping_add((end.wrapping_sub(first) / 2).wrapping_sub(breadth / 2));
+    let (along, beyond) = match side {
+        Side::East => (area.x.wrapping_add(area.width), area.x.wrapping_add(area.width).wrapping_sub(1)),
+        Side::South => (area.y.wrapping_add(area.height), area.y.wrapping_add(area.height).wrapping_sub(1)),
+        Side::West => (area.x.wrapping_sub(1), area.x.wrapping_add(1).wrapping_sub(FAR)),
+        Side::North => (area.y.wrapping_sub(1), area.y.wrapping_add(1).wrapping_sub(FAR)),
+    };
+    // From the room's last squares outward, and one square wider than the door on each side.
+    let view = laid(flat, beyond, across.wrapping_sub(1), FAR, breadth.wrapping_add(2));
+    if !is_clear(plan, &view, 0, i, i) {
+        return None;
+    }
+    Some(laid(flat, along, across, 1, breadth))
+}
+
+/// The smallest and largest squares of the floor so far.
+#[derive(Drop)]
+struct Bounds {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+}
+
+impl Bounds {
+    fn take_in(&mut self, area: &Area) {
+        if area.x < self.left {
+            self.left = area.x;
+        }
+        if area.y < self.top {
+            self.top = area.y;
+        }
+        if area.x.wrapping_add(area.width) > self.right {
+            self.right = area.x.wrapping_add(area.width);
+        }
+        if area.y.wrapping_add(area.height) > self.bottom {
+            self.bottom = area.y.wrapping_add(area.height);
+        }
+    }
+}
+
+fn moved(area: &Area, left: usize, top: usize) -> Area {
+    Area { x: area.x.wrapping_sub(left), y: area.y.wrapping_sub(top), width: area.width, height: area.height }
+}
+
+fn all_moved(areas: &Vec<Area>, left: usize, top: usize) -> Vec<Area> {
+    let mut all = Vec::new();
+    for area in areas.iter() {
+        all.push(moved(area, left, top));
+    }
+    all
+}
+
+/// Moves everything to the top left, with one square around it for walls, and lists the floor.
+fn draw(
+    order: &Order,
+    plan: Plan,
+    ways_out: Vec<Door>,
+    start: usize,
+    end: usize,
+    fight: Option<usize>,
+    items: Vec<usize>,
+) -> Option<Map> {
+    let on_foot = match order.join {
+        Join::Hallways => true,
+        Join::Doors => false,
+        Join::Single => false,
+    };
+    let mut bounds = Bounds { left: usize::MAX, top: usize::MAX, right: 0, bottom: 0 };
+    for room in plan.rooms.iter() {
+        bounds.take_in(&room.area);
+    }
+    if on_foot {
+        for link in plan.links.iter() {
+            for part in link.passage.parts.iter() {
+                bounds.take_in(part);
+            }
+        }
+    }
+    let left = bounds.left.wrapping_sub(1);
+    let top = bounds.top.wrapping_sub(1);
+    let width = bounds.right.wrapping_sub(left).wrapping_add(1);
+    let height = bounds.bottom.wrapping_sub(top).wrapping_add(1);
+    // `is_as_ordered` looks at the limit too, but this saves drawing a map that is too big.
+    let limit = order.limit;
+    let product = width.checked_add(limit.add_width)?.checked_mul(height.checked_add(limit.add_height)?)?;
+    let size = width.checked_mul(height)?;
+    if width > limit.width || height > limit.height || product > limit.product || size > MOST_SQUARES {
+        return None;
+    }
+
+    let mut floor = vec![false; size];
+    let mut rooms = Vec::new();
+    for room in plan.rooms.iter() {
+        let area = moved(&room.area, left, top);
+        let cuts = all_moved(&room.cuts, left, top);
+        fill(&mut floor, width, height, &area, true);
+        for cut in cuts.iter() {
+            fill(&mut floor, width, height, cut, false);
+        }
+        rooms.push(Room { area, cuts });
+    }
+    let mut halls = Vec::new();
+    let mut doors = Vec::new();
+    for link in plan.links.iter() {
+        if on_foot {
+            halls.push(Hall { from: link.a, to: link.b, parts: all_moved(&link.passage.parts, left, top) });
+        } else {
+            let flat = link.passage.flat;
+            let (leaves, arrives) = if flat { (Side::East, Side::West) } else { (Side::South, Side::North) };
+            let one = doors.len();
+            let other = one.wrapping_add(1);
+            let area_a = moved(&link.passage.door_a, left, top);
+            let area_b = moved(&link.passage.door_b, left, top);
+            doors.push(Door { room: link.a, side: leaves, area: area_a, leads_to: Some(other) });
+            doors.push(Door { room: link.b, side: arrives, area: area_b, leads_to: Some(one) });
+        }
+    }
+    for way in ways_out.iter() {
+        doors.push(Door { room: way.room, side: way.side, area: moved(&way.area, left, top), leads_to: None });
+    }
+    for hall in halls.iter() {
+        for part in hall.parts.iter() {
+            fill(&mut floor, width, height, part, true);
+        }
+    }
+    for door in doors.iter() {
+        fill(&mut floor, width, height, &door.area, true);
+    }
+    Some(Map { width, height, floor, rooms, halls, doors, start, end, ending: order.ending, fight, items })
+}
+
+fn fill(floor: &mut Vec<bool>, width: usize, height: usize, area: &Area, value: bool) {
+    let right = area.x.wrapping_add(area.width);
+    let bottom = area.y.wrapping_add(area.height);
+    if right > width || bottom > height {
+        return;
+    }
+    for y in area.y..bottom {
+        for x in area.x..right {
+            if let Some(square) = floor.get_mut(y.wrapping_mul(width).wrapping_add(x)) {
+                *square = value;
+            }
+        }
+    }
+}

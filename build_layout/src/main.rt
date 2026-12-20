@@ -1,0 +1,31 @@
+//! Reads an order as text from standard input, builds a map, and prints it as JSON. With no map, it prints `null`.
+//!
+//! It exits with 0 for a map, 1 for none, and 2 for text that it can't read. The map is that of `layout_builder::build`,
+//! whose contract is proved. No contract covers how the text is read or printed.
+
+#![targets("x86_64-linux")]
+
+use std::io;
+
+#[unconfined]
+fn main() -> u8 {
+    let Ok(text) = io::read_to_string(io::stdin()) else {
+        eprintln!("can't read the input");
+        return 2;
+    };
+    let order = match layout_text::read(&text) {
+        Ok(order) => order,
+        Err(line) => {
+            eprintln!("can't read line {line}");
+            return 2;
+        }
+    };
+    let built = layout_builder::build(&order);
+    eprintln!("seed {}: {} tries got stuck and {} were refused", order.seed, built.stuck, built.refused);
+    let Some(map) = built.map else {
+        println!("null");
+        return 1;
+    };
+    print!("{}", layout_text::write(&order, &map));
+    0
+}

@@ -1,0 +1,15 @@
+# A mine that one walks through from west to east. The limit is that of Pokemon Emerald, which fails to load a
+# bigger map and says nothing: (width + 15) * (height + 14) <= 10240
+path 5
+sides 3
+room_width 6 11
+room_height 5 8
+hallway 2
+gap 3 7
+loops 0
+corners 60
+heading east
+join hallways
+ending exit
+most_product 10240 15 14
+seed 1

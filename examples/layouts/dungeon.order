@@ -1,0 +1,14 @@
+# A connected dungeon with two loops, which ends at a boss.
+path 5
+sides 4
+room_width 7 11
+room_height 7 9
+hallway 1
+gap 3 5
+loops 2
+corners 15
+heading north
+join hallways
+ending boss
+most_product 10240 15 14
+seed 1

@@ -1,0 +1,262 @@
+//! Reads an order for a map from text, and writes a map as JSON. README.md describes both forms.
+//!
+//! No contract covers how this file reads or writes. Its proof says only that it's memory safe.
+
+#![targets("x86_64-linux")]
+
+use layouts::{Area, Door, Ending, Hall, Join, Limit, Map, Order, Room, Side, Span};
+use std::str::SplitWhitespace;
+
+/// What an order says before its first line.
+fn plain_order() -> Order {
+    Order {
+        path: 5,
+        sides: 3,
+        room_width: Span { least: 6, most: 11 },
+        room_height: Span { least: 5, most: 8 },
+        hallway: 2,
+        gap: Span { least: 3, most: 7 },
+        loops: 0,
+        corners: 0,
+        heading: Side::East,
+        join: Join::Hallways,
+        ending: Ending::Exit,
+        limit: Limit { width: 1024, height: 1024, add_width: 0, add_height: 0, product: 1_048_576 },
+        seed: 1,
+        retries: 200,
+    }
+}
+
+/// Reads an order. If it can't, it gives the number of the first bad line, from 1.
+pub fn read(text: &str) -> Result<Order, u64> {
+    let mut order = plain_order();
+    let mut count = 0u64;
+    for line in text.lines() {
+        count = count.wrapping_add(1);
+        if read_line(&mut order, line).is_none() {
+            return Err(count);
+        }
+    }
+    Ok(order)
+}
+
+fn number(words: &mut SplitWhitespace<'_>) -> Option<usize> {
+    words.next()?.parse().ok()
+}
+
+/// Two numbers from 1, the first no larger than the second.
+fn span(words: &mut SplitWhitespace<'_>) -> Option<Span> {
+    let least = number(words)?;
+    let most = number(words)?;
+    if least == 0 || most < least { None } else { Some(Span { least, most }) }
+}
+
+/// Takes in what one line says. `None` means that the line makes no sense.
+fn read_line(order: &mut Order, line: &str) -> Option<()> {
+    let mut words = line.split_whitespace();
+    match words.next() {
+        None => return Some(()),
+        Some("#") => return Some(()),
+        Some("path") => order.path = number(&mut words)?,
+        Some("sides") => order.sides = number(&mut words)?,
+        Some("room_width") => order.room_width = span(&mut words)?,
+        Some("room_height") => order.room_height = span(&mut words)?,
+        Some("hallway") => order.hallway = number(&mut words)?,
+        Some("gap") => order.gap = span(&mut words)?,
+        Some("loops") => order.loops = number(&mut words)?,
+        Some("corners") => {
+            order.corners = words.next()?.parse().ok()?;
+            if order.corners > 100 {
+                return None;
+            }
+        }
+        Some("heading") => {
+            order.heading = match words.next()? {
+                "north" => Side::North,
+                "east" => Side::East,
+                "south" => Side::South,
+                "west" => Side::West,
+                _ => return None,
+            };
+        }
+        Some("join") => {
+            order.join = match words.next()? {
+                "hallways" => Join::Hallways,
+                "doors" => Join::Doors,
+                "single" => Join::Single,
+                _ => return None,
+            };
+        }
+        Some("ending") => {
+            order.ending = match words.next()? {
+                "exit" => Ending::Exit,
+                "boss" => Ending::Boss,
+                _ => return None,
+            };
+        }
+        Some("most_size") => {
+            order.limit.width = number(&mut words)?;
+            order.limit.height = number(&mut words)?;
+        }
+        Some("most_product") => {
+            order.limit.product = number(&mut words)?;
+            if let Some(word) = words.next() {
+                order.limit.add_width = word.parse().ok()?;
+                order.limit.add_height = number(&mut words)?;
+            }
+        }
+        Some("seed") => order.seed = words.next()?.parse().ok()?,
+        Some("retries") => order.retries = words.next()?.parse().ok()?,
+        Some(_) => return None,
+    }
+    match words.next() {
+        None => Some(()),
+        Some(_) => None,
+    }
+}
+
+fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::North => "north",
+        Side::East => "east",
+        Side::South => "south",
+        Side::West => "west",
+    }
+}
+
+/// The inside of an object that is or has a rectangle.
+fn area_text(area: &Area) -> String {
+    format!("\"x\": {}, \"y\": {}, \"width\": {}, \"height\": {}", area.x, area.y, area.width, area.height)
+}
+
+fn areas_text(areas: &Vec<Area>) -> String {
+    let mut text = String::from("[");
+    let mut is_first = true;
+    for area in areas.iter() {
+        if !is_first {
+            text.push_str(", ");
+        }
+        is_first = false;
+        text.push_str(&format!("{{{}}}", area_text(area)));
+    }
+    text.push_str("]");
+    text
+}
+
+fn jobs_text(map: &Map, i: usize) -> String {
+    let mut jobs = String::new();
+    let mut add = |job: &str| {
+        if !jobs.is_empty() {
+            jobs.push_str(", ");
+        }
+        jobs.push_str(&format!("\"{job}\""));
+    };
+    if i == map.start {
+        add("start");
+    }
+    if i == map.end {
+        match map.ending {
+            Ending::Exit => add("exit"),
+            Ending::Boss => add("boss"),
+        }
+    }
+    if map.fight == Some(i) {
+        add("fight");
+    }
+    for item in map.items.iter() {
+        if *item == i {
+            add("item");
+        }
+    }
+    jobs
+}
+
+fn room_text(map: &Map, i: usize, room: &Room) -> String {
+    let jobs = jobs_text(map, i);
+    format!("{{\"id\": {i}, \"jobs\": [{jobs}], {}, \"cuts\": {}}}", area_text(&room.area), areas_text(&room.cuts))
+}
+
+fn hall_text(hall: &Hall) -> String {
+    format!("{{\"from\": {}, \"to\": {}, \"parts\": {}}}", hall.from, hall.to, areas_text(&hall.parts))
+}
+
+fn door_text(i: usize, door: &Door) -> String {
+    let leads_to = match door.leads_to {
+        Some(other) => other.to_string(),
+        None => String::from("null"),
+    };
+    let side = side_name(door.side);
+    format!(
+        "{{\"id\": {i}, \"room\": {}, \"side\": \"{side}\", {}, \"leads_to\": {leads_to}}}",
+        door.room,
+        area_text(&door.area)
+    )
+}
+
+/// Adds a list with one item on each line.
+fn add_list(text: &mut String, name: &str, lines: Vec<String>) {
+    text.push_str(&format!("  \"{name}\": ["));
+    let mut is_first = true;
+    for line in lines.iter() {
+        text.push_str(if is_first { "\n    " } else { ",\n    " });
+        is_first = false;
+        text.push_str(line);
+    }
+    text.push_str(if is_first { "]" } else { "\n  ]" });
+}
+
+/// Writes a map as JSON.
+pub fn write(order: &Order, map: &Map) -> String {
+    let join = match order.join {
+        Join::Hallways => "hallways",
+        Join::Doors => "doors",
+        Join::Single => "single",
+    };
+    let mut text = String::from("{\n");
+    text.push_str(&format!("  \"seed\": {},\n  \"join\": \"{join}\",\n", order.seed));
+    text.push_str(&format!("  \"heading\": \"{}\",\n", side_name(order.heading)));
+    text.push_str(&format!("  \"width\": {},\n  \"height\": {},\n", map.width, map.height));
+    text.push_str(&format!("  \"start\": {},\n  \"end\": {},\n", map.start, map.end));
+
+    let mut lines = Vec::new();
+    let mut line = String::from("\"");
+    let mut column = 0usize;
+    for square in map.floor.iter() {
+        line.push_str(if *square { "." } else { "#" });
+        column = column.wrapping_add(1);
+        if column == map.width {
+            line.push_str("\"");
+            lines.push(line);
+            line = String::from("\"");
+            column = 0;
+        }
+    }
+    add_list(&mut text, "floor", lines);
+    text.push_str(",\n");
+
+    let mut lines = Vec::new();
+    let mut i = 0usize;
+    for room in map.rooms.iter() {
+        lines.push(room_text(map, i, room));
+        i = i.wrapping_add(1);
+    }
+    add_list(&mut text, "rooms", lines);
+    text.push_str(",\n");
+
+    let mut lines = Vec::new();
+    for hall in map.halls.iter() {
+        lines.push(hall_text(hall));
+    }
+    add_list(&mut text, "hallways", lines);
+    text.push_str(",\n");
+
+    let mut lines = Vec::new();
+    let mut i = 0usize;
+    for door in map.doors.iter() {
+        lines.push(door_text(i, door));
+        i = i.wrapping_add(1);
+    }
+    add_list(&mut text, "doors", lines);
+    text.push_str("\n}\n");
+    text
+}

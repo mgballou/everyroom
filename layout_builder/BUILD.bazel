@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "layout_builder",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//builder",
+        "//layouts",
+        "@rattle//library/std",
+    ],
+)

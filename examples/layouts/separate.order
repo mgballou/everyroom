@@ -1,0 +1,14 @@
+# Separate rooms. Each door leads to a door of another room, and the last room has a boss.
+path 5
+sides 2
+room_width 11 18
+room_height 9 13
+hallway 3
+gap 5 7
+loops 1
+corners 50
+heading east
+join doors
+ending boss
+most_product 10240 15 14
+seed 1
