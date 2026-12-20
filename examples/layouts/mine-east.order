@@ -6,6 +6,7 @@ room_width 6 11
 room_height 5 8
 hallway 2
 gap 3 7
+wall 2 3
 loops 0
 corners 60
 heading east
