@@ -1,0 +1,178 @@
+// Reads glTF pieces, and puts copies of them into one .glb. Each mesh, material and image is stored once.
+
+const GLTF = 0x46546c67, JSON_PART = 0x4e4f534a, DATA_PART = 0x004e4942, VERTICES = 34962, TRIANGLES = 34963;
+
+/** Reads a .glb or .gltf. `read(path)` gives the bytes of the files that it names. */
+export async function readPiece(path, read) {
+  const bytes = await read(path);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let json, data;
+  if (bytes.length > 12 && view.getUint32(0, true) === GLTF) {
+    for (let at = 12; at < bytes.length; ) {
+      const length = view.getUint32(at, true), kind = view.getUint32(at + 4, true);
+      const part = bytes.subarray(at + 8, at + 8 + length);
+      if (kind === JSON_PART) json = JSON.parse(new TextDecoder().decode(part));
+      if (kind === DATA_PART) data = part;
+      at += 8 + length;
+    }
+  } else json = JSON.parse(new TextDecoder().decode(bytes));
+
+  const named = (uri) => {
+    if (uri.startsWith("data:")) return Uint8Array.from(atob(uri.slice(uri.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+    return read(path.slice(0, path.lastIndexOf("/") + 1) + decodeURIComponent(uri));
+  };
+  const buffers = await Promise.all((json.buffers ?? []).map((b) => (b.uri ? named(b.uri) : data)));
+  const viewBytes = (i) => {
+    const { buffer, byteOffset = 0, byteLength } = json.bufferViews[i];
+    return buffers[buffer].subarray(byteOffset, byteOffset + byteLength);
+  };
+  const images = await Promise.all((json.images ?? []).map(async (image) => ({
+    ...image, bytes: image.uri ? await named(image.uri) : viewBytes(image.bufferView),
+  })));
+  const needs = (json.extensionsRequired ?? []).filter((name) => name !== "KHR_texture_transform");
+  if (needs.length) throw new Error(`${path} needs ${needs.join(", ")}, which this exporter can't copy. Save it without compression.`);
+  return { path, json, images, viewBytes };
+}
+
+function hash(bytes) {
+  let h = 2166136261;
+  for (const b of bytes) h = Math.imul(h ^ b, 16777619);
+  return `${bytes.length}:${h >>> 0}`;
+}
+
+export class Glb {
+  json = {
+    asset: { version: "2.0", generator: "map-export" }, scene: 0, scenes: [{ nodes: [] }],
+    nodes: [], meshes: [], accessors: [], bufferViews: [], buffers: [{ byteLength: 0 }],
+    materials: [], textures: [], images: [], samplers: [],
+  };
+  #chunks = [];
+  #length = 0;
+  #seen = new Map();
+  #used = new Set();
+
+  /** Adds a node under `parent`, or at the top, and gives its number. */
+  node(node, parent) {
+    const i = this.json.nodes.push(node) - 1;
+    if (parent === undefined) this.json.scenes[0].nodes.push(i);
+    else (this.json.nodes[parent].children ??= []).push(i);
+    return i;
+  }
+
+  /** Puts a copy of a piece under `parent`. It leaves out the nodes whose names are in `without`. */
+  place(piece, node, parent, without = []) {
+    const { json } = piece;
+    const tops = json.scenes[json.scene ?? 0].nodes;
+    const only = tops.length === 1 ? json.nodes[tops[0]] : undefined;
+    const moved = only && (only.translation || only.rotation || only.scale || only.matrix);
+    const inner = (i, under) => {
+      const { name, mesh, children = [], translation, rotation, scale, matrix } = json.nodes[i];
+      if (without.includes(name)) return;
+      const shape = { translation, rotation, scale, matrix, mesh: this.#mesh(piece, mesh) };
+      const at = this.node({ name, ...Object.fromEntries(Object.entries(shape).filter(([, v]) => v !== undefined)) }, under);
+      for (const child of children) inner(child, at);
+    };
+    if (only && !moved) {
+      const at = this.node(only.mesh === undefined ? node : { ...node, mesh: this.#mesh(piece, only.mesh) }, parent);
+      for (const child of only.children ?? []) inner(child, at);
+      return at;
+    }
+    const at = this.node(node, parent);
+    for (const top of tops) inner(top, at);
+    return at;
+  }
+
+  #once(key, make) {
+    if (!this.#seen.has(key)) this.#seen.set(key, make());
+    return this.#seen.get(key);
+  }
+
+  #bytes(bytes, more = {}) {
+    while (this.#length % 4) { this.#chunks.push(new Uint8Array(1)); this.#length++; }
+    const view = { buffer: 0, byteOffset: this.#length, byteLength: bytes.length, ...more };
+    this.#chunks.push(bytes);
+    this.#length += bytes.length;
+    return this.json.bufferViews.push(view) - 1;
+  }
+
+  #accessor(piece, i, target) {
+    return this.#once(`accessor ${piece.path} ${i}`, () => {
+      const { bufferView, sparse, ...accessor } = piece.json.accessors[i];
+      if (sparse) throw new Error(`${piece.path} has sparse data, which this exporter can't copy.`);
+      const { byteStride } = piece.json.bufferViews[bufferView];
+      const view = this.#once(`view ${piece.path} ${bufferView}`, () =>
+        this.#bytes(piece.viewBytes(bufferView), { ...(byteStride && { byteStride }), target }));
+      return this.json.accessors.push({ bufferView: view, ...accessor }) - 1;
+    });
+  }
+
+  #mesh(piece, i) {
+    if (i === undefined) return undefined;
+    return this.#once(`mesh ${piece.path} ${i}`, () => {
+      const { name, primitives } = piece.json.meshes[i];
+      return this.json.meshes.push({
+        name: name ?? piece.path,
+        primitives: primitives.map(({ attributes, indices, material, mode }) => {
+          const bumpy = material !== undefined && piece.json.materials[material].normalTexture;
+          const kept = Object.entries(attributes).filter(([name]) => name !== "TANGENT" || bumpy);
+          return {
+            attributes: Object.fromEntries(kept.map(([name, a]) => [name, this.#accessor(piece, a, VERTICES)])),
+            ...(indices !== undefined && { indices: this.#accessor(piece, indices, TRIANGLES) }),
+            ...(material !== undefined && { material: this.#material(piece, material) }),
+            ...(mode !== undefined && { mode }),
+          };
+        }),
+      }) - 1;
+    });
+  }
+
+  #material(piece, i) {
+    const copy = structuredClone(piece.json.materials[i]);
+    const fix = (value) => {
+      if (!value || typeof value !== "object") return;
+      for (const [key, inner] of Object.entries(value)) {
+        if (/Texture$/.test(key) && typeof inner?.index === "number") inner.index = this.#texture(piece, inner.index);
+        if (key === "extensions") for (const name of Object.keys(inner)) this.#used.add(name);
+        fix(inner);
+      }
+    };
+    fix(copy);
+    return this.#same("materials", copy);
+  }
+
+  #texture(piece, i) {
+    const { source, sampler } = piece.json.textures[i];
+    const image = piece.images[source];
+    const type = image.mimeType ?? (image.bytes[0] === 0x89 ? "image/png" : "image/jpeg");
+    const copy = this.#once(`image ${hash(image.bytes)}`, () =>
+      this.json.images.push({ name: image.name ?? "art", mimeType: type, bufferView: this.#bytes(image.bytes) }) - 1);
+    return this.#same("textures", {
+      source: copy, ...(sampler !== undefined && { sampler: this.#same("samplers", piece.json.samplers[sampler]) }),
+    });
+  }
+
+  #same(list, value) {
+    return this.#once(`${list} ${JSON.stringify(value)}`, () => this.json[list].push(value) - 1);
+  }
+
+  /** The finished .glb. */
+  bytes() {
+    const json = { ...this.json, buffers: [{ byteLength: this.#length }] };
+    if (this.#used.size) json.extensionsUsed = [...this.#used];
+    for (const key of Object.keys(json)) if (Array.isArray(json[key]) && json[key].length === 0) delete json[key];
+    const text = new TextEncoder().encode(JSON.stringify(json));
+    const pad = (n) => (4 - (n % 4)) % 4;
+    const textLength = text.length + pad(text.length), dataLength = this.#length + pad(this.#length);
+    const out = new Uint8Array(12 + 8 + textLength + 8 + dataLength);
+    const view = new DataView(out.buffer);
+    [GLTF, 2, out.length, textLength, JSON_PART].forEach((n, i) => view.setUint32(i * 4, n, true));
+    out.fill(0x20, 20, 20 + textLength);
+    out.set(text, 20);
+    let at = 20 + textLength;
+    view.setUint32(at, dataLength, true);
+    view.setUint32(at + 4, DATA_PART, true);
+    at += 8;
+    for (const chunk of this.#chunks) { out.set(chunk, at); at += chunk.length; }
+    return out;
+  }
+}
