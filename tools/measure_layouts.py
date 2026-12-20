@@ -164,6 +164,14 @@ def broken_wish(order, made):
     ends = [made["start"]] + [made["end"]] * (order["ending"][0] == "exit")
     if outside != sorted(ends):
         return "the wrong ways in and out"
+    ahead = AHEAD[order["heading"][0]]
+    for door in doors:
+        if door["leads_to"] is None:
+            faces = AHEAD[door["side"]]
+            if faces != ahead and faces != (-ahead[0], -ahead[1]):
+                return "a way out on the wrong side"
+            if count > 1 and (faces == ahead) != (door["room"] == made["end"]):
+                return "a way in or out on the wrong side"
     # The rooms on a shortest way from the start to the end, by the links alone.
     def away(start):
         steps, waiting = {start: 0}, collections.deque([start])
@@ -182,16 +190,11 @@ def broken_wish(order, made):
     items = {i for i, each in enumerate(jobs) if "item" in each}
     fights = [i for i, each in enumerate(jobs) if "fight" in each]
     path = order["path"][0]
-    if order["ending"][0] == "exit":
-        if items != set(range(count)) - shortest and order["loops"] == [0]:
-            return "the item rooms aren't those off the path"
-        main = shortest
-        if len(shortest) < path - 1:
-            return "too short a path"
-    else:
-        if len(items) != order["sides"][0]:
-            return "the wrong number of item rooms"
-        main = set(range(count)) - items
+    main = set(range(count)) - items
+    if len(items) != order["sides"][0] or len(main) != path or not {made["start"], made["end"]} <= main:
+        return "the wrong number of rooms on the path"
+    if order["loops"] == [0] and main != shortest:
+        return "the rooms with no item aren't the way to the end"
     middle = main - {made["start"], made["end"]}
     if len(fights) != (1 if middle else 0) or not set(fights) <= middle:
         return "not one big fight on the path"
@@ -230,7 +233,7 @@ def odd_orders():
         "a single room, and then some": "join single\npath 3\nsides 0\n",
         "too small a limit": "most_size 12 12\n",
         "a limit that its own margins break": "most_product 100 15 14\n",
-        "margins that wrap around": f"most_product 1000 {2**64 - 1} {2**64 - 1}\n",
+        "margins that wrap around": f"most_product 1048576 {2**64 - 1} {2**64 - 1}\n",
         "rooms larger than a number can say": f"room_width {2**63} {2**64 - 1}\nretries 3\n",
         "hallways wider than the rooms": "hallway 12\nretries 3\n",
         "more loops than there are pairs": "loops 40\nretries 3\n",
@@ -244,6 +247,9 @@ def odd_orders():
     fine += [f"path {path}\nsides {sides}\njoin {join}\nending {ending}\nheading {heading}\nseed 7\ngap 3 9\n"
         for path, sides in ((2, 0), (2, 3), (9, 6)) for join in ("hallways", "doors") for ending in ("exit", "boss")
         for heading in AHEAD]
+    # Limits that turn away many tries, so that a map which breaks one would show.
+    fine += [f"{limit}\njoin {join}\ngap 3 9\nseed {seed}\n" for join in ("hallways", "doors") for seed in range(20)
+        for limit in ("most_product 2000", "most_product 3400 15 14", "most_size 45 40", "most_size 1024 30")]
     none = 0
     for asked in fine:
         _, made, _ = checked(asked)

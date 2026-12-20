@@ -4,7 +4,10 @@
     python3 tools/plant_bugs.py [NAME..]
 
 Run it on the machine that has Rattle. For each bug it builds the copy twice: with proofs, where the build should
-fail, and with no proofs, so that tools/compare.py or tools/measure.py can look for a wrong answer.
+fail, and with no proofs, so that tools/compare.py, measure.py or measure_layouts.py can look for a wrong answer.
+
+The names that start with `map-` are bugs in the map builder. Its solver seldom errs, so a hole in the checker alone
+would show no wrong map. Most of these plant both: a hole, and a bug in the solver that slips through it.
 """
 import pathlib
 import re
@@ -14,10 +17,22 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 COPY = HERE.parent / (HERE.name + "-bugs")
-PROGRAMS = ["check_room", "list_floor", "build_room"]
+ROOM_PROGRAMS = ["check_room", "list_floor", "build_room"]
+MAP_PROGRAMS = ["build_layout"]
 BUILDER = "builder/src/lib.rt"
 LIB = "rooms/src/lib.rt"
 MEANING = "rooms/specs/Meaning.antt"
+MAPS = "layouts/src/lib.rt"
+MAP_MEANING = "layouts/specs/Meaning.antt"
+MAP_BUILDER = "layout_builder/src/lib.rt"
+
+# Bugs in the map solver. With the checker whole, each of them can only lose maps.
+LOSES_HALLWAY = (MAP_BUILDER, "    for hall in halls.iter() {\n        for part in hall.parts.iter() {\n            fill(",
+    "    halls.pop();\n    for hall in halls.iter() {\n        for part in hall.parts.iter() {\n            fill(")
+OVERLAPS = (MAP_BUILDER, "    if !is_clear(plan, &room.area, 2, new, new) {\n        return None;\n    }\n", "")
+IGNORES_LIMIT = (MAP_BUILDER,
+    "if width > limit.width || height > limit.height || product > limit.product || size > MOST_SQUARES {",
+    "if size > MOST_SQUARES {")
 
 # Name, what it is, whether the proved build should pass, and the edits.
 CASES = [
@@ -106,6 +121,89 @@ CASES = [
     ("meaning-diagonal", "SPEC: the meaning allows a corner step, and the code doesn't", False, [(MEANING,
         "((b.x ≡ a.x + 1) ⊎ (a.x ≡ b.x + 1)))\n", "((b.x ≡ a.x + 1) ⊎ (a.x ≡ b.x + 1)))\n"
         "    ⊎ ((b.x ≡ a.x + 1) × (b.y ≡ a.y + 1))\n")]),
+    ("map-control", "MAP: no bug: two tests in the other order", True, [(MAPS,
+        "from.x >= map.width || from.y >= map.height", "from.y >= map.height || from.x >= map.width")]),
+    ("map-unchecked", "MAP: gives any map that the solver makes, and the solver loses a hallway", False, [LOSES_HALLWAY,
+        (MAP_BUILDER, "if layouts::is_as_ordered(order, &map) {", "if true {")]),
+    ("map-cut-off", "MAP, PROMISE 1: nobody looks for a step nearer home, and the solver loses a hallway", False, [
+        LOSES_HALLWAY, (MAPS, " && !has_nearer(map, &steps, at) {", " && has_nearer(map, &steps, at) && false {")]),
+    ("map-circle", "MAP, PROMISE 1: a step may lead from a square that is no nearer home", False, [LOSES_HALLWAY, (MAPS,
+        "steps[here] < steps[there]", "steps[here] <= steps[there]")]),
+    ("map-corner-step", "MAP, PROMISE 1: a step may cut a corner", False, [(MAPS,
+        "Place { x: to.x + 1, y: to.y }, to)", "Place { x: to.x + 1, y: to.y + 1 }, to)")]),
+    ("map-one-way", "MAP, PROMISE 1: a door may lead to a door that leads elsewhere", False, [
+        (MAPS, "                    if back != i {\n                        return false;\n                    }\n", "                    let _ = back;\n"),
+        (MAP_BUILDER, "area: area_b, leads_to: Some(one)", "area: area_b, leads_to: Some(other)")]),
+    ("map-stray-hallway", "MAP, PROMISE 1: rooms joined by doors get hallways too", False, [
+        (MAPS, "Join::Doors => map.halls.len() == 0,", "Join::Doors => true,"),
+        (MAP_BUILDER, "    for way in ways_out.iter() {", "    if halls.len() == 0 && !plan.links.is_empty() {\n"
+            "        halls.push(Hall { from: 0, to: 1, parts: Vec::new() });\n    }\n    for way in ways_out.iter() {")]),
+    ("map-overlap", "MAP, PROMISE 2: the last earlier room is never compared, and the solver lets rooms overlap", False, [
+        OVERLAPS, (MAPS, "    while j < i {", "    while j + 1 < i {")]),
+    ("map-touch", "MAP, PROMISE 2: rooms may stand wall to wall with no wall", False, [
+        (MAPS, "    size < next - start\n", "    size <= next - start\n"),
+        (MAP_BUILDER, "is_clear(plan, &room.area, 2, new, new)", "is_clear(plan, &room.area, 0, new, new)")]),
+    ("map-no-margin", "MAP, PROMISE 3: forgets the margins of the size limit", False, [IGNORES_LIMIT,
+        (MAPS, "wide.checked_mul(high)", "map.width.checked_mul(map.height)")]),
+    ("map-wrapped-limit", "MAP, PROMISE 3: the margins may wrap around", False, [IGNORES_LIMIT,
+        (MAPS, "let Some(wide) = map.width.checked_add(limit.add_width) else {\n        return false;\n    };",
+            "let wide = map.width.wrapping_add(limit.add_width);"),
+        (MAPS, "let Some(high) = map.height.checked_add(limit.add_height) else {\n        return false;\n    };",
+            "let high = map.height.wrapping_add(limit.add_height);"),
+        (MAP_BUILDER, "width.checked_add(limit.add_width)?.checked_mul(height.checked_add(limit.add_height)?)?",
+            "width.wrapping_mul(height)")]),
+    ("map-lost-room", "MAP, PROMISE 4: one room too few is fine", False, [
+        (MAPS, "    if map.rooms.len() != count {", "    if map.rooms.len() > count {"),
+        (MAP_BUILDER, "    for _ in 0..order.sides {", "    for _ in 1..order.sides {")]),
+    ("map-same-ends", "MAP, PROMISE 4: the boss may be in the first room", False, [
+        (MAPS, "    if map.start == map.end && map.rooms.len() != 1 {\n        return false;\n    }\n", ""),
+        (MAP_BUILDER, "    finish(order, plan, start, last, &route)\n", "    finish(order, plan, if walks_through(order) { start } else { last }, last, &route)\n")]),
+    ("map-wrong-ending", "MAP, PROMISE 4: a boss where an exit was ordered", False, [
+        (MAPS, "    is_same_ending(map.ending, order.ending)\n", "    true\n"),
+        (MAP_BUILDER, "ending: order.ending,", "ending: Ending::Boss,")]),
+    ("map-start-rule", "MAP, START RULE: compares no room, and the solver starts in the first that it placed", False, [
+        (MAPS, "Ending::Exit => is_farthest_back(order.heading, map, map.start),", "Ending::Exit => true,"),
+        (MAP_BUILDER, "let start = if walks_through(order) { farthest_back(&plan, order.heading, last) } else { 0 };",
+            "let start = 0;")]),
+    ("map-start-turned", "MAP, START RULE: takes north for south", False, [
+        (MAPS, "Side::South => one.y <= other.y,", "Side::South => ends_by(other.y, other.height, one.y, one.height),")]),
+    ("map-wrong-list", "MAP: the list of floor is never compared, and the solver leaves out cut corners", False, [
+        (MAPS, "if map.floor[y * map.width + x] != is_floor(map, Place { x, y }) {",
+            "if map.floor[y * map.width + x] != is_floor(map, Place { x, y }) && false {"),
+        (MAP_BUILDER, "fill(&mut floor, width, height, cut, false);", "fill(&mut floor, width, height, cut, true);")]),
+    ("map-endless", "MAP, PROMISE 5: never counts its retries", False, [(MAP_BUILDER, "        left -= 1;\n", "")]),
+    ("map-zero", "MAP, PROMISE 5: divides by 0 where there are no rooms", False, [(MAP_BUILDER,
+        "        if count == 0 {\n            return false;\n        }\n", "")]),
+    ("map-overrun", "MAP, PROMISE 5: reads a list with nothing to show that the place is on it", False, [(MAP_BUILDER,
+        "    let b = plan.rooms.get(j)?;", "    let b = &plan.rooms[j];")]),
+    # The checker has the last word: bugs in the solver alone pass, and only lose maps.
+    ("map-solver-hallway", "OUTSIDE THE CONTRACT: the solver loses a hallway, with the checker whole", True, [LOSES_HALLWAY]),
+    ("map-solver-overlap", "OUTSIDE THE CONTRACT: the solver lets rooms overlap, with the checker whole", True, [OVERLAPS]),
+    ("map-solver-limit", "OUTSIDE THE CONTRACT: the solver ignores the limit, with the checker whole", True, [IGNORES_LIMIT]),
+    ("map-never", "OUTSIDE THE CONTRACT: the solver always gives up", True, [(MAP_BUILDER,
+        "    finish(order, plan, start, last, &route)\n}", "    let _ = finish(order, plan, start, last, &route);\n    None\n}")]),
+    ("map-same-map", "OUTSIDE THE CONTRACT: ignores the seed", True, [(MAP_BUILDER,
+        "Dice { state: order.seed }", "Dice { state: 1 }")]),
+    ("map-misprint", "OUTSIDE THE CONTRACT: prints the start's job on the end", True, [("layout_text/src/lib.rt",
+        "    if i == map.start {", "    if i == map.end {")]),
+    # A change to what is promised.
+    ("map-forgets-touch", "MAP, SPEC: both the code and the meaning let rooms touch", True, [
+        (MAPS, "    size < next - start\n", "    size <= next - start\n"),
+        (MAPS, "ensures { result ≡ true → start + size < next }", "ensures { result ≡ true → start + size ≤ next }"),
+        (MAP_BUILDER, "is_clear(plan, &room.area, 2, new, new)", "is_clear(plan, &room.area, 0, new, new)"),
+        (MAP_MEANING, "→ (a ≡ b) ⊎ Beside a b → i ≡ j", "→ a ≡ b → i ≡ j"),
+        ("layouts/specs/Checks.antt", "    (one.x + one.width < other.x) ⊎ ((other.x + other.width < one.x)\n"
+            "    ⊎ ((one.y + one.height < other.y) ⊎ (other.y + other.height < one.y)))",
+            "    (one.x + one.width ≤ other.x) ⊎ ((other.x + other.width ≤ one.x)\n"
+            "    ⊎ ((one.y + one.height ≤ other.y) ⊎ (other.y + other.height ≤ one.y)))"),
+        ("layouts/proofs/Items.antt", "b apart in_a.0 in_b.0 near)\n", "b apart in_a.0 in_b.0 (inl near))\n"),
+        ("layouts/proofs/Items.antt", "(omega only apart) in_a.0 in_b.0 near)", "(omega only apart) in_a.0 in_b.0 (inl near))"),
+        ("layouts/proofs/Items.antt", "not_near one other a b apart in_a in_b (inr beside) = omega only (apart, in_a, in_b, beside)\n",
+            "not_near one other a b apart in_a in_b (inr never) = elim never [ ]\n"),
+        ("layouts/proofs/Items.antt", "    → Apart one other → InArea one a → InArea other b → ¬ ((a ≡ b) ⊎ Beside a b)",
+            "    → Apart one other → InArea one a → InArea other b → ¬ ((a ≡ b) ⊎ ⊥)")]),
+    ("map-meaning-only", "MAP, SPEC: the meaning wants a map under the limit, and the code allows one right at it", False, [
+        (MAP_MEANING, "(map.height + limit.add_height) ≤ limit.product)", "(map.height + limit.add_height) < limit.product)")]),
 ]
 
 
@@ -128,6 +226,7 @@ def main():
     for name, what, should_pass, edits in CASES:
         if chosen and name not in chosen:
             continue
+        programs = MAP_PROGRAMS if name.startswith("map-") else ROOM_PROGRAMS
         COPY.mkdir(exist_ok=True)
         for old in COPY.iterdir():
             if not old.name.startswith("bazel-"):
@@ -137,24 +236,31 @@ def main():
             text = (COPY / path).read_text()
             assert text.count(before) == 1, f"{name}: {path} has {text.count(before)} of: {before}"
             (COPY / path).write_text(text.replace(before, after))
-        code, log = bazel(*["//" + program for program in PROGRAMS])
+        code, log = bazel(*["//" + program for program in programs])
         surprises += (code == 0) != should_pass
         print(f"\n== {name}: {what}\nproved build: exit {code}, {'PASSES' if code == 0 else 'REFUSED'}"
             + ("" if (code == 0) == should_pass else "  <-- not what was expected"))
         for line in what_failed(log) if code else []:
             print("  " + line)
         # The same source with no proofs. Only this copy ever says `proved = False`.
-        for program in PROGRAMS:
+        for program in programs:
             rule = COPY / program / "BUILD.bazel"
             rule.write_text(rule.read_text().replace("    deps = [", "    proved = False,\n    deps = [", 1))
-        code, log = bazel(*["//" + program for program in PROGRAMS])
+        code, log = bazel(*["//" + program for program in programs])
         if code:
             print("unproved build: exit", code, *what_failed(log))
             continue
-        tool = ["measure.py", "20"] if name.startswith("build-") else ["compare.py"]
+        tool = ["compare.py"]
+        if name.startswith("build-"):
+            tool = ["measure.py", "20"]
+        elif name.startswith("map-"):
+            tool = ["measure_layouts.py", "20"]
         run = subprocess.run([sys.executable, COPY / "tools" / tool[0], *tool[1:]], cwd=COPY, capture_output=True, text=True)
         lines = (run.stdout + run.stderr).strip().splitlines()
-        if tool[0] == "measure.py":
+        # A wrong map comes with its order and its JSON, which would fill the page.
+        if lines and lines[0].startswith("WRONG"):
+            lines = lines[:1]
+        if tool[0] != "compare.py":
             lines = [line for line in lines if not line.startswith(("tile", "row", "|---"))][:24]
         print(f"unproved, {tool[0]} says: " + "\n    ".join(lines), flush=True)
     print(f"\n{surprises} surprises")
