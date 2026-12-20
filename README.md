@@ -1,16 +1,115 @@
 # Rattle rooms
 
-A room builder for tile games, written in [Rattle](https://github.com/anthropics/rattle). It gives a valid room or says it found none. Whatever room it gives comes with a proof that the room is valid. "Rattle rooms" is a working name.
+Two builders for tile games, written in [Rattle](https://github.com/anthropics/rattle). "Rattle rooms" is a working name.
 
-It has three public functions, and a proof of each one's promise:
+- **The map builder** takes an order, and gives a map of rooms joined by hallways or doors.
+- **The room builder** takes a tile set, and fills one room with tiles that fit.
+
+Each one gives what was ordered or says that it found none, and a proof stands behind that. They don't work together yet: a map says where there is floor, not which tile goes there.
 
 | Function | Promise |
 |---|---|
+| `layout_builder::build(&order)` | Gives a map or none. A map is as ordered, which is spelled out below |
+| `layouts::is_as_ordered(&order, &map)` | Says yes only when the map is as ordered |
 | `rooms::is_valid(&room)` | Says yes exactly when the room is valid |
 | `rooms::reachable(&room)` | Lists the places one can walk to from the entrances of a valid room: all of them, no others, and each once |
 | `builder::build(order)` | Gives a room or none. A room is valid, and has exactly the width, height, tile set and entrances that were ordered |
 
 None of them ever panics, and each always ends.
+
+# The map builder
+
+![12 maps](examples/layouts/maps.png)
+
+Seeds 1 to 4 of three orders: a mine that one walks through from south to north, a dungeon with two loops, and separate rooms. S is the start, E the exit, B the boss, F the big fight and I an item. Brown is a door, and a dotted line joins two doors that lead to each other.
+
+## What a map as ordered is
+
+[`layouts/specs/Meaning.antt`](layouts/specs/Meaning.antt) defines it, and is the file to read. These hold for every map that the builder gives:
+
+1. **One can get to every room.** There is a way from each floor square to each other one, so from the start to every room and back. One walks left, right, up or down, or goes through a door and comes out of the door that it leads to. That door leads back. Rooms are joined only as ordered: by hallways, by doors, or not at all.
+2. **No two rooms overlap.** They don't touch either: there is a wall between them.
+3. **The map is within the size limit.** It is no wider, no higher, and no larger than ordered.
+4. **The rooms are those ordered.** There are as many as ordered, with one start, and one exit or one boss. The start and the end are two rooms, unless there is only one.
+5. **The start is farthest back.** On a map with an exit, no room lies farther from the exit's side than the start does. Another room may lie just as far back.
+6. **The list of floor is right.** It says yes for the squares of rooms, hallways and doors, and for no others.
+
+## What nothing proves about maps
+
+- **The rest of the order:** how the rooms are shared out between the main path and its sides, the sizes of rooms, the gaps, the width of hallways, the number of loops, the cut corners, which side the doors are on, and which rooms have the big fight and the items. `tools/measure_layouts.py` tests all of these but the gaps and the share of cut corners.
+- **How often it gives a map.** A builder that always says none would keep its promise. The same tool measures it.
+- **Reading the order and printing the map.** Proofs cover only memory safety there. The same tool checks what was printed against the order's text.
+- **That the same order gives the same map, and time and memory.** As for rooms, below.
+
+## Ask for a map
+
+Write an order, like [`examples/layouts/dungeon.order`](examples/layouts/dungeon.order). Leave out what you don't mind. If a line comes twice, the later one counts.
+
+| Line | What it says | Without it |
+|---|---|---|
+| `path 5` | Rooms on the main path, from the start to the end, with both of those | 5 |
+| `sides 3` | Rooms off the main path. They get the items | 3 |
+| `room_width 6 11` | The least and the most that a room is wide, in squares of floor | 6 11 |
+| `room_height 5 8` | The same for its height | 5 8 |
+| `hallway 2` | How wide hallways and doors are | 2 |
+| `gap 3 7` | The least and the most squares between a room and the one before it | 3 7 |
+| `loops 2` | How many links to add to those that join all rooms | 0 |
+| `corners 60` | How many rooms of 100 have corners cut out | 0 |
+| `heading north` | Where the main path goes: `north`, `east`, `south` or `west` | east |
+| `join doors` | `hallways` for one connected map, `doors` for separate rooms, `single` for one room | hallways |
+| `ending boss` | `exit` or `boss` | exit |
+| `most_size 100 80` | The most that the map may be wide and high | 1024 1024 |
+| `most_product 10240 15 14` | `(width + 15) * (height + 14)` is at most 10,240. Without the last two numbers, it limits width times height | 1048576 |
+| `seed 1` | Another seed gives another map | 1 |
+| `retries 200` | How often to start over at most | 200 |
+| `# ...` | A comment | |
+
+A map with loops may have a way to the end that is shorter than its main path. For a single room, write `path 1`, `sides 0` and `join single`. The builder gives none for more than 256 rooms, or a map of more than 1,048,576 squares.
+
+```
+bazel-bin/build_layout/build_layout < examples/layouts/dungeon.order > my.json
+```
+
+It exits with 0 for a map, 1 for none and 2 for an order that it can't read. Beside the map, it says how many tries got stuck.
+
+## What it prints
+
+JSON, or `null` for none. Squares count from 0 at the top left. A rectangle has `x`, `y`, `width` and `height`.
+
+| Field | What it holds |
+|---|---|
+| `seed`, `join`, `heading` | As ordered |
+| `width`, `height` | The size of the map, with one square of wall around it |
+| `start`, `end` | The `id` of the first room, and of the room with the exit or the boss |
+| `floor` | A text for each row: `.` where one can stand, `#` elsewhere. Doors are floor |
+| `rooms` | Each room's `id`, rectangle, `jobs`, and `cuts`: the rectangles cut out of its corners. A job is `start`, `exit`, `boss`, `fight` or `item` |
+| `hallways` | The rooms that each one goes `from` and `to`, and its `parts`: one to three rectangles |
+| `doors` | Each door's `id`, `room`, `side` of the room, rectangle, and `leads_to`: the `id` of the door where one comes out. It is `null` for the ways into and out of the map |
+
+With `join doors`, the rooms still share one grid, so that one can draw them. Their places on it mean nothing else.
+
+## How it works
+
+1. Put down the main path, each room a short way from the last. Then hang the side rooms on it.
+2. On a map with an exit, take the room that is farthest back as the start. If that makes the main path longer or shorter than ordered, start over.
+3. Add the loops, with hallways or doors that touch no other room.
+4. Give out the jobs. The big fight goes to the largest room between the start and the end.
+5. Ask `is_as_ordered`. If it says no, or a step got stuck, start over.
+
+Step 5 is why the promises hold, so steps 1 to 4 need no proof that their rooms fit. `is_as_ordered` doesn't search for ways either. A plain search numbers each square by its distance from one square, and the proved code checks that each square has a neighbor with a lower number. Follow the numbers down and you always get there.
+
+Here are 1,000 seeds of each example:
+
+| Order | Gave a map | On the first try | Most retries | Mean time | Slowest |
+|---|---|---|---|---|---|
+| `mine-north` | 100% | 62.4% | 9 | 0.9 ms | 1.6 ms |
+| `mine-east` | 100% | 56.2% | 10 | 0.9 ms | 2.3 ms |
+| `dungeon` | 100% | 44.2% | 12 | 1.0 ms | 2.1 ms |
+| `separate` | 100% | 43.1% | 13 | 1.1 ms | 1.7 ms |
+
+Every failed try got stuck, and `is_as_ordered` turned none away. All the maps of one order were different, and all passed a slow check in Python that shares no code with the builder. Harder orders fail more often: 60 rooms on the path and 100 off it, joined by doors, gave none in 201 tries. So did 6 of 200 maps held to 45 x 40 squares.
+
+# The room builder
 
 ## What a valid room is
 
@@ -24,7 +123,7 @@ An entrance is any tile where the player arrives or leaves: a door, a teleport p
 
 **Out of scope:** a pair of teleports that joins two halves of one room. Only walking counts, so such a room isn't valid here.
 
-## What the promises leave out
+## What nothing proves about rooms
 
 - **How often the builder gives a room.** A builder that always says none would keep its promise. So `tools/measure.py` measures it, below.
 - **The same order gives the same room.** That is tested, not proved. So is that different seeds give different rooms.
@@ -32,7 +131,7 @@ An entrance is any tile where the player arrives or leaves: a door, a teleport p
 - **Time and memory.** "Always ends" doesn't say how soon, and a program may still stop because it ran out of memory or stack.
 - **Rattle itself.** The proof is as good as Rattle's proof checker and its reading of the source, which are new. See [its threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
-## Use it
+## Ask for a room
 
 Write an order as text, like [`examples/plain.order`](examples/plain.order):
 
@@ -64,7 +163,7 @@ bazel-bin/list_floor/list_floor < my.room
 
 `build_room` prints a room in the same form, `check_room` prints `valid` or `not valid`, and `list_floor` prints the column and row of each place one can walk to. Each exits with 0 for a valid room, 1 for none or one that isn't valid, and 2 for text that it can't read.
 
-## How the builder works
+## How it works with tiles
 
 It uses wave function collapse, [Maxim Gumin's idea](https://github.com/mxgmn/WaveFunctionCollapse) (MIT). The code here is our own.
 
@@ -100,7 +199,7 @@ Without pinned paths, every failed try gave a room that isn't valid. With them, 
 
 Seeds 1 to 12 at 16 x 16. Walls are dark, floor is pale, entrances are orange, and sealed-off floor is blue. The tile set is a placeholder.
 
-## Build it on a fresh Colab machine
+# Build it on a fresh Colab machine
 
 Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine with high RAM. The compiler comes from [rattleup](https://github.com/mikamika06/rattleup), which a stranger built, so run it only on a machine that you will throw away. Put no key, token, Drive mount or sign-in there.
 
@@ -115,34 +214,40 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
    ```sh
    cd /content && tar -xzf rooms.tgz && cd rooms-src
    tools/setup_colab.sh
-   bazel build //check_room //list_floor //build_room
+   bazel build //check_room //list_floor //build_room //build_layout
    ```
 
    The setup and the first build take about three minutes. If the build exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
 
-3. Check the answers, measure the builder, and watch the planted bugs get refused:
+3. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about half an hour:
 
    ```sh
    python3 tools/compare.py 20000
    python3 tools/measure.py
    python3 tools/plant_bugs.py
    python3 tools/draw.py examples/plain.order examples/plain.png
+   python3 tools/measure_layouts.py
+   python3 tools/draw_layouts.py out/layouts examples/layouts/maps.png examples/layouts/{mine-north,dungeon,separate}.order
    ```
 
 4. Delete the machine.
 
-While you edit, `bazel run //rooms:rooms.dev` or `bazel run //builder:builder.dev` checks again in seconds and prints each goal that has no proof. It gives no verdict, so finish with `bazel build`.
+While you edit, `bazel run //layouts:layouts.dev` (or `rooms`, `builder`, `layout_builder`) checks again in seconds and prints each goal that has no proof. It gives no verdict, so finish with `bazel build`.
 
 The build takes the proofs of Rattle's own library as the release recorded them. To check those too, add `--define checked=off`, which takes 11 to 13 minutes on 8 cores.
 
-## What is where
+# What is where
 
 | Path | What it is |
 |---|---|
+| `layouts/` | `is_as_ordered`, what a map as ordered is, and the proofs |
+| `layout_builder/` | `build` for maps, and what it promises |
+| `layout_text/` | Reads an order for a map, and writes the map as JSON |
+| `build_layout/` | The command-line program for maps |
 | `rooms/` | `is_valid` and `reachable`, what a valid room is, and the proofs |
-| `builder/` | `build`, and what it promises |
-| `room_text/` | Reads and writes the text form |
-| `check_room/`, `list_floor/`, `build_room/` | The command-line programs |
-| `tools/` | The machine setup, the comparison with a slow check, the measurements, the drawing, and the planted bugs |
+| `builder/` | `build` for rooms, and what it promises |
+| `room_text/` | Reads and writes rooms and their orders |
+| `check_room/`, `list_floor/`, `build_room/` | The command-line programs for rooms |
+| `tools/` | The machine setup, the slow checks, the measurements, the drawing, and the planted bugs |
 | `*/proofs/` | The proofs, which Rattle checks so that nobody has to |
-| `rooms/specs/Search.antt` | What private functions promise each other; skip it |
+| `rooms/specs/Search.antt`, `layouts/specs/Checks.antt` | What private functions promise each other; skip them |
