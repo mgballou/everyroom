@@ -29,14 +29,17 @@ MAP_BUILDER = "layout_builder/src/lib.rt"
 # Bugs in the map solver. With the checker whole, each of them can only lose maps.
 LOSES_HALLWAY = (MAP_BUILDER, "    for hall in halls.iter() {\n        for part in hall.parts.iter() {\n            fill(",
     "    halls.pop();\n    for hall in halls.iter() {\n        for part in hall.parts.iter() {\n            fill(")
-OVERLAPS = (MAP_BUILDER, "    if !is_clear(plan, &room.area, 2, new, new) {\n        return None;\n    }\n", "")
+OVERLAPS = (MAP_BUILDER, "    if !is_clear(plan, &room.area, clearance(order, 2), new, new) {\n        return None;\n    }\n", "")
 IGNORES_LIMIT = (MAP_BUILDER,
     "if width > limit.width || height > limit.height || product > limit.product || size > MOST_SQUARES {",
     "if size > MOST_SQUARES {")
 
 GOES_LONG = (MAP_BUILDER, "    if on_foot(order) && length.wrapping_add(aside) > layouts::longest_hallway(order) {\n"
     "        return None;\n    }\n", "    let _ = aside;\n")
-BRUSHES_PAST = (MAP_BUILDER, "if !is_clear(plan, part, 1, a, b) {", "if !is_clear(plan, part, 0, a, b) {")
+NO_CLEARANCE = "Thickness { across: 0, down: 0 }"
+BRUSHES_PAST = (MAP_BUILDER, "is_clear(plan, part, clearance(order, 1), a, b)", f"is_clear(plan, part, {NO_CLEARANCE}, a, b)")
+GOES_THIN = (MAP_BUILDER, "Thickness { across: larger(least, order.wall.across), down: larger(least, order.wall.down) }",
+    "let _ = order;\n    Thickness { across: least, down: least }")
 
 # Name, what it is, whether the proved build should pass, and the edits.
 CASES = [
@@ -146,7 +149,7 @@ CASES = [
         OVERLAPS, (MAPS, "    while j < i {\n        if !are_apart(", "    while j + 1 < i {\n        if !are_apart(")]),
     ("map-touch", "MAP, PROMISE 2: rooms may stand wall to wall with no wall", False, [
         (MAPS, "    size < next - start\n", "    size <= next - start\n"),
-        (MAP_BUILDER, "is_clear(plan, &room.area, 2, new, new)", "is_clear(plan, &room.area, 0, new, new)")]),
+        (MAP_BUILDER, "is_clear(plan, &room.area, clearance(order, 2), new, new)", f"is_clear(plan, &room.area, {NO_CLEARANCE}, new, new)")]),
     ("map-no-margin", "MAP, PROMISE 3: forgets the margins of the size limit", False, [IGNORES_LIMIT,
         (MAPS, "wide.checked_mul(high)", "map.width.checked_mul(map.height)")]),
     ("map-wrapped-limit", "MAP, PROMISE 3: the margins may wrap around", False, [IGNORES_LIMIT,
@@ -188,6 +191,19 @@ CASES = [
         (MAPS, "i == hall.to || all_are_apart(", "i == hall.to || all_are_outside(")]),
     ("map-hallways-touch", "MAP, PROMISE 6: two hallways may touch", False, [BRUSHES_PAST,
         (MAPS, "\n        && hallways_are_apart(map)", "")]),
+    ("map-thin-wall", "MAP, PROMISE 7: nobody asks how thick the walls are, and the solver doesn't care", False, [GOES_THIN,
+        (MAPS, "\n        && walls_are_thick(order.join, order.wall, map)", "")]),
+    ("map-thin-by-one", "MAP, PROMISE 7: a wall may be one square thinner than ordered", False, [GOES_THIN,
+        (MAPS, "if reach < size - at { at + reach + 1 }", "if reach < size - at { at + reach }")]),
+    ("map-thin-corner", "MAP, PROMISE 7: nobody looks at walls that are thin at a corner", False, [GOES_THIN,
+        (MAPS, "    if at.x == to.x && at.y == to.y {\n", "    if (at.x == to.x) == (at.y == to.y) {\n")]),
+    ("map-wall-turned", "MAP, PROMISE 7: takes the thickness across for that down, and the other way round", False, [GOES_THIN,
+        (MAPS, "end_of_view(at.x, wall.across, map.width)", "end_of_view(at.x, wall.down, map.width)"),
+        (MAPS, "end_of_view(at.y, wall.down, map.height)", "end_of_view(at.y, wall.across, map.height)")]),
+    ("map-wall-detour", "MAP, PROMISE 7: the way round a wall may be a detour", False, [GOES_THIN,
+        (MAPS, "if at.y < to.y && is_open(", "if is_open(")]),
+    ("map-wall-doors", "MAP, PROMISE 7: where doors join the rooms, nobody looks at walls", False, [GOES_THIN,
+        (MAPS, "Join::Doors => rooms_are_thick(map, wall),", "Join::Doors => true,")]),
     ("map-start-rule", "MAP, START RULE: compares no room, and the solver starts in the first that it placed", False, [
         (MAPS, "Ending::Exit => is_farthest_back(order.heading, map, map.start),", "Ending::Exit => true,"),
         (MAP_BUILDER, "let start = if walks_through(order) { farthest_back(&plan, order.heading, last) } else { 0 };",
@@ -209,6 +225,7 @@ CASES = [
     ("map-solver-long", "OUTSIDE THE CONTRACT: the solver ignores the longest hallway, with the checker whole", True, [GOES_LONG]),
     ("map-default-short", "OUTSIDE THE CONTRACT: without a number the limit is 9, and not 12", True, [
         (MAPS, "if twice > 12 { twice } else { 12 }", "if twice > 9 { twice } else { 9 }")]),
+    ("map-solver-thin", "OUTSIDE THE CONTRACT: the solver ignores the thinnest wall, with the checker whole", True, [GOES_THIN]),
     ("map-solver-limit", "OUTSIDE THE CONTRACT: the solver ignores the limit, with the checker whole", True, [IGNORES_LIMIT]),
     ("map-never", "OUTSIDE THE CONTRACT: the solver always gives up", True, [(MAP_BUILDER,
         "    finish(order, plan, start, last, &route)\n}", "    let _ = finish(order, plan, start, last, &route);\n    None\n}")]),
@@ -219,7 +236,7 @@ CASES = [
     # A change to what is promised.
     ("map-forgets-touch", "MAP, SPEC: both the code and the meaning let rooms touch", True, [
         (MAPS, "if !are_apart(&map.rooms[i].area,", "if !are_outside(&map.rooms[i].area,"),
-        (MAP_BUILDER, "is_clear(plan, &room.area, 2, new, new)", "is_clear(plan, &room.area, 0, new, new)"),
+        (MAP_BUILDER, "is_clear(plan, &room.area, clearance(order, 2), new, new)", f"is_clear(plan, &room.area, {NO_CLEARANCE}, new, new)"),
         (MAP_MEANING, "→ InRoom one a → InRoom other b → (a ≡ b) ⊎ Beside a b → i ≡ j", "→ InRoom one a → InRoom other b → a ≡ b → i ≡ j"),
         ("layouts/specs/Checks.antt", "    → Apart one.area other.area\n", "    → Outside one.area other.area\n"),
         ("layouts/proofs/Invariants.antt", "→ Apart one.area other.area;", "→ Outside one.area other.area;"),
@@ -233,6 +250,8 @@ CASES = [
         ("layouts/proofs/Items.antt", "not_near one.area other.area a b (omega only apart)", "not_same one.area other.area a b (omega only apart)")]),
     ("map-meaning-only", "MAP, SPEC: the meaning wants a map under the limit, and the code allows one right at it", False, [
         (MAP_MEANING, "(map.height + limit.add_height) ≤ limit.product)", "(map.height + limit.add_height) < limit.product)")]),
+    ("map-meaning-wall", "MAP, SPEC: the meaning wants walls one thicker than the code does", False, [
+        (MAP_MEANING, "→ Columns a b ≤ wall.across →", "→ Columns a b ≤ wall.across + 1 →")]),
     ("map-meaning-default", "MAP, SPEC: the meaning's limit without a number is 11, and the code's is 12", False, [
         (MAP_MEANING, "(max 12 (2", "(max 11 (2")]),
 ]

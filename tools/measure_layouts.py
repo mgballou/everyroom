@@ -23,7 +23,7 @@ AHEAD = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 # What build_layout takes for a line that the order leaves out.
 PLAIN = {"path": [5], "sides": [3], "room_width": [6, 11], "room_height": [5, 8], "hallway": [2], "gap": [3, 7],
     "loops": [0], "corners": [0], "heading": ["east"], "join": ["hallways"], "ending": ["exit"],
-    "most_product": [2**20, 0, 0], "most_size": [1024, 1024]}
+    "wall": [0, 0], "most_product": [2**20, 0, 0], "most_size": [1024, 1024]}
 
 
 def parse(text):
@@ -113,6 +113,63 @@ def broken_hallway(order, made, rooms, halls):
     return None
 
 
+def thin_wall(cells, across, down):
+    """Two floor squares that are close, with no way between them but a detour. None if there are none."""
+    for x, y in cells:
+        for turn in (1, -1):
+            straight = {(0, 0)}
+            for j in range(down + 1):
+                for i in range(across + 1):
+                    if (i or j) and (x + turn * i, y + j) in cells:
+                        if (i - 1, j) not in straight and (i, j - 1) not in straight:
+                            return (x, y), (x + turn * i, y + j)
+                        straight.add((i, j))
+    return None
+
+
+def short_run(cells, across, down):
+    """Whether fewer wall squares than that lie between two floor squares of one row or column."""
+    for turned, least in ((False, across), (True, down)):
+        lines = collections.defaultdict(list)
+        for x, y in cells:
+            lines[x if turned else y].append(y if turned else x)
+        for line in lines.values():
+            line.sort()
+            if any(1 < after - before <= least for before, after in zip(line, line[1:])):
+                return True
+    return False
+
+
+def hard_to_draw(cells):
+    """A wall square with no simple look, if the wall squares just above floor show bricks: one with floor or bricks on
+    two opposite sides, or on one side and at a far corner, or at two corners and no side. `wall 2 3` is for this."""
+    opened = cells | {(x, y - 1) for x, y in cells}
+    for x, y in grown(grown(opened)) - opened:
+        north, east, south, west = [(x + i, y + j) in opened for i, j in ((0, -1), (1, 0), (0, 1), (-1, 0))]
+        ne, se, sw, nw = [(x + i, y + j) in opened for i, j in ((1, -1), (1, 1), (-1, 1), (-1, -1))]
+        # A corner counts only if no open side leads to it.
+        corners = sum([ne and not (north or east), se and not (south or east), sw and not (south or west),
+            nw and not (north or west)])
+        if north and south or east and west or corners > 1 or corners and (north or east or south or west):
+            return x, y
+    return None
+
+
+def broken_wall(order, made, rooms, halls):
+    """What is wrong with a wall. Where doors join the rooms, only the walls within one room and its doors count."""
+    across, down = order["wall"]
+    if made["join"] == "doors":
+        spaces = [room.union(*(squares(door) for door in made["doors"] if door["room"] == i)) for i, room in enumerate(rooms)]
+    else:
+        spaces = [set().union(*rooms, *halls, *map(squares, made["doors"]))]
+    for cells in spaces:
+        if thin_wall(cells, across, down) or short_run(cells, across, down):
+            return "a wall is thinner than ordered"
+        if across >= 2 and down >= 3 and hard_to_draw(cells):
+            return "a wall is hard to draw"
+    return None
+
+
 def broken_promise(order, made):
     """What is wrong with the map by the promises that are proved, or None."""
     width, height, rows = made["width"], made["height"], made["floor"]
@@ -160,7 +217,7 @@ def broken_promise(order, made):
         back = [min(x * dx + y * dy for x, y in room) for room in rooms]
         if back[made["start"]] != min(back):
             return "a room is farther back than the start"
-    return broken_hallway(order, made, rooms, halls)
+    return broken_hallway(order, made, rooms, halls) or broken_wall(order, made, rooms, halls)
 
 
 def broken_wish(order, made):
@@ -279,6 +336,8 @@ def odd_orders():
         "more loops than there are pairs": "loops 40\nretries 3\n",
         "hallways shorter than any gap": "gap 5 7\nlongest_hallway 4\n",
         "hallways of no length": "longest_hallway 0\n",
+        "walls thicker than any gap": "gap 3 4\nwall 5 5\n",
+        "walls thicker than a number can say": f"wall {2**64 - 1} {2**64 - 1}\nretries 3\n",
     }
     for name, asked in hopeless.items():
         _, made, _ = checked(asked)
@@ -294,6 +353,9 @@ def odd_orders():
         for limit in ("most_product 2000", "most_product 3400 15 14", "most_size 45 40", "most_size 1024 30")]
     fine += [f"longest_hallway {longest}\ngap 2 5\nhallway {breadth}\nloops {loops}\nseed {seed}\n" for longest in (2, 3, 5, 9)
         for breadth in (1, 2, 3) for loops in (0, 1) for seed in range(5)]
+    fine += [f"wall {wall}\njoin {join}\ngap 3 9\nhallway {breadth}\nloops {loops}\ncorners 60\nseed {seed}\n"
+        for wall in ("1 1", "2 3", "3 2", "0 4", "4 0", "5 5") for join in ("hallways", "doors")
+        for breadth in (1, 2) for loops in (0, 1) for seed in range(5)]
     none = 0
     for asked in fine:
         _, made, _ = checked(asked)
@@ -321,6 +383,8 @@ def plain_longest():
         asked = f"join doors\nloops 1\nseed {seed}\n"
         if checked(asked)[0] != checked(f"{asked}longest_hallway 1\n")[0]:
             sys.exit(f"WRONG: longest_hallway matters where doors join the rooms\n{asked}")
+        if checked(asked)[0] != checked(f"{asked}wall 0 0\n")[0]:
+            sys.exit(f"WRONG: without wall, an order doesn't get what wall 0 0 gives\n{asked}")
     print(f"With no longest_hallway, it is {', '.join(found)}. It changes nothing where doors join the rooms.")
 
 
