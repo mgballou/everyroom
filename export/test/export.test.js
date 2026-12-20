@@ -116,6 +116,14 @@ test("Tiny Dungeon has an exact tile for each square of 11 maps, and says what t
   }
 });
 
+test("a sheet with gaps between its tiles has its columns counted right", async () => {
+  const tiny = kits.find((k) => k.name === "tiny-dungeon");
+  // Tiny Dungeon's sheet is 192 by 176, which 11 by 10 tiles fill with gaps of 1 pixel and an edge of 2.
+  const { files } = await run(maps[0], { ...tiny, json: { ...tiny.json, margin: 2, spacing: 1, things: {}, face: undefined, doors: {}, rock: { plain: 0 }, floor: { plain: 48 } } }, "tmj");
+  const [{ columns, tilecount, margin, spacing }] = JSON.parse(text(files[0].bytes)).tilesets;
+  assert.deepEqual([columns, tilecount, margin, spacing], [11, 110, 2, 1]);
+});
+
 test("the same map and kit give the same bytes", async () => {
   for (const kit of kits) assert.deepEqual((await run(maps[7], kit)).files, (await run(maps[7], kit)).files);
 });

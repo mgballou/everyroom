@@ -9,5 +9,6 @@ unity run "$project" --editor-version 6000.3.26f1 --timeout 570 --no-tail --log-
 grep -E "^CHECK|error CS" "$project/check.log" || true
 for json in "$project"/Assets/Maps/*.json; do
   name=$(basename "$json" .json)
-  for found in "$project/Out/$name"-*.json; do node "$here/compare.mjs" "$json" "$found"; done
+  for found in "$project/Out/$name"-*.json; do node "$here/compare.mjs" "$json" "$found" || failed=1; done
 done
+exit ${failed:-0}

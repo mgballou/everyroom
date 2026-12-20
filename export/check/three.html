@@ -22,7 +22,9 @@ window.load = async (url, background) => {
   let meshes = 0, triangles = 0;
   map.traverse((o) => {
     if (!o.isMesh) return;
-    o.castShadow = o.receiveShadow = true;
+    // A thin floor with two sides would cast a shadow on itself.
+    o.castShadow = !o.name.startsWith("floor") && !o.parent.name.startsWith("floor");
+    o.receiveShadow = true;
     meshes++;
     triangles += (o.geometry.index ?? o.geometry.attributes.position).count / 3;
   });
@@ -30,7 +32,7 @@ window.load = async (url, background) => {
 };
 
 // Reads the map back from its shapes alone, with rays. A square is floor if the first thing
-// below the sky is near the ground. It doesn't look at the rows kept in the file.
+// below the sky is within 8 hundredths of a square of the ground. It doesn't look at the rows kept in the file.
 window.readBack = (width, height, square) => {
   const ray = new THREE.Raycaster(), at = (x, y, up) => new THREE.Vector3((x + 0.5) * square, up, (y + 0.5) * square);
   const down = new THREE.Vector3(0, -1, 0), solidParts = ["walls", "corners", "doorways"].map((n) => map.getObjectByName(n)).filter(Boolean);
@@ -42,7 +44,7 @@ window.readBack = (width, height, square) => {
       ray.set(at(x, y, 100), down);
       ray.far = 200;
       const first = ray.intersectObjects(standing, true)[0];
-      row += first && Math.abs(first.point.y) < 0.25 * square ? "." : "#";
+      row += first && Math.abs(first.point.y) < 0.08 * square ? "." : "#";
       ray.far = square;
       blocked.push([[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => {
         ray.set(at(x, y, 0.5 * square), new THREE.Vector3(dx, 0, dy));

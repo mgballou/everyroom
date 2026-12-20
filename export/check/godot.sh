@@ -8,5 +8,6 @@ cp "$here"/godot/* "$project"/
 "$godot" --path "$project" --rendering-driver opengl3 --script res://check.gd 2>&1 | grep -vE 'V-Sync|set_use_vsync|^$'
 for json in "$project"/maps/*.json; do
   name=$(basename "$json" .json)
-  for found in "$project/out/$name"-*.json; do node "$here/compare.mjs" "$json" "$found"; done
+  for found in "$project/out/$name"-*.json; do node "$here/compare.mjs" "$json" "$found" || failed=1; done
 done
+exit ${failed:-0}

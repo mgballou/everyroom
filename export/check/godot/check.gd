@@ -62,7 +62,7 @@ func in_3d(name: String, json: Dictionary, scene: PackedScene) -> Dictionary:
 		var row := ""
 		for x in w:
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at.call(x, y, 100), at.call(x, y, -100), 1))
-			row += "." if hit and absf(hit.position.y) < 0.25 * size else "#"
+			row += "." if hit and absf(hit.position.y) < 0.08 * size else "#"
 			sides.append(STEPS.map(func(d: Vector2i) -> bool:
 				return not space.intersect_ray(PhysicsRayQueryParameters3D.create(
 					at.call(x, y, 0.5 * size), at.call(x + d.x, y + d.y, 0.5 * size))).is_empty()))

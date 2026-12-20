@@ -69,7 +69,7 @@ public static class Check
             for (var x = 0; x < json.width; x++)
             {
                 var hit = Physics.Raycast(At(x, y, 100), Vector3.down, out var first1, 200, ~(1 << 4));
-                row += hit && Mathf.Abs(first1.point.y) < 0.25f * size ? "." : "#";
+                row += hit && Mathf.Abs(first1.point.y) < 0.08f * size ? "." : "#";
                 var sides = new[] { (0, -1), (1, 0), (0, 1), (-1, 0) }.Select(d =>
                     Physics.Raycast(At(x, y, 0.5f * size), new Vector3(d.Item1 * Mathf.Sign(step), 0, d.Item2), size));
                 found.sides[y * json.width + x] = new Blocked { sides = sides.ToArray() };

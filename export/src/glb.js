@@ -42,7 +42,7 @@ function hash(bytes) {
 
 export class Glb {
   json = {
-    asset: { version: "2.0", generator: "map-export" }, scene: 0, scenes: [{ nodes: [] }],
+    asset: { version: "2.0", generator: "everyroom" }, scene: 0, scenes: [{ nodes: [] }],
     nodes: [], meshes: [], accessors: [], bufferViews: [], buffers: [{ byteLength: 0 }],
     materials: [], textures: [], images: [], samplers: [],
   };

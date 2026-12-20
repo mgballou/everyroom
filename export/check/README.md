@@ -17,4 +17,4 @@ three.js runs in Playwright's Chromium, which `playwright-core` expects to find 
 
 **A Unity test project** has the two importers in `Packages/`, and the same files in `Assets/Maps/`, with `NAME.tmx` in place of `NAME.tmj`. The script runs it in batch mode through the `unity` command.
 
-In 3D, a ray falls on the middle of each square, and floor is where it lands near the ground, with doorways left out since their beams hang over floor. Then a ray goes from each floor square to its four neighbors, and a wall must stop it just where the JSON has rock. In 2D, four spots of each square must agree on whether the engine's own colliders make it solid.
+In 3D, a ray falls on the middle of each square, and floor is where it lands within 0.08 squares of the ground (the foot of a wall can be low too), with doorways left out since their beams hang over floor. Then a ray goes from each floor square to its four neighbors, and a wall must stop it just where the JSON has rock. In 2D, four spots of each square must agree on whether the engine's own colliders make it solid.
