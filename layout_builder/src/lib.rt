@@ -38,6 +38,7 @@ const CENTERED: u64 = 60;
 /// A loop joins two rooms that are at most this far apart, or twice the longest gap, and at least so many rooms apart.
 const LOOP_REACH: usize = 14;
 const LOOP_ROOMS: usize = 3;
+const ANY_WALL: Thickness = Thickness { across: 0, down: 0 };
 
 /// Gives a map as ordered, or none. It always answers: it doesn't panic, and it ends.
 pub fn build(order: &Order) -> Built
@@ -47,14 +48,17 @@ pub fn build(order: &Order) -> Built
     let mut stuck = 0u32;
     let mut refused = 0u32;
     let mut left = order.retries;
+    // At first it pays no heed to thin walls, since most maps have none. So `wall` changes only maps that break it.
+    let mut wall = ANY_WALL;
     'map: loop {
-        match lay_out(order, &mut dice) {
+        match lay_out(order, wall, &mut dice) {
             None => stuck = stuck.wrapping_add(1),
             Some(map) => {
                 if layouts::is_as_ordered(order, &map) {
                     return Built { map: Some(map), stuck, refused };
                 }
                 refused = refused.wrapping_add(1);
+                wall = order.wall;
             }
         }
         if left == 0 {
@@ -87,10 +91,12 @@ struct Passage {
 struct Plan {
     rooms: Vec<Room>,
     links: Vec<Link>,
+    /// How thick to leave the walls.
+    wall: Thickness,
 }
 
 /// One try.
-fn lay_out(order: &Order, dice: &mut Dice) -> Option<Map> {
+fn lay_out(order: &Order, wall: Thickness, dice: &mut Dice) -> Option<Map> {
     let count = order.path.checked_add(order.sides)?;
     if order.path == 0 || count > MOST_ROOMS || order.hallway == 0 {
         return None;
@@ -100,7 +106,7 @@ fn lay_out(order: &Order, dice: &mut Dice) -> Option<Map> {
             return None;
         }
     }
-    let mut plan = Plan { rooms: Vec::new(), links: Vec::new() };
+    let mut plan = Plan { rooms: Vec::new(), links: Vec::new(), wall };
     let width = between(dice, order.room_width);
     let height = between(dice, order.room_height);
     plan.rooms.push(make_room(order, dice, Area { x: MIDDLE, y: MIDDLE, width, height }));
@@ -173,12 +179,12 @@ fn on_foot(order: &Order) -> bool {
 
 /// The gaps to choose from, left to right if `flat`. A hallway is at least as long as its gap, and the gap is all wall
 /// but for the hallway. So one over the longest hallway, or under the thinnest wall, is no use.
-fn gaps(order: &Order, flat: bool) -> Span {
+fn gaps(order: &Order, wall: Thickness, flat: bool) -> Span {
     if !on_foot(order) {
         return order.gap;
     }
     let longest = layouts::longest_hallway(order);
-    let thinnest = if flat { order.wall.across } else { order.wall.down };
+    let thinnest = if flat { wall.across } else { wall.down };
     let most = if longest < order.gap.most { longest } else { order.gap.most };
     let least = larger(order.gap.least, thinnest);
     // If no gap will do, none of them leads to a map.
@@ -238,7 +244,7 @@ fn try_room(order: &Order, plan: &Plan, dice: &mut Dice, i: usize, sides: &[Side
     let side = *sides.get(dice.below(4) as usize)?;
     let width = between(dice, order.room_width);
     let height = between(dice, order.room_height);
-    let gap = between(dice, gaps(order, is_flat(side)));
+    let gap = between(dice, gaps(order, plan.wall, is_flat(side)));
     let old = from.area;
     let x = match side {
         Side::East => old.x.wrapping_add(old.width).wrapping_add(gap),
@@ -255,7 +261,7 @@ fn try_room(order: &Order, plan: &Plan, dice: &mut Dice, i: usize, sides: &[Side
     let room = make_room(order, dice, Area { x, y, width, height });
     let new = plan.rooms.len();
     // Two squares between rooms, so that each has its own wall.
-    if !is_clear(plan, &room.area, clearance(order, 2), new, new) {
+    if !is_clear(plan, &room.area, clearance(plan, 2), new, new) {
         return None;
     }
     let comes_first = match side {
@@ -266,7 +272,7 @@ fn try_room(order: &Order, plan: &Plan, dice: &mut Dice, i: usize, sides: &[Side
     };
     let flat = is_flat(side);
     let passage = if comes_first { join_up(order, dice, from, &room, flat)? } else { join_up(order, dice, &room, from, flat)? };
-    if !passage_is_clear(order, plan, &passage, i, new) {
+    if !passage_is_clear(plan, &passage, i, new) {
         return None;
     }
     let link = if comes_first { Link { a: i, b: new, passage } } else { Link { a: new, b: i, passage } };
@@ -319,9 +325,9 @@ fn shuffle(dice: &mut Dice, items: &mut Vec<usize>) {
 
 // Room to spare
 
-/// How much wall to leave between two things that don't belong together: this many squares, or more if so ordered.
-fn clearance(order: &Order, least: usize) -> Thickness {
-    Thickness { across: larger(least, order.wall.across), down: larger(least, order.wall.down) }
+/// How much wall to leave between two things that don't belong together: this many squares, or more for thicker walls.
+fn clearance(plan: &Plan, least: usize) -> Thickness {
+    Thickness { across: larger(least, plan.wall.across), down: larger(least, plan.wall.down) }
 }
 
 /// Whether at least `gap.across` columns or at least `gap.down` rows are between the two rectangles.
@@ -351,9 +357,9 @@ fn is_clear(plan: &Plan, area: &Area, gap: Thickness, but: usize, and: usize) ->
     true
 }
 
-fn passage_is_clear(order: &Order, plan: &Plan, passage: &Passage, a: usize, b: usize) -> bool {
+fn passage_is_clear(plan: &Plan, passage: &Passage, a: usize, b: usize) -> bool {
     for part in passage.parts.iter() {
-        if !is_clear(plan, part, clearance(order, 1), a, b) {
+        if !is_clear(plan, part, clearance(plan, 1), a, b) {
             return false;
         }
     }
@@ -508,7 +514,7 @@ fn try_loop(order: &Order, plan: &Plan, dice: &mut Dice, last: usize, i: usize, 
         return None;
     }
     let passage = join_up(order, dice, a, b, flat)?;
-    if !passage_is_clear(order, plan, &passage, i, j) {
+    if !passage_is_clear(plan, &passage, i, j) {
         return None;
     }
     Some(Link { a: i, b: j, passage })
@@ -669,14 +675,16 @@ fn way_out(order: &Order, plan: &Plan, i: usize, side: Side) -> Option<Area> {
         Side::West => (area.x.wrapping_sub(1), area.x.wrapping_add(1).wrapping_sub(FAR)),
         Side::North => (area.y.wrapping_sub(1), area.y.wrapping_add(1).wrapping_sub(FAR)),
     };
-    // From the room's last squares outward, and wider than the door on each side, to leave wall there.
-    let beside = clearance(order, 1);
-    let margin = if flat { beside.down } else { beside.across };
-    let view = laid(flat, beyond, across.wrapping_sub(margin), FAR, breadth.wrapping_add(margin).wrapping_add(margin));
-    if !is_clear(plan, &view, Thickness { across: 0, down: 0 }, i, i) {
+    let door = laid(flat, along, across, 1, breadth);
+    if !is_clear(plan, &door, clearance(plan, 1), i, i) {
         return None;
     }
-    Some(laid(flat, along, across, 1, breadth))
+    // From the room's last squares outward, and one square wider than the door on each side.
+    let view = laid(flat, beyond, across.wrapping_sub(1), FAR, breadth.wrapping_add(2));
+    if !is_clear(plan, &view, ANY_WALL, i, i) {
+        return None;
+    }
+    Some(door)
 }
 
 /// The smallest and largest squares of the floor so far.

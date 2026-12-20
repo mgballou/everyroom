@@ -29,17 +29,16 @@ MAP_BUILDER = "layout_builder/src/lib.rt"
 # Bugs in the map solver. With the checker whole, each of them can only lose maps.
 LOSES_HALLWAY = (MAP_BUILDER, "    for hall in halls.iter() {\n        for part in hall.parts.iter() {\n            fill(",
     "    halls.pop();\n    for hall in halls.iter() {\n        for part in hall.parts.iter() {\n            fill(")
-OVERLAPS = (MAP_BUILDER, "    if !is_clear(plan, &room.area, clearance(order, 2), new, new) {\n        return None;\n    }\n", "")
+OVERLAPS = (MAP_BUILDER, "    if !is_clear(plan, &room.area, clearance(plan, 2), new, new) {\n        return None;\n    }\n", "")
 IGNORES_LIMIT = (MAP_BUILDER,
     "if width > limit.width || height > limit.height || product > limit.product || size > MOST_SQUARES {",
     "if size > MOST_SQUARES {")
 
 GOES_LONG = (MAP_BUILDER, "    if on_foot(order) && length.wrapping_add(aside) > layouts::longest_hallway(order) {\n"
     "        return None;\n    }\n", "    let _ = aside;\n")
-NO_CLEARANCE = "Thickness { across: 0, down: 0 }"
-BRUSHES_PAST = (MAP_BUILDER, "is_clear(plan, part, clearance(order, 1), a, b)", f"is_clear(plan, part, {NO_CLEARANCE}, a, b)")
-GOES_THIN = (MAP_BUILDER, "Thickness { across: larger(least, order.wall.across), down: larger(least, order.wall.down) }",
-    "let _ = order;\n    Thickness { across: least, down: least }")
+NO_CLEARANCE = "ANY_WALL"
+BRUSHES_PAST = (MAP_BUILDER, "is_clear(plan, part, clearance(plan, 1), a, b)", f"is_clear(plan, part, {NO_CLEARANCE}, a, b)")
+GOES_THIN = (MAP_BUILDER, "                wall = order.wall;\n", "                wall = ANY_WALL;\n")
 
 # Name, what it is, whether the proved build should pass, and the edits.
 CASES = [
@@ -149,7 +148,7 @@ CASES = [
         OVERLAPS, (MAPS, "    while j < i {\n        if !are_apart(", "    while j + 1 < i {\n        if !are_apart(")]),
     ("map-touch", "MAP, PROMISE 2: rooms may stand wall to wall with no wall", False, [
         (MAPS, "    size < next - start\n", "    size <= next - start\n"),
-        (MAP_BUILDER, "is_clear(plan, &room.area, clearance(order, 2), new, new)", f"is_clear(plan, &room.area, {NO_CLEARANCE}, new, new)")]),
+        (MAP_BUILDER, "is_clear(plan, &room.area, clearance(plan, 2), new, new)", f"is_clear(plan, &room.area, {NO_CLEARANCE}, new, new)")]),
     ("map-no-margin", "MAP, PROMISE 3: forgets the margins of the size limit", False, [IGNORES_LIMIT,
         (MAPS, "wide.checked_mul(high)", "map.width.checked_mul(map.height)")]),
     ("map-wrapped-limit", "MAP, PROMISE 3: the margins may wrap around", False, [IGNORES_LIMIT,
@@ -236,7 +235,7 @@ CASES = [
     # A change to what is promised.
     ("map-forgets-touch", "MAP, SPEC: both the code and the meaning let rooms touch", True, [
         (MAPS, "if !are_apart(&map.rooms[i].area,", "if !are_outside(&map.rooms[i].area,"),
-        (MAP_BUILDER, "is_clear(plan, &room.area, clearance(order, 2), new, new)", f"is_clear(plan, &room.area, {NO_CLEARANCE}, new, new)"),
+        (MAP_BUILDER, "is_clear(plan, &room.area, clearance(plan, 2), new, new)", f"is_clear(plan, &room.area, {NO_CLEARANCE}, new, new)"),
         (MAP_MEANING, "→ InRoom one a → InRoom other b → (a ≡ b) ⊎ Beside a b → i ≡ j", "→ InRoom one a → InRoom other b → a ≡ b → i ≡ j"),
         ("layouts/specs/Checks.antt", "    → Apart one.area other.area\n", "    → Outside one.area other.area\n"),
         ("layouts/proofs/Invariants.antt", "→ Apart one.area other.area;", "→ Outside one.area other.area;"),
