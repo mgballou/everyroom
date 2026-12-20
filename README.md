@@ -33,11 +33,17 @@ Seeds 1 to 4 of three orders: a mine that one walks through from south to north,
 4. **The rooms are those ordered.** There are as many as ordered, with one start, and one exit or one boss. The start and the end are two rooms, unless there is only one.
 5. **The start is farthest back.** On a map with an exit, no room lies farther from the exit's side than the start does. Another room may lie just as far back.
 6. **The list of floor is right.** It says yes for the squares of rooms, hallways and doors, and for no others.
+7. **No hallway is longer than ordered.** From any square of a hallway, one can walk into either of its two rooms in at most `longest_hallway` steps, without leaving the hallway on the way. The last step is the one into the room.
+8. **A hallway touches only the two rooms it joins.** It reaches both. No square of it is in a room, or beside a square of any other room. Two hallways never touch each other either.
+
+Where doors join the rooms there are no hallways, so 7 and 8 say nothing there, and `longest_hallway` changes nothing.
+
+**How long is a hallway?** Count the squares that one walks from one room to the other, bends included. A straight hallway across a gap of 7 squares has length 7, whether it is 1 or 3 wide. One that also shifts 5 squares to the side has length 12. The steps in 7 come to the same number, since the square that is farthest from one room lies beside the other. That last part is tested on every map, not proved.
 
 ## What nothing proves about maps
 
 - **The rest of the order:** how the rooms are shared out between the main path and its sides, the sizes of rooms, the gaps, the width of hallways, the number of loops, the cut corners, which side the doors are on, and which rooms have the big fight and the items. `tools/measure_layouts.py` tests all of these but the gaps and the share of cut corners.
-- **That a hallway touches only the two rooms it joins,** and that a door is in its own room's wall. One can get everywhere all the same. The same tool tests both.
+- **That a door is in its own room's wall.** One can get everywhere all the same. The same tool tests it.
 - **How often it gives a map.** A builder that always says none would keep its promise. The same tool measures it.
 - **Reading the order and printing the map.** Proofs cover only memory safety there. The same tool checks what was printed against the order's text.
 - **That the same order gives the same map, and time and memory.** As for rooms, below.
@@ -54,6 +60,7 @@ Write an order, like [`examples/layouts/dungeon.order`](examples/layouts/dungeon
 | `room_height 5 8` | The same for its height | 5 8 |
 | `hallway 2` | How wide hallways and doors are | 2 |
 | `gap 3 7` | The least and the most squares between a room and the one before it | 3 7 |
+| `longest_hallway 12` | The most squares that one walks along a hallway from room to room, bends included | 12, or twice the longest `gap` if that is more |
 | `loops 2` | How many links to add to those that join all rooms | 0 |
 | `corners 60` | How many rooms of 100 have corners cut out | 0 |
 | `heading north` | Where the main path goes: `north`, `east`, `south` or `west` | east |
@@ -64,6 +71,8 @@ Write an order, like [`examples/layouts/dungeon.order`](examples/layouts/dungeon
 | `seed 1` | Another seed gives another map | 1 |
 | `retries 200` | How often to start over at most | 200 |
 | `# ...` | A comment | |
+
+A short `longest_hallway` leaves fewer places for loops, so the builder starts over more often, or finds no map.
 
 A map with loops may have a way to the end that is shorter than its main path. For a single room, write `path 1`, `sides 0` and `join single`. The builder gives none for more than 256 rooms, or a map of more than 1,048,576 squares.
 
@@ -93,11 +102,11 @@ With `join doors`, the rooms still share one grid, so that one can draw them. Th
 
 1. Put down the main path, each room a short way from the last. Then hang the side rooms on it.
 2. On a map with an exit, take the room that is farthest back as the start. If that makes the main path longer or shorter than ordered, start over.
-3. Add the loops, with hallways or doors that touch no other room.
+3. Add the loops, with hallways or doors that touch no other room. Wherever a hallway would be too long, try another place.
 4. Give out the jobs. The big fight goes to the largest room between the start and the end.
 5. Ask `is_as_ordered`. If it says no, or a step got stuck, start over.
 
-Step 5 is why the promises hold, so steps 1 to 4 need no proof that their rooms fit. `is_as_ordered` doesn't search for ways either. A plain search numbers each square by its distance from one square, and the proved code checks that each square has a neighbor with a lower number. Follow the numbers down and you always get there.
+Step 5 is why the promises hold, so steps 1 to 4 need no proof that their rooms fit. `is_as_ordered` doesn't search for ways either. A plain search numbers each square by its distance from one square, and the proved code checks that each square has a neighbor with a lower number. Follow the numbers down and you always get there. It checks the length of each hallway in the same way, with numbers that count the steps to each of its rooms.
 
 Here are 1,000 seeds of each example:
 

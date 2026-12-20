@@ -143,7 +143,7 @@ CASES = [
         (MAP_BUILDER, "    for way in ways_out.iter() {", "    if halls.len() == 0 && !plan.links.is_empty() {\n"
             "        halls.push(Hall { from: 0, to: 1, parts: Vec::new() });\n    }\n    for way in ways_out.iter() {")]),
     ("map-overlap", "MAP, PROMISE 2: the last earlier room is never compared, and the solver lets rooms overlap", False, [
-        OVERLAPS, (MAPS, "    while j < i {", "    while j + 1 < i {")]),
+        OVERLAPS, (MAPS, "    while j < i {\n        if !are_apart(", "    while j + 1 < i {\n        if !are_apart(")]),
     ("map-touch", "MAP, PROMISE 2: rooms may stand wall to wall with no wall", False, [
         (MAPS, "    size < next - start\n", "    size <= next - start\n"),
         (MAP_BUILDER, "is_clear(plan, &room.area, 2, new, new)", "is_clear(plan, &room.area, 0, new, new)")]),
@@ -218,20 +218,19 @@ CASES = [
         "    if i == map.start {", "    if i == map.end {")]),
     # A change to what is promised.
     ("map-forgets-touch", "MAP, SPEC: both the code and the meaning let rooms touch", True, [
-        (MAPS, "    size < next - start\n", "    size <= next - start\n"),
-        (MAPS, "ensures { result ≡ true → start + size < next }", "ensures { result ≡ true → start + size ≤ next }"),
+        (MAPS, "if !are_apart(&map.rooms[i].area,", "if !are_outside(&map.rooms[i].area,"),
         (MAP_BUILDER, "is_clear(plan, &room.area, 2, new, new)", "is_clear(plan, &room.area, 0, new, new)"),
-        (MAP_MEANING, "→ (a ≡ b) ⊎ Beside a b → i ≡ j", "→ a ≡ b → i ≡ j"),
-        ("layouts/specs/Checks.antt", "    (one.x + one.width < other.x) ⊎ ((other.x + other.width < one.x)\n"
-            "    ⊎ ((one.y + one.height < other.y) ⊎ (other.y + other.height < one.y)))",
-            "    (one.x + one.width ≤ other.x) ⊎ ((other.x + other.width ≤ one.x)\n"
-            "    ⊎ ((one.y + one.height ≤ other.y) ⊎ (other.y + other.height ≤ one.y)))"),
-        ("layouts/proofs/Items.antt", "b apart in_a.0 in_b.0 near)\n", "b apart in_a.0 in_b.0 (inl near))\n"),
-        ("layouts/proofs/Items.antt", "(omega only apart) in_a.0 in_b.0 near)", "(omega only apart) in_a.0 in_b.0 (inl near))"),
-        ("layouts/proofs/Items.antt", "not_near one other a b apart in_a in_b (inr beside) = omega only (apart, in_a, in_b, beside)\n",
-            "not_near one other a b apart in_a in_b (inr never) = elim never [ ]\n"),
-        ("layouts/proofs/Items.antt", "    → Apart one other → InArea one a → InArea other b → ¬ ((a ≡ b) ⊎ Beside a b)",
-            "    → Apart one other → InArea one a → InArea other b → ¬ ((a ≡ b) ⊎ ⊥)")]),
+        (MAP_MEANING, "→ InRoom one a → InRoom other b → (a ≡ b) ⊎ Beside a b → i ≡ j", "→ InRoom one a → InRoom other b → a ≡ b → i ≡ j"),
+        ("layouts/specs/Checks.antt", "    → Apart one.area other.area\n", "    → Outside one.area other.area\n"),
+        ("layouts/proofs/Invariants.antt", "→ Apart one.area other.area;", "→ Outside one.area other.area;"),
+        ("layouts/proofs/Items.antt", "use AllInside, Apart, ApartFromEarlier, Inside\n", "use AllInside, Apart, ApartFromEarlier, Inside, Outside\n"),
+        ("layouts/proofs/Items.antt", "pub all_apart : ", "not_same : (one other : Area) (a b : Place) → Outside one other → InArea one a → InArea other b → ¬ (a ≡ b)\n"
+            "not_same one other a b outside in_a in_b same =\n"
+            "    let x : a.x ≡ b.x = ap (λ at. at.x) same in\n"
+            "    let y : a.y ≡ b.y = ap (λ at. at.y) same in\n"
+            "    omega only (outside, in_a, in_b, x, y)\n\npub all_apart : "),
+        ("layouts/proofs/Items.antt", "not_near one.area other.area a b apart in_a.0", "not_same one.area other.area a b apart in_a.0"),
+        ("layouts/proofs/Items.antt", "not_near one.area other.area a b (omega only apart)", "not_same one.area other.area a b (omega only apart)")]),
     ("map-meaning-only", "MAP, SPEC: the meaning wants a map under the limit, and the code allows one right at it", False, [
         (MAP_MEANING, "(map.height + limit.add_height) ≤ limit.product)", "(map.height + limit.add_height) < limit.product)")]),
     ("map-meaning-default", "MAP, SPEC: the meaning's limit without a number is 11, and the code's is 12", False, [
