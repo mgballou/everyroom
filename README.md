@@ -37,6 +37,7 @@ Seeds 1 to 4 of three orders: a mine that one walks through from south to north,
 ## What nothing proves about maps
 
 - **The rest of the order:** how the rooms are shared out between the main path and its sides, the sizes of rooms, the gaps, the width of hallways, the number of loops, the cut corners, which side the doors are on, and which rooms have the big fight and the items. `tools/measure_layouts.py` tests all of these but the gaps and the share of cut corners.
+- **That a hallway touches only the two rooms it joins,** and that a door is in its own room's wall. One can get everywhere all the same. The same tool tests both.
 - **How often it gives a map.** A builder that always says none would keep its promise. The same tool measures it.
 - **Reading the order and printing the map.** Proofs cover only memory safety there. The same tool checks what was printed against the order's text.
 - **That the same order gives the same map, and time and memory.** As for rooms, below.
@@ -102,10 +103,10 @@ Here are 1,000 seeds of each example:
 
 | Order | Gave a map | On the first try | Most retries | Mean time | Slowest |
 |---|---|---|---|---|---|
-| `mine-north` | 100% | 62.4% | 9 | 0.9 ms | 1.6 ms |
-| `mine-east` | 100% | 56.2% | 10 | 0.9 ms | 2.3 ms |
-| `dungeon` | 100% | 44.2% | 12 | 1.0 ms | 2.1 ms |
-| `separate` | 100% | 43.1% | 13 | 1.1 ms | 1.7 ms |
+| `mine-north` | 100% | 62.4% | 9 | 0.7 ms | 1.9 ms |
+| `mine-east` | 100% | 56.2% | 10 | 0.7 ms | 1.1 ms |
+| `dungeon` | 100% | 44.2% | 12 | 0.8 ms | 1.5 ms |
+| `separate` | 100% | 43.1% | 13 | 0.8 ms | 2.7 ms |
 
 Every failed try got stuck, and `is_as_ordered` turned none away. All the maps of one order were different, and all passed a slow check in Python that shares no code with the builder. Harder orders fail more often: 60 rooms on the path and 100 off it, joined by doors, gave none in 201 tries. So did 6 of 200 maps held to 45 x 40 squares.
 
@@ -219,7 +220,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
 
    The setup and the first build take about three minutes. If the build exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
 
-3. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about half an hour:
+3. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 15 minutes:
 
    ```sh
    python3 tools/compare.py 20000
@@ -234,7 +235,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
 
 While you edit, `bazel run //layouts:layouts.dev` (or `rooms`, `builder`, `layout_builder`) checks again in seconds and prints each goal that has no proof. It gives no verdict, so finish with `bazel build`.
 
-The build takes the proofs of Rattle's own library as the release recorded them. To check those too, add `--define checked=off`, which takes 11 to 13 minutes on 8 cores.
+The build takes the proofs of Rattle's own library as the release recorded them. To check those too, add `--define checked=off`, which takes 7 to 13 minutes on 8 cores.
 
 # What is where
 
