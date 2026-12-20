@@ -1,0 +1,40 @@
+-- What the private functions promise each other. To trust `is_as_ordered`, nobody has to read this.
+
+from RattleGenerated.Prelude use List, Some, length, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.layouts.specs.Meaning use Beside, Floor, InArea, IsAt, IsIn, ThroughDoor
+from Rattle.layouts.types use Area, Map, Room
+from Rattle.rooms.types use Place
+
+-- The whole rectangle is inside the map.
+abbrev pub Inside : Map → Area → Type 0
+Inside map area = (area.x + area.width ≤ map.width) × (area.y + area.height ≤ map.height)
+
+abbrev pub AllInside : Map → List Area → Type 0
+AllInside map areas = (area : Area) → IsIn areas area → Inside map area
+
+-- There is at least one square between the rectangles, so no square of one is in the other or beside it.
+abbrev pub Apart : Area → Area → Type 0
+Apart one other =
+    (one.x + one.width < other.x) ⊎ ((other.x + other.width < one.x)
+    ⊎ ((one.y + one.height < other.y) ⊎ (other.y + other.height < one.y)))
+
+-- Each earlier room is apart from this one.
+abbrev pub ApartFromEarlier : Map → ℕ → Type 0
+ApartFromEarlier map i =
+    (j : ℕ) (one other : Room) → j < i → IsAt map.rooms i one → IsAt map.rooms j other
+    → Apart one.area other.area
+
+-- The list `steps` has a number for each square. This is the square's own.
+abbrev pub Steps : Map → List ℕ → Place → ℕ → Type 0
+Steps map steps at number = IsAt steps (at.y * map.width + at.x) number
+
+-- `from` is floor, and its number is less than that of `to`.
+abbrev pub Nearer : Map → List ℕ → (from_here to : Place) → Type 0
+Nearer map steps from_here to =
+    Floor map from_here
+    × ((less more : ℕ) × Steps map steps from_here less × Steps map steps to more × (less < more))
+
+-- One step leads to this square from one with a lower number.
+abbrev pub HasNearer : Map → List ℕ → Place → Type 0
+HasNearer map steps to =
+    (from_here : Place) × Nearer map steps from_here to × (Beside from_here to ⊎ ThroughDoor map from_here to)

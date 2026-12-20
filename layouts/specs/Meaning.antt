@@ -1,0 +1,149 @@
+-- What a map as ordered is. This file is all that has to be read, with the types `Order` and `Map` in src/lib.rt.
+-- It says nothing of how a map is built or checked. Squares count from 0, and (0, 0) is the top left.
+--
+-- What it leaves out, so nothing proves it: the sizes of rooms, the gaps, the width and number of hallways, the loops,
+-- the cut corners, and which rooms have the big fight and the items.
+
+from RattleGenerated.Prelude use List, None, Some, length, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.layouts.types use
+    Area, Boss, Door, Doors, East, Ending, Exit, Hall, Hallways, Join, Limit, Map, North, Order, Room, Side, Single, South, West
+from Rattle.rooms.types use Place
+from native.List use get_elem?
+
+-- The item is at this position in the list, from 0.
+abbrev pub IsAt : {A : Type 0} → List A → ℕ → A → Type 0
+IsAt items index item = get_elem? items index ≡ Some item
+
+abbrev pub IsIn : {A : Type 0} → List A → A → Type 0
+IsIn items item = (index : ℕ) × IsAt items index item
+
+-- FLOOR
+
+-- The square is in this rectangle.
+abbrev pub InArea : Area → Place → Type 0
+InArea area at =
+    (area.x ≤ at.x) × (at.x < area.x + area.width) × (area.y ≤ at.y) × (at.y < area.y + area.height)
+
+abbrev pub InSome : List Area → Place → Type 0
+InSome areas at = (area : Area) × IsIn areas area × InArea area at
+
+-- A room is its rectangle without the corners that are cut out.
+abbrev pub InRoom : Room → Place → Type 0
+InRoom room at = InArea room.area at × ¬ (InSome room.cuts at)
+
+-- One can stand on the squares of rooms, hallways and doors, and nowhere else.
+abbrev pub Floor : Map → Place → Type 0
+Floor map at =
+    ((room : Room) × IsIn map.rooms room × InRoom room at)
+    ⊎ (((hall : Hall) × IsIn map.halls hall × InSome hall.parts at)
+    ⊎ ((door : Door) × IsIn map.doors door × InArea door.area at))
+
+-- All floor is inside the map. The list `floor` has an answer for each square, row by row: yes if one can stand there.
+abbrev pub FloorIsListed : Map → Type 0
+FloorIsListed map =
+    (length map.floor ≡ map.width * map.height)
+    × ((at : Place) → Floor map at → (at.x < map.width) × (at.y < map.height))
+    × ((at : Place) → at.x < map.width → at.y < map.height
+        → (IsAt map.floor (at.y * map.width + at.x) true ↔ Floor map at))
+
+-- PROMISE 1: ONE CAN GET TO EVERY ROOM
+
+-- One step left, right, up or down.
+abbrev pub Beside : Place → Place → Type 0
+Beside a b =
+    ((a.y ≡ b.y) × ((b.x ≡ a.x + 1) ⊎ (a.x ≡ b.x + 1)))
+    ⊎ ((a.x ≡ b.x) × ((b.y ≡ a.y + 1) ⊎ (a.y ≡ b.y + 1)))
+
+-- One goes in at `a`, on a door, and comes out at `b`, on the door that it leads to.
+abbrev pub ThroughDoor : Map → Place → Place → Type 0
+ThroughDoor map a b =
+    (i j : ℕ) × (one other : Door)
+    × (IsAt map.doors i one) × (IsAt map.doors j other)
+    × (one.leads_to ≡ Some j) × InArea one.area a × InArea other.area b
+
+-- A way from one square to another, all of it on floor.
+pub data Way (map : Map) : Place → Place → Type 0 where
+  stay : {a : Place} → Floor map a → Way map a a
+  step : {a b c : Place} → Floor map a → Beside a b ⊎ ThroughDoor map a b → Way map b c → Way map a c
+
+-- There is a way from each floor square to each other one. So there is one from the start to every room, and back.
+abbrev pub AllJoined : Map → Type 0
+AllJoined map = (a b : Place) → Floor map a → Floor map b → Way map a b
+
+-- A door that leads to another door is led to by that door.
+abbrev pub DoorsPair : Map → Type 0
+DoorsPair map =
+    (i j : ℕ) (one : Door) → IsAt map.doors i one → one.leads_to ≡ Some j
+    → (other : Door) × (IsAt map.doors j other) × (other.leads_to ≡ Some i)
+
+-- Each door leads out of the map, so one goes between rooms on foot.
+abbrev pub DoorsLeadOut : Map → Type 0
+DoorsLeadOut map = (door : Door) → IsIn map.doors door → door.leads_to ≡ None
+
+-- Rooms are joined as ordered: by hallways and no doors, by doors and no hallways, or not at all.
+abbrev pub JoinedBy : Join → Map → Type 0
+JoinedBy Hallways map = DoorsLeadOut map
+JoinedBy Doors map = length map.halls ≡ 0
+JoinedBy Single map = DoorsLeadOut map × (length map.halls ≡ 0)
+
+-- PROMISE 2: NO TWO ROOMS OVERLAP
+
+-- No square is in two rooms, and no square of one room is beside a square of another.
+abbrev pub RoomsApart : Map → Type 0
+RoomsApart map =
+    (i j : ℕ) (one other : Room) (a b : Place)
+    → IsAt map.rooms i one → IsAt map.rooms j other
+    → InRoom one a → InRoom other b → (a ≡ b) ⊎ Beside a b → i ≡ j
+
+-- PROMISE 3: THE MAP IS WITHIN THE SIZE LIMIT
+
+abbrev pub Within : Limit → Map → Type 0
+Within limit map =
+    (map.width ≤ limit.width) × (map.height ≤ limit.height)
+    × ((map.width + limit.add_width) * (map.height + limit.add_height) ≤ limit.product)
+
+-- PROMISE 4: THE ROOMS ARE THOSE ORDERED
+
+-- As many rooms as ordered, and each has a square to stand on.
+abbrev pub RoomsCounted : Order → Map → Type 0
+RoomsCounted order map =
+    (length map.rooms ≡ order.path + order.sides)
+    × ((room : Room) → IsIn map.rooms room → (at : Place) × InRoom room at)
+
+-- `start` and `end` each name one room, so there is exactly one of each. They differ, unless there is only one room.
+-- The end is an exit or a boss, as ordered.
+abbrev pub EndsAsOrdered : Order → Map → Type 0
+EndsAsOrdered order map =
+    (map.start < length map.rooms) × (map.end < length map.rooms)
+    × (map.start ≡ map.end → length map.rooms ≡ 1)
+    × (map.ending ≡ order.ending)
+
+-- THE START RULE
+
+-- `one` begins at least as far back as `other`, for someone who walks toward this side.
+abbrev pub AsFarBack : Side → Area → Area → Type 0
+AsFarBack East one other = one.x ≤ other.x
+AsFarBack South one other = one.y ≤ other.y
+AsFarBack West one other = other.x + other.width ≤ one.x + one.width
+AsFarBack North one other = other.y + other.height ≤ one.y + one.height
+
+-- On a map that one walks through, no room is farther back than the start. This goes by the rooms' whole rectangles.
+abbrev pub StartsFarthestBack : Order → Map → Type 0
+StartsFarthestBack order map =
+    order.ending ≡ Exit
+    → (start other : Room) → IsAt map.rooms map.start start → IsIn map.rooms other
+    → AsFarBack order.heading start.area other.area
+
+-- ALL OF IT
+
+abbrev pub AsOrdered : Order → Map → Type 0
+AsOrdered order map =
+    FloorIsListed map
+    × AllJoined map
+    × DoorsPair map
+    × JoinedBy order.join map
+    × RoomsApart map
+    × Within order.limit map
+    × RoomsCounted order map
+    × EndsAsOrdered order map
+    × StartsFarthestBack order map

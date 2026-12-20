@@ -1,0 +1,126 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use None, Some, length, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌≡◌
+from Rattle.layouts.crate.given use
+    all_inside-given, doors_are_inside-given, doors_lead_out-given, doors_pair-given, floor_is_listed-given,
+    halls_are_inside-given, has_nearer_door-given, in_some-given, in_some_door-given, in_some_hall-given,
+    in_some_room-given, is_all_joined-given, is_apart_from_earlier-given, is_farthest_back-given,
+    rooms_are_apart-given, rooms_are_counted-given, rooms_are_inside-given
+from Rattle.layouts.crate.proofs.Items use Before
+from Rattle.layouts.crate.proofs.Ways use Found, ListedAt
+from Rattle.layouts.specs.Checks use AllInside, Apart, ApartFromEarlier, Inside
+from Rattle.layouts.specs.Meaning use AsFarBack, InArea, InRoom, InSome, IsAt
+from Rattle.layouts.types use Door, Room
+from Rattle.rooms.types use Place
+
+abbrev pub in_some {𝓁} : in_some-given {𝓁, _}
+in_some = record {
+  loop-i = λ now. Before now.areas.now (λ area. ¬ (InArea area now.at)) now.i;
+  loop-i-measure = λ now. length now.areas - now.i;
+}
+
+abbrev pub in_some_room {𝓁} : in_some_room-given {𝓁, _}
+in_some_room = record {
+  loop-i = λ now. Before now.map.now.rooms (λ room. ¬ (InRoom room now.at)) now.i;
+  loop-i-measure = λ now. length now.map.rooms - now.i;
+}
+
+abbrev pub in_some_hall {𝓁} : in_some_hall-given {𝓁, _}
+in_some_hall = record {
+  loop-i = λ now. Before now.map.now.halls (λ hall. ¬ (InSome hall.parts now.at)) now.i;
+  loop-i-measure = λ now. length now.map.halls - now.i;
+}
+
+abbrev pub in_some_door {𝓁} : in_some_door-given {𝓁, _}
+in_some_door = record {
+  loop-i = λ now. Before now.map.now.doors (λ door. ¬ (InArea door.area now.at)) now.i;
+  loop-i-measure = λ now. length now.map.doors - now.i;
+}
+
+abbrev pub all_inside {𝓁} : all_inside-given {𝓁, _}
+all_inside = record {
+  loop-i = λ now. Before now.areas.now (Inside now.map.now) now.i;
+  loop-i-measure = λ now. length now.areas - now.i;
+}
+
+abbrev pub rooms_are_inside {𝓁} : rooms_are_inside-given {𝓁, _}
+rooms_are_inside = record {
+  loop-i = λ now. Before now.map.now.rooms (λ room. Inside now.map.now room.area) now.i;
+  loop-i-measure = λ now. length now.map.rooms - now.i;
+}
+
+abbrev pub halls_are_inside {𝓁} : halls_are_inside-given {𝓁, _}
+halls_are_inside = record {
+  loop-i = λ now. Before now.map.now.halls (λ hall. AllInside now.map.now hall.parts) now.i;
+  loop-i-measure = λ now. length now.map.halls - now.i;
+}
+
+abbrev pub doors_are_inside {𝓁} : doors_are_inside-given {𝓁, _}
+doors_are_inside = record {
+  loop-i = λ now. Before now.map.now.doors (λ door. Inside now.map.now door.area) now.i;
+  loop-i-measure = λ now. length now.map.doors - now.i;
+}
+
+abbrev pub floor_is_listed {𝓁} : floor_is_listed-given {𝓁, _}
+floor_is_listed = record {
+  loop-y = λ now. (x y : ℕ) → x < now.map.now.width → y < now.y → ListedAt now.map.now x y;
+  loop-y-measure = λ now. now.map.height - now.y;
+  loop-x = λ now. (x : ℕ) → x < now.x → ListedAt now.map.now x now.y;
+  loop-x-measure = λ now. now.map.width - now.x;
+}
+
+abbrev pub is_all_joined {𝓁} : is_all_joined-given {𝓁, _}
+is_all_joined = record {
+  loop-y = λ now. (x y : ℕ) → x < now.map.now.width → y < now.y
+      → Found now.map.now now.steps now.home (record { x = x; y = y });
+  loop-y-measure = λ now. now.map.height - now.y;
+  loop-x = λ now. (x : ℕ) → x < now.x → Found now.map.now now.steps now.home (record { x = x; y = now.y });
+  loop-x-measure = λ now. now.map.width - now.x;
+}
+
+abbrev pub has_nearer_door {𝓁} : has_nearer_door-given {𝓁, _}
+has_nearer_door = record {
+  loop-i = λ _. ⊤;
+  loop-i-measure = λ now. length now.map.doors - now.i;
+}
+
+abbrev pub doors_pair {𝓁} : doors_pair-given {𝓁, _}
+doors_pair = record {
+  loop-i = λ now. (i j : ℕ) (one : Door)
+      → i < now.i → IsAt now.map.now.doors i one → one.leads_to ≡ Some j
+      → (other : Door) × IsAt now.map.now.doors j other × (other.leads_to ≡ Some i);
+  loop-i-measure = λ now. length now.map.doors - now.i;
+}
+
+abbrev pub doors_lead_out {𝓁} : doors_lead_out-given {𝓁, _}
+doors_lead_out = record {
+  loop-i = λ now. Before now.map.now.doors (λ door. door.leads_to ≡ None) now.i;
+  loop-i-measure = λ now. length now.map.doors - now.i;
+}
+
+abbrev pub rooms_are_apart {𝓁} : rooms_are_apart-given {𝓁, _}
+rooms_are_apart = record {
+  loop-i = λ now. (i : ℕ) → i < now.i → ApartFromEarlier now.map.now i;
+  loop-i-measure = λ now. length now.map.rooms - now.i;
+}
+
+abbrev pub is_apart_from_earlier {𝓁} : is_apart_from_earlier-given {𝓁, _}
+is_apart_from_earlier = record {
+  loop-j = λ now. (j : ℕ) (one other : Room)
+      → j < now.j → IsAt now.map.now.rooms now.i one → IsAt now.map.now.rooms j other → Apart one.area other.area;
+  loop-j-measure = λ now. now.i - now.j;
+}
+
+abbrev pub rooms_are_counted {𝓁} : rooms_are_counted-given {𝓁, _}
+rooms_are_counted = record {
+  loop-i = λ now. Before now.map.now.rooms (λ room. (at : Place) × InRoom room at) now.i;
+  loop-i-measure = λ now. length now.map.rooms - now.i;
+}
+
+abbrev pub is_farthest_back {𝓁} : is_farthest_back-given {𝓁, _}
+is_farthest_back = record {
+  loop-i = λ now. (one : Room) → IsAt now.map.now.rooms now.start one
+      → Before now.map.now.rooms (λ other. AsFarBack now.heading one.area other.area) now.i;
+  loop-i-measure = λ now. length now.map.rooms - now.i;
+}

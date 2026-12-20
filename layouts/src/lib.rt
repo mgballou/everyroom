@@ -1,0 +1,712 @@
+//! Says whether a map of rooms is as ordered. `is_as_ordered` is the whole interface, and specs/Meaning.antt says what
+//! that means. Nothing here knows how a map is built, or which game it is for.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use rooms::Place;
+
+#[derive(Clone, Copy)]
+pub enum Side {
+    North,
+    East,
+    South,
+    West,
+}
+
+/// How one gets from room to room.
+#[derive(Clone, Copy)]
+pub enum Join {
+    /// On foot, along hallways. The whole map is one space.
+    Hallways,
+    /// Through doors, each of which leads to a door of another room. The rooms are separate spaces.
+    Doors,
+    /// There is only one room.
+    Single,
+}
+
+/// What the last room is.
+#[derive(Clone, Copy)]
+pub enum Ending {
+    /// One walks through the map and out at the far side.
+    Exit,
+    /// The map ends at a boss.
+    Boss,
+}
+
+/// From `least` to `most`, both included.
+#[derive(Clone, Copy)]
+pub struct Span {
+    pub least: usize,
+    pub most: usize,
+}
+
+/// The map may be this wide and this high, and `(width + add_width) * (height + add_height)` may be at most `product`.
+#[derive(Clone, Copy)]
+pub struct Limit {
+    pub width: usize,
+    pub height: usize,
+    pub add_width: usize,
+    pub add_height: usize,
+    pub product: usize,
+}
+
+#[derive(Drop)]
+pub struct Order {
+    /// How many rooms are on the main path, with the first and the last.
+    pub path: usize,
+    /// How many more rooms there are, off that path.
+    pub sides: usize,
+    /// How wide and how high a room is, counted in squares of floor.
+    pub room_width: Span,
+    pub room_height: Span,
+    /// How wide a hallway or a door is.
+    pub hallway: usize,
+    /// How many squares are between a room and the one that it is joined to.
+    pub gap: Span,
+    /// How many links there are beyond those that join all rooms.
+    pub loops: usize,
+    /// How many rooms of 100 have corners cut out.
+    pub corners: u64,
+    /// Where the main path goes.
+    pub heading: Side,
+    pub join: Join,
+    pub ending: Ending,
+    pub limit: Limit,
+    /// Another seed gives another map.
+    pub seed: u64,
+    /// How many times to start over, at most.
+    pub retries: u32,
+}
+
+/// A rectangle of squares. `x` and `y` are its top left one.
+#[derive(Clone, Copy)]
+pub struct Area {
+    pub x: usize,
+    pub y: usize,
+    pub width: usize,
+    pub height: usize,
+}
+
+#[derive(Drop)]
+pub struct Room {
+    pub area: Area,
+    /// The corners that are cut out of `area`.
+    pub cuts: Vec<Area>,
+}
+
+/// A hallway between two rooms. It is made of one to three rectangles, which may overlap.
+#[derive(Drop)]
+pub struct Hall {
+    pub from: usize,
+    pub to: usize,
+    pub parts: Vec<Area>,
+}
+
+/// An opening in the wall on one side of a room.
+#[derive(Drop)]
+pub struct Door {
+    pub room: usize,
+    pub side: Side,
+    pub area: Area,
+    /// The door that one comes out of, by its position in `doors`. With `None`, the door leads out of the map.
+    pub leads_to: Option<usize>,
+}
+
+/// Rooms and doors are named by their position in `rooms` and `doors`, from 0.
+#[derive(Drop)]
+pub struct Map {
+    pub width: usize,
+    pub height: usize,
+    /// Whether one can stand on each square, row by row from the top left.
+    pub floor: Vec<bool>,
+    pub rooms: Vec<Room>,
+    pub halls: Vec<Hall>,
+    pub doors: Vec<Door>,
+    /// The room where one arrives.
+    pub start: usize,
+    /// The exit's room, or the boss's.
+    pub end: usize,
+    pub ending: Ending,
+    /// The big fight's room, if the map has one for it.
+    pub fight: Option<usize>,
+    pub items: Vec<usize>,
+}
+
+/// A yes means that the map is as ordered. It always answers: it doesn't panic, and it ends.
+pub fn is_as_ordered(order: &Order, map: &Map) -> bool
+    ensures { result ≡ true → specs.AsOrdered order.now map.now }
+{
+    rooms_are_counted(order, map)
+        && ends_as_ordered(order, map)
+        && starts_farthest_back(order, map)
+        && is_within(&order.limit, map)
+        && is_joined_by(order.join, map)
+        && rooms_are_apart(map)
+        && doors_pair(map)
+        && floor_is_listed(map)
+        && is_all_joined(map)
+}
+
+// Floor
+
+fn in_area(area: &Area, at: Place) -> bool
+    ensures { result ≡ true ↔ specs.InArea area.now at }
+{
+    if at.x < area.x || at.y < area.y {
+        return false;
+    }
+    at.x - area.x < area.width && at.y - area.y < area.height
+}
+
+fn in_some(areas: &Vec<Area>, at: Place) -> bool
+    ensures { result ≡ true ↔ specs.InSome areas.now at }
+{
+    let mut i = 0;
+    while i < areas.len() {
+        if in_area(&areas[i], at) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn in_room(room: &Room, at: Place) -> bool
+    ensures { result ≡ true ↔ specs.InRoom room.now at }
+{
+    in_area(&room.area, at) && !in_some(&room.cuts, at)
+}
+
+fn in_some_room(map: &Map, at: Place) -> bool
+    ensures { result ≡ true ↔ (room : types.Room) × specs.IsIn map.now.rooms room × specs.InRoom room at }
+{
+    let mut i = 0;
+    while i < map.rooms.len() {
+        if in_room(&map.rooms[i], at) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn in_some_hall(map: &Map, at: Place) -> bool
+    ensures { result ≡ true ↔ (hall : types.Hall) × specs.IsIn map.now.halls hall × specs.InSome hall.parts at }
+{
+    let mut i = 0;
+    while i < map.halls.len() {
+        if in_some(&map.halls[i].parts, at) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn in_some_door(map: &Map, at: Place) -> bool
+    ensures { result ≡ true ↔ (door : types.Door) × specs.IsIn map.now.doors door × specs.InArea door.area at }
+{
+    let mut i = 0;
+    while i < map.doors.len() {
+        if in_area(&map.doors[i].area, at) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn is_floor(map: &Map, at: Place) -> bool
+    ensures { result ≡ true ↔ specs.Floor map.now at }
+{
+    in_some_room(map, at) || in_some_hall(map, at) || in_some_door(map, at)
+}
+
+fn is_inside(map: &Map, area: &Area) -> bool
+    ensures { result ≡ true → specs.checks.Inside map.now area.now }
+{
+    if area.width > map.width || area.height > map.height {
+        return false;
+    }
+    area.x <= map.width - area.width && area.y <= map.height - area.height
+}
+
+fn all_inside(map: &Map, areas: &Vec<Area>) -> bool
+    ensures { result ≡ true → specs.checks.AllInside map.now areas.now }
+{
+    let mut i = 0;
+    while i < areas.len() {
+        if !is_inside(map, &areas[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn rooms_are_inside(map: &Map) -> bool
+    ensures { result ≡ true → (room : types.Room) → specs.IsIn map.now.rooms room → specs.checks.Inside map.now room.area }
+{
+    let mut i = 0;
+    while i < map.rooms.len() {
+        if !is_inside(map, &map.rooms[i].area) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn halls_are_inside(map: &Map) -> bool
+    ensures { result ≡ true → (hall : types.Hall) → specs.IsIn map.now.halls hall → specs.checks.AllInside map.now hall.parts }
+{
+    let mut i = 0;
+    while i < map.halls.len() {
+        if !all_inside(map, &map.halls[i].parts) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn doors_are_inside(map: &Map) -> bool
+    ensures { result ≡ true → (door : types.Door) → specs.IsIn map.now.doors door → specs.checks.Inside map.now door.area }
+{
+    let mut i = 0;
+    while i < map.doors.len() {
+        if !is_inside(map, &map.doors[i].area) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn floor_is_listed(map: &Map) -> bool
+    ensures { result ≡ true → specs.FloorIsListed map.now }
+{
+    if !rooms_are_inside(map) || !halls_are_inside(map) || !doors_are_inside(map) {
+        return false;
+    }
+    match map.width.checked_mul(map.height) {
+        Some(size) => {
+            if size != map.floor.len() {
+                return false;
+            }
+        }
+        None => return false,
+    }
+    // Without this, a map of width 0 that claims a huge height would take as long as that says.
+    if map.width == 0 {
+        return true;
+    }
+    let mut y = 0;
+    while y < map.height {
+        let mut x = 0;
+        while x < map.width {
+            if map.floor[y * map.width + x] != is_floor(map, Place { x, y }) {
+                return false;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    true
+}
+
+// One can get to every room
+
+/// Looks from each floor square for a step to one nearer home. If there always is one, all floor is joined to home.
+fn is_all_joined(map: &Map) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    requires pairs { specs.DoorsPair map.now }
+    ensures { result ≡ true → specs.AllJoined map.now }
+{
+    let home = some_square(map);
+    let steps = steps_from(map, home);
+    if steps.len() != map.floor.len() || !is_floor(map, home) {
+        return false;
+    }
+    let mut y = 0;
+    while y < map.height {
+        let mut x = 0;
+        while x < map.width {
+            let at = Place { x, y };
+            if map.floor[y * map.width + x] && !(x == home.x && y == home.y) && !has_nearer(map, &steps, at) {
+                return false;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    true
+}
+
+/// A yes means that one step leads to this square from a floor square with a lower number.
+fn has_nearer(map: &Map, steps: &Vec<usize>, to: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    requires pairs { specs.DoorsPair map.now }
+    requires sized { length steps.now ≡ length map.now.floor }
+    requires column { to.x < map.now.width }
+    requires row { to.y < map.now.height }
+    ensures { result ≡ true → specs.checks.HasNearer map.now steps.now to }
+{
+    if to.x > 0 && is_nearer(map, steps, Place { x: to.x - 1, y: to.y }, to) {
+        return true;
+    }
+    if to.y > 0 && is_nearer(map, steps, Place { x: to.x, y: to.y - 1 }, to) {
+        return true;
+    }
+    if is_nearer(map, steps, Place { x: to.x + 1, y: to.y }, to) {
+        return true;
+    }
+    if is_nearer(map, steps, Place { x: to.x, y: to.y + 1 }, to) {
+        return true;
+    }
+    has_nearer_door(map, steps, to)
+}
+
+fn is_nearer(map: &Map, steps: &Vec<usize>, from: Place, to: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    requires sized { length steps.now ≡ length map.now.floor }
+    requires column { to.x < map.now.width }
+    requires row { to.y < map.now.height }
+    ensures { result ≡ true → specs.checks.Nearer map.now steps.now from to }
+{
+    if from.x >= map.width || from.y >= map.height {
+        return false;
+    }
+    let here = from.y * map.width + from.x;
+    let there = to.y * map.width + to.x;
+    map.floor[here] && steps[here] < steps[there]
+}
+
+/// The same for a step through a door. It only tries the door's top left square, which is where `steps_from` comes out.
+fn has_nearer_door(map: &Map, steps: &Vec<usize>, to: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    requires pairs { specs.DoorsPair map.now }
+    requires sized { length steps.now ≡ length map.now.floor }
+    requires column { to.x < map.now.width }
+    requires row { to.y < map.now.height }
+    ensures { result ≡ true → specs.checks.HasNearer map.now steps.now to }
+{
+    let mut i = 0;
+    while i < map.doors.len() {
+        if comes_through(map, steps, i, to) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// The same for this door, where one comes out.
+fn comes_through(map: &Map, steps: &Vec<usize>, i: usize, to: Place) -> bool
+    requires listed { specs.FloorIsListed map.now }
+    requires pairs { specs.DoorsPair map.now }
+    requires sized { length steps.now ≡ length map.now.floor }
+    requires column { to.x < map.now.width }
+    requires row { to.y < map.now.height }
+    requires door { i < length map.now.doors }
+    ensures { result ≡ true → specs.checks.HasNearer map.now steps.now to }
+{
+    let out = &map.doors[i];
+    if !in_area(&out.area, to) {
+        return false;
+    }
+    let Some(j) = out.leads_to else {
+        return false;
+    };
+    if j >= map.doors.len() {
+        return false;
+    }
+    let into = &map.doors[j];
+    let from = Place { x: into.area.x, y: into.area.y };
+    in_area(&into.area, from) && is_nearer(map, steps, from, to)
+}
+
+/// Some square of the first room. If it isn't floor, `is_all_joined` says no.
+fn some_square(map: &Map) -> Place {
+    match map.rooms.get(0) {
+        Some(room) => middle(&room.area),
+        None => Place { x: 0, y: 0 },
+    }
+}
+
+fn middle(area: &Area) -> Place {
+    Place { x: area.x.wrapping_add(area.width / 2), y: area.y.wrapping_add(area.height / 2) }
+}
+
+/// How many steps each square is from home. Nothing is promised of these numbers, since `is_all_joined` checks them: a
+/// wrong one could only lose a map. So this reads with `get` and counts with operations that wrap.
+fn steps_from(map: &Map, home: Place) -> Vec<usize> {
+    let mut steps = vec![usize::MAX; map.floor.len()];
+    let mut waiting = Vec::new();
+    reach(map, home, 0, &mut steps, &mut waiting);
+    // A square waits only once.
+    for next in 0..map.floor.len() {
+        let Some(found) = waiting.get(next) else {
+            break;
+        };
+        let at = *found;
+        let far = match steps.get(at.y.wrapping_mul(map.width).wrapping_add(at.x)) {
+            Some(number) => number.wrapping_add(1),
+            None => 0,
+        };
+        reach(map, Place { x: at.x.wrapping_sub(1), y: at.y }, far, &mut steps, &mut waiting);
+        reach(map, Place { x: at.x, y: at.y.wrapping_sub(1) }, far, &mut steps, &mut waiting);
+        reach(map, Place { x: at.x.wrapping_add(1), y: at.y }, far, &mut steps, &mut waiting);
+        reach(map, Place { x: at.x, y: at.y.wrapping_add(1) }, far, &mut steps, &mut waiting);
+        for door in map.doors.iter() {
+            if door.area.x == at.x && door.area.y == at.y {
+                if let Some(j) = door.leads_to {
+                    if let Some(out) = map.doors.get(j) {
+                        reach(map, Place { x: out.area.x, y: out.area.y }, far, &mut steps, &mut waiting);
+                    }
+                }
+            }
+        }
+    }
+    steps
+}
+
+/// Gives the square its number and puts it in the queue, if it is floor that has none yet.
+fn reach(map: &Map, at: Place, far: usize, steps: &mut Vec<usize>, waiting: &mut Vec<Place>) {
+    if at.x >= map.width || at.y >= map.height {
+        return;
+    }
+    let cell = at.y.wrapping_mul(map.width).wrapping_add(at.x);
+    let is_open = match map.floor.get(cell) {
+        Some(open) => *open,
+        None => false,
+    };
+    if !is_open {
+        return;
+    }
+    if let Some(number) = steps.get_mut(cell) {
+        if *number == usize::MAX {
+            *number = far;
+            waiting.push(at);
+        }
+    }
+}
+
+fn doors_pair(map: &Map) -> bool
+    ensures { result ≡ true → specs.DoorsPair map.now }
+{
+    let mut i = 0;
+    while i < map.doors.len() {
+        if let Some(j) = map.doors[i].leads_to {
+            if j >= map.doors.len() {
+                return false;
+            }
+            match map.doors[j].leads_to {
+                Some(back) => {
+                    if back != i {
+                        return false;
+                    }
+                }
+                None => return false,
+            }
+        }
+        i += 1;
+    }
+    true
+}
+
+fn doors_lead_out(map: &Map) -> bool
+    ensures { result ≡ true → specs.DoorsLeadOut map.now }
+{
+    let mut i = 0;
+    while i < map.doors.len() {
+        if map.doors[i].leads_to.is_some() {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn is_joined_by(join: Join, map: &Map) -> bool
+    ensures { result ≡ true → specs.JoinedBy join map.now }
+{
+    match join {
+        Join::Hallways => doors_lead_out(map),
+        Join::Doors => map.halls.len() == 0,
+        Join::Single => doors_lead_out(map) && map.halls.len() == 0,
+    }
+}
+
+// No two rooms overlap
+
+fn are_apart(one: &Area, other: &Area) -> bool
+    ensures { result ≡ true → specs.checks.Apart one.now other.now }
+{
+    ends_before(one.x, one.width, other.x)
+        || ends_before(other.x, other.width, one.x)
+        || ends_before(one.y, one.height, other.y)
+        || ends_before(other.y, other.height, one.y)
+}
+
+/// A yes means that `start + size` is less than `next`.
+fn ends_before(start: usize, size: usize, next: usize) -> bool
+    ensures { result ≡ true → start + size < next }
+{
+    if next <= start {
+        return false;
+    }
+    size < next - start
+}
+
+fn rooms_are_apart(map: &Map) -> bool
+    ensures { result ≡ true → specs.RoomsApart map.now }
+{
+    let mut i = 0;
+    while i < map.rooms.len() {
+        if !is_apart_from_earlier(map, i) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn is_apart_from_earlier(map: &Map, i: usize) -> bool
+    requires room { i < length map.now.rooms }
+    ensures { result ≡ true → specs.checks.ApartFromEarlier map.now i }
+{
+    let mut j = 0;
+    while j < i {
+        if !are_apart(&map.rooms[i].area, &map.rooms[j].area) {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+// The size limit
+
+fn is_within(limit: &Limit, map: &Map) -> bool
+    ensures { result ≡ true → specs.Within limit.now map.now }
+{
+    if map.width > limit.width || map.height > limit.height {
+        return false;
+    }
+    let Some(wide) = map.width.checked_add(limit.add_width) else {
+        return false;
+    };
+    let Some(high) = map.height.checked_add(limit.add_height) else {
+        return false;
+    };
+    let Some(product) = wide.checked_mul(high) else {
+        return false;
+    };
+    product <= limit.product
+}
+
+// The rooms are those ordered
+
+fn rooms_are_counted(order: &Order, map: &Map) -> bool
+    ensures { result ≡ true → specs.RoomsCounted order.now map.now }
+{
+    let Some(count) = order.path.checked_add(order.sides) else {
+        return false;
+    };
+    if map.rooms.len() != count {
+        return false;
+    }
+    let mut i = 0;
+    while i < map.rooms.len() {
+        let room = &map.rooms[i];
+        if !in_room(room, middle(&room.area)) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn ends_as_ordered(order: &Order, map: &Map) -> bool
+    ensures { result ≡ true → specs.EndsAsOrdered order.now map.now }
+{
+    if map.start >= map.rooms.len() || map.end >= map.rooms.len() {
+        return false;
+    }
+    if map.start == map.end && map.rooms.len() != 1 {
+        return false;
+    }
+    is_same_ending(map.ending, order.ending)
+}
+
+fn is_same_ending(one: Ending, other: Ending) -> bool
+    ensures { result ≡ true → one ≡ other }
+{
+    match one {
+        Ending::Exit => match other {
+            Ending::Exit => true,
+            Ending::Boss => false,
+        },
+        Ending::Boss => match other {
+            Ending::Exit => false,
+            Ending::Boss => true,
+        },
+    }
+}
+
+// The start rule
+
+fn starts_farthest_back(order: &Order, map: &Map) -> bool
+    ensures { result ≡ true → specs.StartsFarthestBack order.now map.now }
+{
+    if map.start >= map.rooms.len() {
+        return false;
+    }
+    match order.ending {
+        Ending::Exit => is_farthest_back(order.heading, map, map.start),
+        Ending::Boss => true,
+    }
+}
+
+fn is_farthest_back(heading: Side, map: &Map, start: usize) -> bool
+    requires room { start < length map.now.rooms }
+    ensures {
+        result ≡ true → (one other : types.Room) → specs.IsAt map.now.rooms start one → specs.IsIn map.now.rooms other
+        → specs.AsFarBack heading one.area other.area
+    }
+{
+    let mut i = 0;
+    while i < map.rooms.len() {
+        if !is_as_far_back(heading, &map.rooms[start].area, &map.rooms[i].area) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn is_as_far_back(heading: Side, one: &Area, other: &Area) -> bool
+    ensures { result ≡ true → specs.AsFarBack heading one.now other.now }
+{
+    match heading {
+        Side::East => one.x <= other.x,
+        Side::South => one.y <= other.y,
+        Side::West => ends_by(other.x, other.width, one.x, one.width),
+        Side::North => ends_by(other.y, other.height, one.y, one.height),
+    }
+}
+
+/// A yes means that `start + size` is at most `next + next_size`.
+fn ends_by(start: usize, size: usize, next: usize, next_size: usize) -> bool
+    ensures { result ≡ true → start + size ≤ next + next_size }
+{
+    let Some(end) = start.checked_add(size) else {
+        return false;
+    };
+    let Some(next_end) = next.checked_add(next_size) else {
+        return false;
+    };
+    end <= next_end
+}

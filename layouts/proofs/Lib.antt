@@ -1,0 +1,142 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Items
+pub mod Ways
+
+from RattleGenerated.Prelude use Bool, List, Some, false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.layouts.crate.needs use
+    all_inside-returns-goal, doors_are_inside-returns-goal, doors_lead_out-returns-goal, doors_pair-returns-goal,
+    floor_is_listed-returns-goal, floor_is_listed-returns-then-width-eq0-goal, halls_are_inside-returns-goal,
+    in_some-returns-goal, in_some_door-returns-goal, in_some_hall-returns-goal, in_some_room-returns-goal,
+    is_all_joined-loop-x-preserved-goal, is_all_joined-returns-goal, is_farthest_back-returns-goal,
+    rooms_are_apart-returns-goal, rooms_are_counted-returns-goal, rooms_are_inside-returns-goal
+from Rattle.layouts.crate.proofs.Items use all_apart, all_before, floor_inside, none_of
+from Rattle.layouts.crate.proofs.Ways use Found, ListedAt, all_joined
+from Rattle.layouts.specs.Checks use AllInside, HasNearer, Inside
+from Rattle.layouts.specs.Meaning use AsFarBack, Floor, InArea, InRoom, InSome, IsAt, IsIn
+from Rattle.layouts.types use Area, Door, Hall, Room
+from Rattle.rooms.types use Place
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = auto
+
+-- Floor: a loop that found nothing says that nothing is there
+
+pub in_some-returns {𝓁} : in_some-returns-goal {𝓁}
+in_some-returns known = none_of known.args.areas.now (λ area. InArea area known.args.at) known.loop-i.i
+    (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub in_some_room-returns {𝓁} : in_some_room-returns-goal {𝓁}
+in_some_room-returns known = none_of known.args.map.now.rooms (λ room. InRoom room known.args.at) known.loop-i.i
+    (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub in_some_hall-returns {𝓁} : in_some_hall-returns-goal {𝓁}
+in_some_hall-returns known = none_of known.args.map.now.halls (λ hall. InSome hall.parts known.args.at) known.loop-i.i
+    (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub in_some_door-returns {𝓁} : in_some_door-returns-goal {𝓁}
+in_some_door-returns known = none_of known.args.map.now.doors (λ door. InArea door.area known.args.at) known.loop-i.i
+    (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+-- All of it is inside the map
+
+pub all_inside-returns {𝓁} : all_inside-returns-goal {𝓁}
+all_inside-returns known _ = all_before known.args.areas.now (Inside known.args.map.now) known.loop-i.i
+    (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub rooms_are_inside-returns {𝓁} : rooms_are_inside-returns-goal {𝓁}
+rooms_are_inside-returns known _ =
+    all_before known.args.map.now.rooms (λ room. Inside known.args.map.now room.area) known.loop-i.i
+      (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub halls_are_inside-returns {𝓁} : halls_are_inside-returns-goal {𝓁}
+halls_are_inside-returns known _ =
+    all_before known.args.map.now.halls (λ hall. AllInside known.args.map.now hall.parts) known.loop-i.i
+      (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub doors_are_inside-returns {𝓁} : doors_are_inside-returns-goal {𝓁}
+doors_are_inside-returns known _ =
+    all_before known.args.map.now.doors (λ door. Inside known.args.map.now door.area) known.loop-i.i
+      (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+pub floor_is_listed-returns-then-width-eq0 {𝓁} : floor_is_listed-returns-then-width-eq0-goal {𝓁}
+floor_is_listed-returns-then-width-eq0 known _ =
+    let map = known.args.map.now in
+    let inside = floor_inside map
+      (known.rooms_are_inside.ensures.value known.if-not-rooms_are_inside.is)
+      (known.halls_are_inside.ensures.value known.if-not-halls_are_inside.is)
+      (known.doors_are_inside.ensures.value known.if-not-doors_are_inside.is) in
+    let size : length map.floor ≡ map.width * map.height = grind in
+    (size, inside, λ at column _. absurd (omega only (column, known.if-width-eq0.is)))
+
+pub floor_is_listed-returns {𝓁} : floor_is_listed-returns-goal {𝓁}
+floor_is_listed-returns known _ =
+    let map = known.args.map.now in
+    let inside = floor_inside map
+      (known.rooms_are_inside.ensures.value known.if-not-rooms_are_inside.is)
+      (known.halls_are_inside.ensures.value known.if-not-halls_are_inside.is)
+      (known.doors_are_inside.ensures.value known.if-not-doors_are_inside.is) in
+    let size : length map.floor ≡ map.width * map.height = grind in
+    (size, inside, λ at column row.
+      known.loop-y.invariant at.x at.y column (omega only (row, known.loop-y-test.is)))
+
+-- One can get to every room
+
+pub is_all_joined-loop-x-preserved {𝓁} : is_all_joined-loop-x-preserved-goal {𝓁}
+is_all_joined-loop-x-preserved known x less =
+    let map = known.args.map.now in
+    let steps = known.steps_from-steps.result in
+    let home = known.some_square-home.result in
+    let x_here = known.loop-x.x in
+    let y_here = known.loop-y.y in
+    let cases : (x < x_here) ⊎ (x ≡ x_here) = omega only (less, known.x.is) in
+    let here : Found map steps home (record { x = x_here; y = y_here }) =
+      λ floor. elim known.not-then-deref.branch [
+      | inl way ↦
+          let listed = (known.requires.listed.2 (record { x = x_here; y = y_here }) known.loop-x-test.is known.loop-y-test.is).1 floor in
+          absurd (cc only (listed, known.element-value.is, known.deref.ensures.value, way.if-deref.is))
+      | inr (inl way) ↦ inl λ i. record { x = way.if-x-x.is i; y = way.if-y-y.is i }
+      | inr (inr way) ↦ inr (way.has_nearer.ensures.value way.if-not-has_nearer.is)
+      ] in
+    elim cases [
+    | inl old ↦ known.loop-x.invariant x old
+    | inr same ↦ subst (λ x. Found map steps home (record { x = x; y = y_here })) (sym same) here
+    ]
+
+pub is_all_joined-returns {𝓁} : is_all_joined-returns-goal {𝓁}
+is_all_joined-returns known _ =
+    let sized : length known.steps_from-steps.result ≡ length known.args.map.now.floor =
+      sym known.len.ensures.value ∙ known.if-len-len.is ∙ known.len-2.ensures.value in
+    all_joined known.args.map.now known.steps_from-steps.result known.some_square-home.result
+      known.requires.listed known.requires.pairs sized (known.is_floor.ensures.value.0 known.if-not-is_floor.is)
+      (λ x y column row. known.loop-y.invariant x y column (omega only (row, known.loop-y-test.is)))
+
+pub doors_pair-returns {𝓁} : doors_pair-returns-goal {𝓁}
+doors_pair-returns known _ i j one at_i leads =
+    known.loop-i.invariant i j one
+      (omega only (at_bound known.args.map.now.doors i at_i, known.loop-i-test.is, known.len.ensures.value)) at_i leads
+
+pub doors_lead_out-returns {𝓁} : doors_lead_out-returns-goal {𝓁}
+doors_lead_out-returns known _ =
+    all_before known.args.map.now.doors _ known.loop-i.i
+      (omega only (known.loop-i-test.is, known.len.ensures.value)) known.loop-i.invariant
+
+-- The rooms
+
+pub rooms_are_apart-returns {𝓁} : rooms_are_apart-returns-goal {𝓁}
+rooms_are_apart-returns known _ =
+    all_apart known.args.map.now λ i less.
+      known.loop-i.invariant i (omega only (less, known.loop-i-test.is, known.len.ensures.value))
+
+pub rooms_are_counted-returns {𝓁} : rooms_are_counted-returns-goal {𝓁}
+rooms_are_counted-returns known _ =
+    (grind, all_before known.args.map.now.rooms (λ room. (at : Place) × InRoom room at) known.loop-i.i
+      (omega only (known.loop-i-test.is, known.len-2.ensures.value)) known.loop-i.invariant)
+
+pub is_farthest_back-returns {𝓁} : is_farthest_back-returns-goal {𝓁}
+is_farthest_back-returns known _ one other at_start =
+    all_before known.args.map.now.rooms (λ other. AsFarBack known.args.heading one.area other.area) known.loop-i.i
+      (omega only (known.loop-i-test.is, known.len.ensures.value)) (known.loop-i.invariant one at_start) other

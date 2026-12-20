@@ -1,0 +1,75 @@
+-- Facts about lists, squares and rectangles, with no word about the code.
+
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use
+    Bool, List, Some, false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.layouts.specs.Checks use AllInside, Apart, ApartFromEarlier, Inside
+from Rattle.layouts.specs.Meaning use Beside, Floor, InArea, IsAt, IsIn, RoomsApart
+from Rattle.layouts.types use Area, Door, Hall, Map, Room
+from Rattle.rooms.types use Place
+from native.Nat use mul-le-mul_right
+from std.Path use ap, sym
+
+-- A fact that holds of each item before a position
+
+abbrev pub Before : {A : Type 0} → List A → (A → Type 0) → ℕ → Type 0
+Before items Holds i = (j : ℕ) (item : _) → j < i → IsAt items j item → Holds item
+
+pub all_before : {A : Type 0} (items : List A) (Holds : A → Type 0) (i : ℕ)
+    → length items ≤ i → Before items Holds i → (item : A) → IsIn items item → Holds item
+all_before items Holds i whole before item (j, found) =
+    before j item (omega only (at_bound items j found, whole)) found
+
+pub none_of : {A : Type 0} (items : List A) (Holds : A → Type 0) (i : ℕ)
+    → length items ≤ i → Before items (λ item. ¬ (Holds item)) i
+    → (false ≡ true) ↔ ((item : A) × IsIn items item × Holds item)
+none_of items Holds i whole before =
+    (λ never. absurd (cc only never),
+      λ (item, is_in, holds). absurd (all_before items (λ item. ¬ (Holds item)) i whole before item is_in holds))
+
+-- The grid
+
+pub floor_inside : (map : Map)
+    → ((room : Room) → IsIn map.rooms room → Inside map room.area)
+    → ((hall : Hall) → IsIn map.halls hall → AllInside map hall.parts)
+    → ((door : Door) → IsIn map.doors door → Inside map door.area)
+    → (at : Place) → Floor map at → (at.x < map.width) × (at.y < map.height)
+floor_inside map rooms halls doors at (inl (room, is_in, in_room)) =
+    let inside = rooms room is_in in
+    let area = in_room.0 in
+    (omega only (inside, area), omega only (inside, area))
+floor_inside map rooms halls doors at (inr (inl (hall, is_in, (part, part_is_in, area)))) =
+    let inside = halls hall is_in part part_is_in in
+    (omega only (inside, area), omega only (inside, area))
+floor_inside map rooms halls doors at (inr (inr (door, is_in, area))) =
+    let inside = doors door is_in in
+    (omega only (inside, area), omega only (inside, area))
+
+pub in_grid : (width height x y : ℕ) → x < width → y < height → y * width + x < width * height
+in_grid width height x y column row =
+    let rows : suc y * width ≤ height * width = mul-le-mul_right width row in
+    omega only (rows, column)
+
+-- Rooms
+
+not_near : (one other : Area) (a b : Place)
+    → Apart one other → InArea one a → InArea other b → ¬ ((a ≡ b) ⊎ Beside a b)
+not_near one other a b apart in_a in_b (inl same) =
+    let x : a.x ≡ b.x = ap (λ at. at.x) same in
+    let y : a.y ≡ b.y = ap (λ at. at.y) same in
+    omega only (apart, in_a, in_b, x, y)
+not_near one other a b apart in_a in_b (inr beside) = omega only (apart, in_a, in_b, beside)
+
+pub all_apart : (map : Map) → ((i : ℕ) → i < length map.rooms → ApartFromEarlier map i) → RoomsApart map
+all_apart map earlier i j one other a b at_i at_j in_a in_b near =
+    let cases : (j < i) ⊎ ((i < j) ⊎ (i ≡ j)) = omega in
+    elim cases [
+    | inl less ↦
+        let apart = earlier i (at_bound map.rooms i at_i) j one other less at_i at_j in
+        absurd (not_near one.area other.area a b apart in_a.0 in_b.0 near)
+    | inr (inl more) ↦
+        let apart = earlier j (at_bound map.rooms j at_j) i other one more at_j at_i in
+        absurd (not_near one.area other.area a b (omega only apart) in_a.0 in_b.0 near)
+    | inr (inr same) ↦ same
+    ]

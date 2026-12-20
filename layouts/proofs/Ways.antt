@@ -1,0 +1,85 @@
+-- Why all floor is joined, with no word about the code. Each floor square but home has a step from a square with a
+-- lower number. So one can follow those steps back from any square, and has to end at home.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, Some, inl, inr, length, refl, true, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use has_some
+from Rattle.layouts.crate.proofs.Items use in_grid
+from Rattle.layouts.specs.Checks use HasNearer, Steps
+from Rattle.layouts.specs.Meaning use
+    AllJoined, Beside, DoorsPair, Floor, FloorIsListed, IsAt, ThroughDoor, Way, stay, step
+from Rattle.layouts.types use Door, Map
+from Rattle.rooms.types use Place
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- The list `floor` is right about this square.
+abbrev pub ListedAt : Map → (x y : ℕ) → Type 0
+ListedAt map x y = IsAt map.floor (y * map.width + x) true ↔ Floor map (record { x = x; y = y })
+
+-- The square isn't floor, or it is home, or a step leads to it from a lower number.
+abbrev pub Found : Map → List ℕ → Place → Place → Type 0
+Found map steps home at = Floor map at → (at ≡ home) ⊎ HasNearer map steps at
+
+abbrev pub Link : Map → Place → Place → Type 0
+Link map a b = Beside a b ⊎ ThroughDoor map a b
+
+turn : (map : Map) (a b : Place) → DoorsPair map → Link map a b → Link map b a
+turn map a b pairs (inl (inl (row, inl right))) = inl (inl (sym row, inr right))
+turn map a b pairs (inl (inl (row, inr left))) = inl (inl (sym row, inl left))
+turn map a b pairs (inl (inr (column, inl down))) = inl (inr (sym column, inr down))
+turn map a b pairs (inl (inr (column, inr up))) = inl (inr (sym column, inl up))
+turn map a b pairs (inr (i, j, one, other, at_i, at_j, leads, in_a, in_b)) =
+    let (back, at_back, leads_back) = pairs i j one at_i leads in
+    let same : back ≡ other = cc only (at_back, at_j) in
+    inr (j, i, other, one, at_j, at_i, subst (λ door. door.leads_to ≡ Some i) same leads_back, in_b, in_a)
+
+starts_on_floor : {map : Map} {a b : Place} → Way map a b → Floor map a
+starts_on_floor (stay floor) = floor
+starts_on_floor (step floor _ _) = floor
+
+one_more : {map : Map} {a b c : Place} → Way map a b → Link map b c → Floor map c → Way map a c
+one_more (stay floor) link last = step floor link (stay last)
+one_more (step floor link way) after last = step floor link (one_more way after last)
+
+back_again : {map : Map} {a b : Place} → DoorsPair map → Way map a b → Way map b a
+back_again pairs (stay floor) = stay floor
+back_again {map = map} pairs (step {a = a} {b = b} floor link way) =
+    one_more (back_again pairs way) (turn map a b pairs link) floor
+
+join : {map : Map} {a b c : Place} → Way map a b → Way map b c → Way map a c
+join (stay _) then = then
+join (step floor link way) then = step floor link (join way then)
+
+from_home : (map : Map) (steps : List ℕ) (home : Place)
+    → Floor map home
+    → ((at : Place) → Found map steps home at)
+    → (bound number : ℕ) (at : Place) → number < bound → Floor map at → Steps map steps at number → Way map home at
+from_home map steps home is_floor found zero number at less floor is = absurd (omega only less)
+from_home map steps home is_floor found (suc bound) number at less floor is = elim (found at floor) [
+  | inl same ↦ subst (Way map home) (sym same) (stay is_floor)
+  | inr (near, (near_floor, (low, high, is_low, is_high, lower)), link) ↦
+      let same : high ≡ number = cc only (is_high, is) in
+      one_more
+        (from_home map steps home is_floor found bound low near (omega only (lower, same, less)) near_floor is_low)
+        link floor
+  ]
+
+pub all_joined : (map : Map) (steps : List ℕ) (home : Place)
+    → FloorIsListed map
+    → DoorsPair map
+    → length steps ≡ length map.floor
+    → Floor map home
+    → ((x y : ℕ) → x < map.width → y < map.height → Found map steps home (record { x = x; y = y }))
+    → AllJoined map
+all_joined map steps home listed pairs sized is_floor found a b floor_a floor_b =
+    join (back_again pairs (way a floor_a)) (way b floor_b)
+  where
+    way : (at : Place) → Floor map at → Way map home at
+    way at floor =
+        let inside = listed.1 at floor in
+        let bound = in_grid map.width map.height at.x at.y inside.0 inside.1 in
+        let (number, is) = has_some steps (at.y * map.width + at.x) (omega only (bound, sized, listed.0)) in
+        from_home map steps home is_floor
+          (λ at floor. let inside = listed.1 at floor in found at.x at.y inside.0 inside.1 floor)
+          (suc number) number at omega floor is
