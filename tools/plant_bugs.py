@@ -6,6 +6,10 @@
 Run it on the machine that has Rattle. For each bug it builds the copy twice: with proofs, where the build should
 fail, and with no proofs, so that tools/compare.py, measure.py or measure_layouts.py can look for a wrong answer.
 
+The names that start with `map-` are bugs in the map builder, and those that start with `tiled-` bugs in the tiled map
+builder. Its solver pins each square to floor or wall, so a hole in its checker alone would show no wrong tiles either.
+Most `tiled-` cases plant a hole in the checker and a solver bug that slips through it.
+
 The names that start with `map-` are bugs in the map builder. Its solver seldom errs, so a hole in the checker alone
 would show no wrong map. Most of these plant both: a hole, and a bug in the solver that slips through it.
 """
@@ -19,12 +23,16 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 COPY = HERE.parent / (HERE.name + "-bugs")
 ROOM_PROGRAMS = ["check_room", "list_floor", "build_room"]
 MAP_PROGRAMS = ["build_layout"]
+TILED_PROGRAMS = ["build_tiled"]
 BUILDER = "builder/src/lib.rt"
 LIB = "rooms/src/lib.rt"
 MEANING = "rooms/specs/Meaning.antt"
 MAPS = "layouts/src/lib.rt"
 MAP_MEANING = "layouts/specs/Meaning.antt"
 MAP_BUILDER = "layout_builder/src/lib.rt"
+TILED = "tiled/src/lib.rt"
+TILED_MEANING = "tiled/specs/Meaning.antt"
+TILED_BUILDER = "tiled_builder/src/lib.rt"
 
 # Bugs in the map solver. With the checker whole, each of them can only lose maps.
 LOSES_HALLWAY = (MAP_BUILDER, "    for hall in halls.iter() {\n        for part in hall.parts.iter() {\n            fill(",
@@ -39,6 +47,14 @@ GOES_LONG = (MAP_BUILDER, "    if on_foot(order) && length.wrapping_add(aside) >
 NO_CLEARANCE = "ANY_WALL"
 BRUSHES_PAST = (MAP_BUILDER, "is_clear(plan, part, clearance(plan, 1), a, b)", f"is_clear(plan, part, {NO_CLEARANCE}, a, b)")
 GOES_THIN = (MAP_BUILDER, "                wall = order.wall;\n", "                wall = ANY_WALL;\n")
+
+# Bugs in the tiles' solver. With the checker whole, each of them can only lose tiled maps.
+PIN = "            pin_as(room, &mut wave, Place { x, y }, is_floor);\n"
+NEVER_FITS = (BUILDER, "if wave.may_be(next, kind) && !some_option_fits(room, wave, at, side, kind) {",
+    "if wave.may_be(next, kind) && !some_option_fits(room, wave, at, side, kind) && kind == usize::MAX {")
+FLOOR_UNPINNED = (BUILDER, PIN, "            if !is_floor {\n                pin_as(room, &mut wave, Place { x, y }, false);\n            }\n")
+WALL_UNPINNED = (BUILDER, PIN, "            if is_floor {\n                pin_as(room, &mut wave, Place { x, y }, true);\n            }\n")
+COMPARE = "if rooms::can_stand(grid, Place { x, y }) != layouts::is_floor(map, Place { x, y }) {"
 
 # Name, what it is, whether the proved build should pass, and the edits.
 CASES = [
@@ -105,7 +121,7 @@ CASES = [
     ("build-same-room", "OUTSIDE THE CONTRACT: ignores the seed", True, [(BUILDER,
         "Dice { state: order.seed }", "Dice { state: 1 }")]),
     ("build-never", "OUTSIDE THE CONTRACT: the solver always gives up", True, [(BUILDER,
-        "    read_out(&wave)\n", "    let _ = read_out(&wave);\n    None\n")]),
+        "    read_out(wave)\n", "    let _ = read_out(wave);\n    None\n")]),
     # Not bugs in the code: changes to what is promised.
     ("build-forgets", "BUILDER, SPEC: drops an entrance, and the promise no longer speaks of them", True, [
         (BUILDER, "    loop {\n", "    room.entrances.pop();\n    loop {\n"),
@@ -253,6 +269,40 @@ CASES = [
         (MAP_MEANING, "→ Columns a b ≤ wall.across →", "→ Columns a b ≤ wall.across + 1 →")]),
     ("map-meaning-default", "MAP, SPEC: the meaning's limit without a number is 11, and the code's is 12", False, [
         (MAP_MEANING, "(max 12 (2", "(max 11 (2")]),
+    ("tiled-control", "no bug: compares floor with tile, and not tile with floor", True, [(TILED, COMPARE,
+        "if layouts::is_floor(map, Place { x, y }) != rooms::can_stand(grid, Place { x, y }) {")]),
+    ("tiled-no-fit", "TILES FIT: nobody asks if the tiles fit, and the solver lets any tile stand beside any other", False, [
+        (TILED, "        && rooms::fits(&tiled.grid)\n", ""), NEVER_FITS]),
+    ("tiled-floor-as-wall", "FLOOR: a floor square may have a wall tile, and the solver leaves floor unpinned", False, [
+        (TILED, COMPARE, "if rooms::can_stand(grid, Place { x, y }) && !layouts::is_floor(map, Place { x, y }) {"),
+        FLOOR_UNPINNED]),
+    ("tiled-wall-as-floor", "FLOOR: a wall square may have a floor tile, and the solver leaves walls unpinned", False, [
+        (TILED, COMPARE, "if layouts::is_floor(map, Place { x, y }) && !rooms::can_stand(grid, Place { x, y }) {"),
+        WALL_UNPINNED]),
+    ("tiled-last-column", "FLOOR: the last column is never compared, and the solver leaves floor unpinned", False, [
+        (TILED, "        while x < map.width {\n            if rooms::can_stand",
+            "        while x + 1 < map.width {\n            if rooms::can_stand"), FLOOR_UNPINNED]),
+    ("tiled-unchecked", "BUILDER: gives the first tiles, right or not, and the solver lets any tile stand beside any other",
+        False, [(TILED_BUILDER, "if tiled::is_tiled(order, &tiled) {", "if true {"), NEVER_FITS]),
+    ("tiled-short-grid", "ONE TILE EACH: nobody compares the heights of the tiles and the map", False, [
+        (TILED, "        && tiled.grid.height == tiled.map.height\n", "")]),
+    ("tiled-no-walk", "WALK: nobody says that one can walk on the tiles", False, [
+        (TILED, "        && walks_on_tiles(order, &tiled.map, &tiled.grid)\n", "")]),
+    ("tiled-endless", "BUILDER: never counts its retries", False, [(TILED_BUILDER, "        left -= 1;\n", "")]),
+    ("tiled-solver-fit", "OUTSIDE THE CONTRACT: the solver lets any tile stand beside any other, with the checker whole",
+        True, [NEVER_FITS]),
+    ("tiled-solver-floor", "OUTSIDE THE CONTRACT: the solver leaves floor unpinned, with the checker whole", True,
+        [FLOOR_UNPINNED]),
+    ("tiled-same-tiles", "OUTSIDE THE CONTRACT: the tiles ignore the seed", True, [(TILED_BUILDER,
+        "Dice { state: order.seed }", "Dice { state: 1 }")]),
+    # Changes to what is promised.
+    ("tiled-meaning-only", "SPEC: the meaning asks about one column past the map, and the code doesn't", False, [
+        (TILED_MEANING, "use ◌<◌, ◌↔◌", "use ◌+◌, ◌<◌, ◌↔◌"),
+        (TILED_MEANING, "(at : Place) → at.x < map.width → at.y", "(at : Place) → at.x < map.width + 1 → at.y")]),
+    ("tiled-forgets-walk", "SPEC: both the code and the meaning forget walking on the tiles", True, [
+        (TILED, "        && walks_on_tiles(order, &tiled.map, &tiled.grid)\n", ""),
+        (TILED_MEANING, "    × StandsOnFloor tiled.map tiled.grid\n    -- 5. One can walk on the tiles from each tile that one "
+            "can stand on to each other one.\n    × WalksOnTiles tiled.map tiled.grid", "    × StandsOnFloor tiled.map tiled.grid")]),
 ]
 
 
@@ -276,6 +326,8 @@ def main():
         if chosen and name not in chosen:
             continue
         programs = MAP_PROGRAMS if name.startswith("map-") else ROOM_PROGRAMS
+        if name.startswith("tiled-"):
+            programs = MAP_PROGRAMS + TILED_PROGRAMS
         COPY.mkdir(exist_ok=True)
         for old in COPY.iterdir():
             if not old.name.startswith("bazel-"):
@@ -304,6 +356,8 @@ def main():
             tool = ["measure.py", "20"]
         elif name.startswith("map-"):
             tool = ["measure_layouts.py", "20"]
+        elif name.startswith("tiled-"):
+            tool = ["measure_tiled.py", "20", "examples/tiles/sides.tiles"]
         run = subprocess.run([sys.executable, COPY / "tools" / tool[0], *tool[1:]], cwd=COPY, capture_output=True, text=True)
         lines = (run.stdout + run.stderr).strip().splitlines()
         # A wrong map comes with its order and its JSON, which would fill the page.
