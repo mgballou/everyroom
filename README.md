@@ -218,7 +218,14 @@ Seeds 1 to 12 at 16 x 16. Walls are dark, floor is pale, entrances are orange, a
 
 # Build it on a fresh Colab machine
 
-Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine with high RAM. The compiler comes from [rattleup](https://github.com/mikamika06/rattleup), which a stranger built, so run it only on a machine that you will throw away. Put no key, token, Drive mount or sign-in there.
+Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine with high RAM. Put no key, token, Drive mount or sign-in there.
+
+You need a Rattle compiler, and there are two:
+
+- **The official one, the default.** Rattle's own `bootstrap.sh` built it from Anthropic's source at commit `3237c149`, and we kept it in `~/opt/rattle-official/3237c149/`. That folder's README says how it was built: it took 7 hours on two Colab machines, and its last two builds matched byte for byte.
+- **[rattleup](https://github.com/mikamika06/rattleup), the quick one.** A stranger built it, and you download it in seconds. Use it if you don't want to spend hours building, but run it only on a machine that you will throw away.
+
+Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
 
 1. Pack this folder, and upload it to `/content/rooms.tgz`:
 
@@ -226,17 +233,21 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
    git archive --prefix=rooms-src/ -o rooms.tgz HEAD
    ```
 
-2. Run this on the machine. The setup checks each download against a fixed SHA-256, and puts Rattle's source beside this folder.
+2. Upload `rattle`, `checked.tar.gz` and `notices.tar.gz` from the kept folder to `/content/kept/`.
+
+3. Run this on the machine. The setup checks each file against a fixed SHA-256, and puts Rattle's source beside this folder.
 
    ```sh
    cd /content && tar -xzf rooms.tgz && cd rooms-src
-   tools/setup_colab.sh
+   tools/setup_official.sh /content/kept
    bazel build //check_room //list_floor //build_room //build_layout
    ```
 
+   For rattleup, skip step 2 and run `tools/setup_colab.sh` in place of `tools/setup_official.sh`.
+
    The setup and the first build take about three minutes. If the build exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
 
-3. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 45 minutes:
+4. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 45 minutes:
 
    ```sh
    python3 tools/compare.py 20000
@@ -247,11 +258,11 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
    python3 tools/draw_layouts.py out/layouts examples/layouts/maps.png examples/layouts/{mine-north,dungeon,separate}.order
    ```
 
-4. Delete the machine.
+5. Delete the machine.
 
 While you edit, `bazel run //layouts:layouts.dev` (or `rooms`, `builder`, `layout_builder`) checks again in seconds and prints each goal that has no proof. It gives no verdict, so finish with `bazel build`.
 
-The build takes the proofs of Rattle's own library as the release recorded them. To check those too, add `--define checked=off`, which takes 7 to 13 minutes on 8 cores.
+The build takes the proofs of Rattle's own library as the compiler's maker recorded them: `checked.tar.gz` for the official one. To check those too, add `--define checked=off`, which takes 7 to 13 minutes on 8 cores.
 
 # What is where
 
