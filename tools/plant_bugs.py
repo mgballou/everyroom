@@ -4,14 +4,13 @@
     python3 tools/plant_bugs.py [NAME..]
 
 Run it on the machine that has Rattle. For each bug it builds the copy twice: with proofs, where the build should
-fail, and with no proofs, so that tools/compare.py, measure.py or measure_layouts.py can look for a wrong answer.
-
-The names that start with `map-` are bugs in the map builder, and those that start with `tiled-` bugs in the tiled map
-builder. Its solver pins each square to floor or wall, so a hole in its checker alone would show no wrong tiles either.
-Most `tiled-` cases plant a hole in the checker and a solver bug that slips through it.
+fail, and with no proofs, so that tools/compare.py, measure.py, measure_layouts.py or measure_tiled.py can look for a wrong answer.
 
 The names that start with `map-` are bugs in the map builder. Its solver seldom errs, so a hole in the checker alone
 would show no wrong map. Most of these plant both: a hole, and a bug in the solver that slips through it.
+
+The names that start with `tiled-` are bugs in the tiled map builder. Its solver pins each square to floor or wall, so
+there too a hole in the checker alone would show no wrong tiles, and most cases plant both.
 """
 import pathlib
 import re
