@@ -8,12 +8,13 @@ Everyroom builds maps and rooms for tile games, with a proof that every one it g
 
 Seeds 1 to 4 of three orders: a mine that one walks through from south to north, a dungeon with two loops, and separate rooms. S is the start, E the exit, B the boss, F the big fight and I an item. Brown is a door, and a dotted line joins two doors that lead to each other.
 
-There are two builders:
+There are three builders:
 
+- **The tiled map builder** takes an order and a tile set, and gives a map with a tile on each square. Every tile fits the tiles beside it, and one can stand on a tile exactly where the map has floor.
 - **The map builder** takes an order, and gives a map of rooms joined by hallways or doors.
 - **The room builder** takes a tile set, and fills one room with tiles that fit.
 
-Each one gives what was ordered or says that it found none. They don't work together yet: a map says where there is floor, not which tile goes there.
+Each one gives what was ordered or says that it found none. The tiled map builder is the other two joined: it asks the map builder for the map, and the room builder's solver for the tiles.
 
 Rattle's [README](https://github.com/anthropics/rattle#security-considerations) has its security notes.
 
@@ -23,6 +24,8 @@ Each promise is one plain sentence. A promise that anyone can read is the point:
 
 | Function | Promise |
 |---|---|
+| `tiled_builder::build(&order, tiles, retries)` | Gives a tiled map or none. A tiled map is as ordered, which is spelled out below, and its tiles are those of the set that was ordered |
+| `tiled::is_tiled(&order, &tiled)` | Says yes only when the tiled map is as ordered |
 | `layout_builder::build(&order)` | Gives a map or none. A map is as ordered, which is spelled out below |
 | `layouts::is_as_ordered(&order, &map)` | Says yes only when the map is as ordered |
 | `rooms::is_valid(&room)` | Says yes exactly when the room is valid |
@@ -31,7 +34,7 @@ Each promise is one plain sentence. A promise that anyone can read is the point:
 
 None of them ever panics, and each always ends.
 
-The same promises in AnTT, the language of Rattle's contracts: [maps](layouts/specs/Meaning.antt), [rooms](rooms/specs/Meaning.antt), and [what the room builder adds](builder/specs/Lib.antt). The sections below spell out each promise, and what nothing proves.
+The same promises in AnTT, the language of Rattle's contracts: [tiled maps](tiled/specs/Meaning.antt), [maps](layouts/specs/Meaning.antt), [rooms](rooms/specs/Meaning.antt), and [what the room builder adds](builder/specs/Lib.antt). The sections below spell out each promise, and what nothing proves.
 
 ## The idea: prove the checker, not the search
 
@@ -80,6 +83,66 @@ open goal: returns-then, line 73
 Built without proofs, the same code went wrong each time: a hallway longer than ordered, a wall thinner than ordered, and a room with no entrance.
 
 The build names the function whose proof no longer goes through. It doesn't say what the bug is. And a bug that no promise covers gets through: the build passed a room builder that ignored the seed, since nothing promises that two seeds give two rooms.
+
+# The tiled map builder
+
+## What a tiled map as ordered is
+
+[`tiled/specs/Meaning.antt`](tiled/specs/Meaning.antt) defines it, and is the file to read. These hold for every tiled map that the builder gives:
+
+1. **The map keeps all of its promises.** It is a map as ordered, as the next part says.
+2. **Each square of the map has one tile.** The tiles are as wide and as high as the map, and each names a tile of the set that was ordered.
+3. **Each tile fits the tiles beside it.** Its right label equals the left label of the tile on its right, and its bottom label the top label of the tile below. It is the rule for rooms.
+4. **One can stand on a square's tile exactly where the map has floor.** So each square of a room, hallway or door has a tile that one can walk on, and every other square has one that one can't.
+5. **One can walk on the tiles from each tile that one can stand on to each other one.** One steps left, right, up or down onto a tile that one can stand on, or goes in at a door and out at the door that it leads to. So one can walk on the tiles from the start to every room, and back.
+
+Nothing is asked of the labels on the map's outer edge, as for a room. Which tile goes on a wall square is up to the tile set: the proof only says that it is one that one can't stand on, and that it fits.
+
+The checker asks the map checker about the map. It asks the room checker about the tiles, as if the whole map were one room: whether each cell names a tile, and whether the tiles fit. Then it compares each square's tile with the map's floor. The room checker's own test of a room, that one can walk between its entrances, is left out, since rooms joined by doors are not joined on foot. Promise 5 is proved from 1 and 4 instead: each way on the map is a way on the tiles.
+
+## What nothing proves about tiled maps
+
+- **How often it gives a tiled map.** A builder that always says none would keep its promise. `tools/measure_tiled.py` measures it, below.
+- **Which wall tile goes where.** Any tile that one can't stand on and that fits will do.
+- **Reading the order and printing the JSON.** As for maps. `tools/measure_tiled.py` checks what was printed, and that the map's fields are those that `build_layout` prints for the same order, byte for byte.
+- **What nothing proves about maps and rooms,** below, holds here too.
+
+## Ask for a tiled map
+
+Write an order for a map, and add the tile set with the same `tile` lines as for a room. One more line may say how often to start over with the tiles:
+
+| Line | What it says | Without it |
+|---|---|---|
+| `tile 0 1 0 1 wall 6` | A tile: the labels of its top, right, bottom and left edges, `floor` or `wall`, and its weight | no tiles |
+| `tile_retries 20` | How often to start over with the tiles at most. The map is built once | 20 |
+
+Two tile sets are in [`examples/tiles/`](examples/tiles/). `sides.tiles` has 32 tiles: each says whether it is floor, and which of the four squares beside it are floor, so that a wall tile knows where to show a face. `plain.tiles` is the room builder's placeholder set.
+
+```
+cat examples/layouts/dungeon.order examples/tiles/sides.tiles | bazel-bin/build_tiled/build_tiled > my.json
+```
+
+It exits with 0 for a tiled map, 1 for none, and 2 for an order that it can't read. Beside the map, it says how many tries at the map and at the tiles were lost.
+
+## What it prints
+
+The JSON of `build_layout` for the same order, with the same fields in the same order, and two more:
+
+| Field | What it holds |
+|---|---|
+| `tile_set` | Each tile's `top`, `right`, `bottom` and `left` labels, whether it is `walkable`, and its `weight` |
+| `tiles` | A list of tile numbers for each row, each a place in `tile_set` from 0 |
+
+## How it works
+
+1. Build the map, as the map builder does. If there is none, give none.
+2. Pin each square: on floor, only tiles that one can stand on may go; elsewhere, only those that one can't.
+3. Fill in the rest by wave function collapse, as for a room, on the whole map at once.
+4. Ask `is_tiled`. If it says no, or step 3 got stuck, start over from 2 with the same map.
+
+Step 4 is why the promises hold, so steps 2 and 3 need no proof. It gives none for a map of more than 65,536 squares, or more than 4,194,304 squares times tiles.
+
+MEASUREMENTS
 
 # The map builder
 
@@ -291,7 +354,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
    ```sh
    cd /content && tar -xzf rooms.tgz && cd rooms-src
    tools/setup_colab.sh
-   bazel build //check_room //list_floor //build_room //build_layout
+   bazel build //check_room //list_floor //build_room //build_layout //build_tiled
    ```
 
    The setup and the first build take about three minutes. If the build exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
@@ -304,6 +367,7 @@ Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine wi
    python3 tools/plant_bugs.py
    python3 tools/draw.py examples/plain.order examples/plain.png
    python3 tools/measure_layouts.py
+   python3 tools/measure_tiled.py
    python3 tools/draw_layouts.py out/layouts examples/layouts/maps.png examples/layouts/{mine-north,dungeon,separate}.order
    ```
 
@@ -321,8 +385,13 @@ The build takes the proofs of Rattle's own library as the release recorded them.
 | `layout_builder/` | `build` for maps, and what it promises |
 | `layout_text/` | Reads an order for a map, and writes the map as JSON |
 | `build_layout/` | The command-line program for maps |
+| `tiled/` | `is_tiled`, what a tiled map as ordered is, and the proofs |
+| `tiled_builder/` | `build` for tiled maps, and what it promises |
+| `tiled_text/` | Reads an order for a tiled map, and writes it as JSON |
+| `build_tiled/` | The command-line program for tiled maps |
+| `examples/tiles/` | Two tile sets |
 | `rooms/` | `is_valid` and `reachable`, what a valid room is, and the proofs |
-| `builder/` | `build` for rooms, and what it promises |
+| `builder/` | `build` for rooms, and what it promises. Its solver also tiles whole maps |
 | `room_text/` | Reads and writes rooms and their orders |
 | `check_room/`, `list_floor/`, `build_room/` | The command-line programs for rooms |
 | `tools/` | The machine setup, the slow checks, the measurements, the drawing, and the planted bugs |
