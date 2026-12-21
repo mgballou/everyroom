@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "build_tiled",
+    deps = [
+        "//layouts",
+        "//rooms",
+        "//tiled",
+        "//tiled_builder",
+        "//tiled_text",
+        "@rattle//library/std",
+    ],
+)

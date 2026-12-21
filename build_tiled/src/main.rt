@@ -1,0 +1,35 @@
+//! Reads an order for a tiled map as text from standard input, builds one, and prints it as JSON: the map as
+//! build_layout prints it, with the tiles added. With none, it prints `null`.
+//!
+//! It exits with 0 for a tiled map, 1 for none, and 2 for text that it can't read. The tiled map is that of
+//! `tiled_builder::build`, whose contract is proved. No contract covers how the text is read or printed.
+
+#![targets("x86_64-linux")]
+
+use std::io;
+
+#[unconfined]
+fn main() -> u8 {
+    let Ok(text) = io::read_to_string(io::stdin()) else {
+        eprintln!("can't read the input");
+        return 2;
+    };
+    let sheet = match tiled_text::read(&text) {
+        Ok(sheet) => sheet,
+        Err(line) => {
+            eprintln!("can't read line {line}");
+            return 2;
+        }
+    };
+    let built = tiled_builder::build(&sheet.map, sheet.tiles, sheet.retries);
+    eprintln!(
+        "seed {}: map tries {} got stuck and {} were refused; tile tries {} got stuck and {} were refused",
+        sheet.map.seed, built.map_stuck, built.map_refused, built.stuck, built.refused
+    );
+    let Some(tiled) = built.tiled else {
+        println!("null");
+        return 1;
+    };
+    print!("{}", tiled_text::write(&sheet.map, &tiled));
+    0
+}

@@ -1,0 +1,39 @@
+# A placeholder tile set for maps. Each tile says whether it is floor, and which of the four squares beside it are
+# floor, so a wall tile knows where to show a face. There are 32: floor and wall, each with 16 sets of neighbors.
+# An edge's label names both squares that it lies between. Across a column edge, from left to right: 0 is wall and
+# wall, 1 wall and floor, 2 floor and wall, 3 floor and floor. Across a row edge, from top to bottom: 4 to 7, in the
+# same order. So two tiles fit only where each is right about the other.
+# Tiles with more walls beside them weigh more. That matters only on the map's outer edge, where nothing is beside.
+#    top right bottom left kind weight
+tile 5 2 6 1 floor 256
+tile 5 2 6 3 floor 64
+tile 5 2 7 1 floor 64
+tile 5 2 7 3 floor 16
+tile 5 3 6 1 floor 64
+tile 5 3 6 3 floor 16
+tile 5 3 7 1 floor 16
+tile 5 3 7 3 floor 4
+tile 7 2 6 1 floor 64
+tile 7 2 6 3 floor 16
+tile 7 2 7 1 floor 16
+tile 7 2 7 3 floor 4
+tile 7 3 6 1 floor 16
+tile 7 3 6 3 floor 4
+tile 7 3 7 1 floor 4
+tile 7 3 7 3 floor 1
+tile 4 0 4 0 wall 256
+tile 4 0 4 2 wall 64
+tile 4 0 5 0 wall 64
+tile 4 0 5 2 wall 16
+tile 4 1 4 0 wall 64
+tile 4 1 4 2 wall 16
+tile 4 1 5 0 wall 16
+tile 4 1 5 2 wall 4
+tile 6 0 4 0 wall 64
+tile 6 0 4 2 wall 16
+tile 6 0 5 0 wall 16
+tile 6 0 5 2 wall 4
+tile 6 1 4 0 wall 16
+tile 6 1 4 2 wall 4
+tile 6 1 5 0 wall 4
+tile 6 1 5 2 wall 1

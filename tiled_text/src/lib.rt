@@ -1,0 +1,102 @@
+//! Reads an order for a tiled map from text, and writes a tiled map as JSON. README.md describes both forms.
+//!
+//! No contract covers how this file reads or writes. Its proof says only that it's memory safe.
+
+#![targets("x86_64-linux")]
+
+use layouts::Order;
+use rooms::Tile;
+use std::str::SplitWhitespace;
+use tiled::TiledMap;
+
+/// What the text says: an order for a map, a tile set, and how often to start over with the tiles.
+#[derive(Drop)]
+pub struct Sheet {
+    pub map: Order,
+    pub tiles: Vec<Tile>,
+    pub retries: u32,
+}
+
+/// Reads a sheet. If it can't, it gives the number of the first bad line, from 1.
+pub fn read(text: &str) -> Result<Sheet, u64> {
+    let mut sheet = Sheet { map: layout_text::plain_order(), tiles: Vec::new(), retries: 20 };
+    let mut count = 0u64;
+    for line in text.lines() {
+        count = count.wrapping_add(1);
+        if read_line(&mut sheet, line).is_none() {
+            return Err(count);
+        }
+    }
+    Ok(sheet)
+}
+
+fn label(words: &mut SplitWhitespace<'_>) -> Option<u32> {
+    words.next()?.parse().ok()
+}
+
+/// Takes in what one line says. The map builder's reader takes each line that is not about tiles. `None` means that
+/// the line makes no sense.
+fn read_line(sheet: &mut Sheet, line: &str) -> Option<()> {
+    let mut words = line.split_whitespace();
+    match words.next() {
+        Some("tile") => {
+            let top = label(&mut words)?;
+            let right = label(&mut words)?;
+            let bottom = label(&mut words)?;
+            let left = label(&mut words)?;
+            let walkable = match words.next()? {
+                "floor" => true,
+                "wall" => false,
+                _ => return None,
+            };
+            let weight = match words.next() {
+                None => 1,
+                Some(word) => word.parse().ok()?,
+            };
+            sheet.tiles.push(Tile { top, right, bottom, left, walkable, weight });
+        }
+        Some("tile_retries") => sheet.retries = words.next()?.parse().ok()?,
+        _ => return layout_text::read_line(&mut sheet.map, line),
+    }
+    match words.next() {
+        None => Some(()),
+        Some(_) => None,
+    }
+}
+
+/// Writes a tiled map as JSON: the map as `layout_text::write` writes it, with two more fields. `tile_set` lists the
+/// tiles, and `tiles` gives a row of tile numbers for each row of the map, each number a position in `tile_set`.
+pub fn write(order: &Order, tiled: &TiledMap) -> String {
+    let mut text = layout_text::write_fields(order, &tiled.map);
+    text.push_str(",\n");
+
+    let mut lines = Vec::new();
+    for tile in tiled.grid.tiles.iter() {
+        lines.push(format!(
+            "{{\"top\": {}, \"right\": {}, \"bottom\": {}, \"left\": {}, \"walkable\": {}, \"weight\": {}}}",
+            tile.top, tile.right, tile.bottom, tile.left, tile.walkable, tile.weight
+        ));
+    }
+    layout_text::add_list(&mut text, "tile_set", lines);
+    text.push_str(",\n");
+
+    let mut lines = Vec::new();
+    let mut line = String::from("[");
+    let mut column = 0usize;
+    for cell in tiled.grid.cells.iter() {
+        if column > 0 {
+            line.push_str(", ");
+        }
+        line.push_str(&cell.to_string());
+        column = column.wrapping_add(1);
+        if column == tiled.grid.width {
+            line.push_str("]");
+            lines.push(line);
+            line = String::from("[");
+            column = 0;
+        }
+    }
+    layout_text::add_list(&mut text, "tiles", lines);
+    text.push_str("\n}\n");
+    text
+}

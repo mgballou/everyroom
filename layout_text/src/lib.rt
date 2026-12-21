@@ -8,7 +8,7 @@ use layouts::{Area, Door, Ending, Hall, Join, Limit, Map, Order, Room, Side, Spa
 use std::str::SplitWhitespace;
 
 /// What an order says before its first line.
-fn plain_order() -> Order {
+pub fn plain_order() -> Order {
     Order {
         path: 5,
         sides: 3,
@@ -54,7 +54,7 @@ fn span(words: &mut SplitWhitespace<'_>) -> Option<Span> {
 }
 
 /// Takes in what one line says. `None` means that the line makes no sense.
-fn read_line(order: &mut Order, line: &str) -> Option<()> {
+pub fn read_line(order: &mut Order, line: &str) -> Option<()> {
     let mut words = line.split_whitespace();
     match words.next() {
         None => return Some(()),
@@ -198,7 +198,7 @@ fn door_text(i: usize, door: &Door) -> String {
 }
 
 /// Adds a list with one item on each line.
-fn add_list(text: &mut String, name: &str, lines: Vec<String>) {
+pub fn add_list(text: &mut String, name: &str, lines: Vec<String>) {
     text.push_str(&format!("  \"{name}\": ["));
     let mut is_first = true;
     for line in lines.iter() {
@@ -211,6 +211,13 @@ fn add_list(text: &mut String, name: &str, lines: Vec<String>) {
 
 /// Writes a map as JSON.
 pub fn write(order: &Order, map: &Map) -> String {
+    let mut text = write_fields(order, map);
+    text.push_str("\n}\n");
+    text
+}
+
+/// The same with no line break and `}` at the end, so that more fields can follow.
+pub fn write_fields(order: &Order, map: &Map) -> String {
     let join = match order.join {
         Join::Hallways => "hallways",
         Join::Doors => "doors",
@@ -261,6 +268,5 @@ pub fn write(order: &Order, map: &Map) -> String {
         i = i.wrapping_add(1);
     }
     add_list(&mut text, "doors", lines);
-    text.push_str("\n}\n");
     text
 }

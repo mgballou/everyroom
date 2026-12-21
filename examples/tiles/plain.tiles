@@ -1,0 +1,13 @@
+# The room builder's placeholder tile set, as in examples/plain.order. Label 1 is a wall that crosses the edge, and
+# label 0 is open floor.
+tile 0 0 0 0 floor 16
+# Straight walls, and the same walls with an opening to walk through.
+tile 0 1 0 1 wall 6
+tile 1 0 1 0 wall 6
+tile 0 1 0 1 floor 1
+tile 1 0 1 0 floor 1
+# Corners.
+tile 0 1 1 0 wall 2
+tile 0 0 1 1 wall 2
+tile 1 1 0 0 wall 2
+tile 1 0 0 1 wall 2
