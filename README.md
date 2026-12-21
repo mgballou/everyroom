@@ -328,3 +328,7 @@ The build takes the proofs of Rattle's own library as the release recorded them.
 | `tools/` | The machine setup, the slow checks, the measurements, the drawing, and the planted bugs |
 | `*/proofs/` | The proofs, which Rattle checks so that nobody has to |
 | `rooms/specs/Search.antt`, `layouts/specs/Checks.antt` | What private functions promise each other; skip them |
+
+# License
+
+Apache License 2.0. See [LICENSE](LICENSE).
