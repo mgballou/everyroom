@@ -1,7 +1,7 @@
 -- Why one can walk on the tiles wherever one can walk on the map, with no word about the code. Each floor square has a
 -- tile that one can stand on, and each such tile is on floor. So each way on the map is a way on the tiles.
 
-from RattleGenerated.Prelude use ℕ, ◌<◌, ◌↔◌, ◌≡◌
+from RattleGenerated.Prelude use ℕ, ◌↔◌, ◌≡◌
 from Rattle.layouts.specs.Meaning use AllJoined, AsOrdered, Floor, FloorIsListed, Way, stay, step
 from Rattle.layouts.types use Map, Order
 from Rattle.rooms.specs.Meaning use CanStand
