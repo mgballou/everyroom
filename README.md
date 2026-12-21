@@ -39,6 +39,48 @@ Each builder has two parts. A search does the clever work, and nothing proves th
 
 The proofs only need to say what a right answer is and how to check one. They say nothing about how the search finds it, and that keeps the project small. Other Rattle users can use the same idea for anything that is hard to make and easy to check.
 
+## Bugs that the build refused
+
+To test the proofs, `tools/plant_bugs.py` plants one bug at a time and builds again. Here are three. The error text is what the build printed.
+
+**A hallway may be one step too long.** The map checker lost one `=`, and the search changed to match:
+
+```diff
+-    if here >= longest || at.x == usize::MAX || at.y == usize::MAX {
++    if here > longest || at.x == usize::MAX || at.y == usize::MAX {
+```
+
+```
+error: `is_led` has goals that its tactic doesn't prove --> layouts/src/lib.rt:692:1
+```
+
+**Walls at corners go unchecked.** The wall check steps from one floor square toward another, and should stop only when it gets there. Now it also stops, and says yes, whenever the two are in different columns and different rows, as at a corner. The search no longer keeps walls thick:
+
+```diff
+-    if at.x == to.x && at.y == to.y {
++    if (at.x == to.x) == (at.y == to.y) {
+```
+
+```
+error: `has_way_toward` has goals that its tactic doesn't prove --> layouts/src/lib.rt:1033:1
+```
+
+**The room builder skips the checker.** This breaks the idea above:
+
+```diff
+-                if rooms::is_valid(&room) {
++                if true {
+```
+
+```
+error: `build` has goals that its tactic doesn't prove --> builder/src/lib.rt:53:1
+open goal: returns-then, line 73
+```
+
+Built without proofs, the same code went wrong each time: a hallway longer than ordered, a wall thinner than ordered, and a room with no entrance.
+
+The build names the function whose proof no longer goes through. It doesn't say what the bug is. And a bug that no promise covers gets through: a room builder that ignored the seed still built, since nothing promises that two seeds give two rooms.
+
 # The map builder
 
 ## What a map as ordered is
