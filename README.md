@@ -2,7 +2,7 @@
 
 Everyroom builds maps and rooms for tile games, with a proof that every one it gives keeps its promises. It is written in [Rattle](https://github.com/anthropics/rattle).
 
-**Why prove it?** A builder that makes a new level from each seed goes wrong only now and then, so tests miss it. Then a room that nobody can reach turns up on some seed after the game ships, and the player can't finish the level. Tests cover the seeds that were run. A proof covers every seed.
+**Why prove it?** A builder that makes a new level from each seed goes wrong only now and then, so tests miss it. A room that nobody can reach turns up on some seed after the game ships, and the player can't finish the level. Tests cover the seeds that were run. A proof covers every seed.
 
 ![12 maps](examples/layouts/maps.png)
 
@@ -13,7 +13,7 @@ There are two builders:
 - **The map builder** takes an order, and gives a map of rooms joined by hallways or doors.
 - **The room builder** takes a tile set, and fills one room with tiles that fit.
 
-Each one gives what was ordered or says that it found none, and a proof stands behind that. They don't work together yet: a map says where there is floor, not which tile goes there.
+Each one gives what was ordered or says that it found none. They don't work together yet: a map says where there is floor, not which tile goes there.
 
 Rattle's [README](https://github.com/anthropics/rattle#security-considerations) has its security notes.
 
@@ -79,7 +79,7 @@ open goal: returns-then, line 73
 
 Built without proofs, the same code went wrong each time: a hallway longer than ordered, a wall thinner than ordered, and a room with no entrance.
 
-The build names the function whose proof no longer goes through. It doesn't say what the bug is. And a bug that no promise covers gets through: a room builder that ignored the seed still built, since nothing promises that two seeds give two rooms.
+The build names the function whose proof no longer goes through. It doesn't say what the bug is. And a bug that no promise covers gets through: the build passed a room builder that ignored the seed, since nothing promises that two seeds give two rooms.
 
 # The map builder
 
