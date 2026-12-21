@@ -1,11 +1,21 @@
 # Everyroom
 
-Two builders for tile games, written in [Rattle](https://github.com/anthropics/rattle).
+Everyroom builds maps and rooms for tile games, with a proof that every one it gives keeps its promises. It is written in [Rattle](https://github.com/anthropics/rattle).
+
+**Why prove it?** A builder that makes a new level from each seed goes wrong only now and then, so tests miss it. Then a room that nobody can reach turns up on some seed after the game ships, and the player can't finish the level. Tests cover the seeds that were run. A proof covers every seed.
+
+![12 maps](examples/layouts/maps.png)
+
+Seeds 1 to 4 of three orders: a mine that one walks through from south to north, a dungeon with two loops, and separate rooms. S is the start, E the exit, B the boss, F the big fight and I an item. Brown is a door, and a dotted line joins two doors that lead to each other.
+
+There are two builders:
 
 - **The map builder** takes an order, and gives a map of rooms joined by hallways or doors.
 - **The room builder** takes a tile set, and fills one room with tiles that fit.
 
 Each one gives what was ordered or says that it found none, and a proof stands behind that. They don't work together yet: a map says where there is floor, not which tile goes there.
+
+Rattle's [README](https://github.com/anthropics/rattle#readme) has its security notes.
 
 | Function | Promise |
 |---|---|
@@ -18,10 +28,6 @@ Each one gives what was ordered or says that it found none, and a proof stands b
 None of them ever panics, and each always ends.
 
 # The map builder
-
-![12 maps](examples/layouts/maps.png)
-
-Seeds 1 to 4 of three orders: a mine that one walks through from south to north, a dungeon with two loops, and separate rooms. S is the start, E the exit, B the boss, F the big fight and I an item. Brown is a door, and a dotted line joins two doors that lead to each other.
 
 ## What a map as ordered is
 
