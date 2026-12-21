@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ⊤
+from Rattle.tiled_builder.crate.given use build-given
+
+-- The retries left go down by one each time.
+abbrev pub build {𝓁} : build-given {𝓁, _}
+build = record {
+  tiles = λ _. ⊤;
+  tiles-measure = λ now. now.left;
+}

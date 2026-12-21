@@ -1,0 +1,15 @@
+-- What the builder promises of a tiled map that it gives. tiled/specs/Meaning.antt says what `TiledAsOrdered` means.
+
+from RattleGenerated.Prelude use List, Option, Some, ◌≡◌
+from Rattle.layouts.types use Order
+from Rattle.rooms.types use Tile
+from Rattle.tiled.specs.Meaning use TiledAsOrdered
+from Rattle.tiled.types use TiledMap
+
+-- The map and its tiles are as ordered, and the tiles are those of the set that was ordered.
+abbrev pub AsOrdered : Order → List Tile → TiledMap → Type 0
+AsOrdered order tiles tiled = TiledAsOrdered order tiled × (tiled.grid.tiles ≡ tiles)
+
+-- The answer may be none. If it is a tiled map, it is as ordered.
+abbrev pub NoneOrAsOrdered : Order → List Tile → Option TiledMap → Type 0
+NoneOrAsOrdered order tiles answer = (tiled : TiledMap) → answer ≡ Some tiled → AsOrdered order tiles tiled

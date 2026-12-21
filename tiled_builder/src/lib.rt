@@ -1,0 +1,64 @@
+//! Builds a map, and puts a tile on each of its squares. `build` is the whole interface.
+//!
+//! The map builder makes the map. Then wave function collapse chooses the tiles for the whole map at once: a tile that
+//! one can stand on wherever the map has floor, and one that one can't everywhere else. If it gets stuck, it starts
+//! over with the same map.
+//!
+//! `tiled::is_tiled` looks at each tiled map before `build` gives it, so nothing needs to prove that the tiles fit. What
+//! is proved of the code here is that it never panics and always ends.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use builder::Dice;
+use layouts::Order;
+use rooms::{Room, Tile};
+use tiled::TiledMap;
+
+#[derive(Drop)]
+pub struct Built {
+    pub tiled: Option<TiledMap>,
+    /// How many tries at the map got stuck, and how many gave a map that isn't as ordered, as the map builder said.
+    pub map_stuck: u32,
+    pub map_refused: u32,
+    /// How many tries at the tiles ended at a square that no tile fits.
+    pub stuck: u32,
+    /// How many tries at the tiles gave a tiled map that `is_tiled` turned away.
+    pub refused: u32,
+}
+
+/// Gives a map as ordered with tiles from the set, or none. `retries` says how many times to start over with the
+/// tiles, at most. Each tile's `weight` says how often to choose it, next to the others that fit. It always answers: it
+/// doesn't panic, and it ends.
+pub fn build(order: &Order, tiles: Vec<Tile>, retries: u32) -> Built
+    ensures { specs.NoneOrAsOrdered order.now tiles result.tiled }
+{
+    let made = layout_builder::build(order);
+    let map_stuck = made.stuck;
+    let map_refused = made.refused;
+    let Some(map) = made.map else {
+        return Built { tiled: None, map_stuck, map_refused, stuck: 0, refused: 0 };
+    };
+    let mut dice = Dice { state: order.seed };
+    let mut stuck = 0u32;
+    let mut refused = 0u32;
+    let mut left = retries;
+    let grid = Room { width: map.width, height: map.height, cells: Vec::new(), tiles, entrances: Vec::new() };
+    let mut tiled = TiledMap { map, grid };
+    'tiles: loop {
+        match builder::solve_floor(&tiled.grid, &tiled.map.floor, &mut dice) {
+            None => stuck = stuck.wrapping_add(1),
+            Some(cells) => {
+                tiled.grid.cells = cells;
+                if tiled::is_tiled(order, &tiled) {
+                    return Built { tiled: Some(tiled), map_stuck, map_refused, stuck, refused };
+                }
+                refused = refused.wrapping_add(1);
+            }
+        }
+        if left == 0 {
+            return Built { tiled: None, map_stuck, map_refused, stuck, refused };
+        }
+        left -= 1;
+    }
+}

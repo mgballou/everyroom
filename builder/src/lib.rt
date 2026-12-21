@@ -1,4 +1,5 @@
-//! Builds a room by wave function collapse. `build` is the whole interface.
+//! Builds a room by wave function collapse. `build` is the whole interface for rooms. `solve_floor` makes one try at the
+//! tiles of a whole map, for the tiled map builder, and nothing proves what it gives.
 //!
 //! The idea is Maxim Gumin's: https://github.com/mxgmn/WaveFunctionCollapse (MIT). This code is our own.
 //!
@@ -45,7 +46,7 @@ pub struct Built {
     pub refused: u32,
 }
 
-/// More work than this gets no room. It's enough for 256 x 256 places and 64 tiles.
+/// More work than this gets no room, and no tiles for a map. It's enough for 256 x 256 places and 64 tiles.
 const MOST_PLACES: usize = 65_536;
 const MOST_OPTIONS: usize = 4_194_304;
 
@@ -163,18 +164,7 @@ impl Wave {
 
 /// One try. It gives a tile for each place, or none if it gets stuck.
 fn solve(room: &Room, pins: Pins, dice: &mut Dice) -> Option<Vec<usize>> {
-    let size = room.width.checked_mul(room.height)?;
-    let kinds = room.tiles.len();
-    if size > MOST_PLACES || size.checked_mul(kinds)? > MOST_OPTIONS {
-        return None;
-    }
-    let mut wave = Wave {
-        width: room.width,
-        height: room.height,
-        kinds,
-        options: vec![true; size * kinds],
-        counts: vec![kinds; size],
-    };
+    let mut wave = new_wave(room)?;
     match pins {
         Pins::Nothing => {}
         Pins::Entrances => pin_entrances(room, &mut wave),
@@ -183,6 +173,45 @@ fn solve(room: &Room, pins: Pins, dice: &mut Dice) -> Option<Vec<usize>> {
             pin_paths(room, &mut wave, dice);
         }
     }
+    collapse(room, &mut wave, dice)
+}
+
+/// One try at the tiles of a whole map. `room` gives the size and the tile set, and `floor` says for each place, row by
+/// row, whether it is floor. Each place gets a tile that one can stand on exactly where it is floor, and the rest is as
+/// for a room. It gives none if it gets stuck, or if `floor` is too short.
+pub fn solve_floor(room: &Room, floor: &Vec<bool>, dice: &mut Dice) -> Option<Vec<usize>> {
+    let mut wave = new_wave(room)?;
+    let mut cell = 0usize;
+    for y in 0..room.height {
+        for x in 0..room.width {
+            let is_floor = *floor.get(cell)?;
+            pin_as(room, &mut wave, Place { x, y }, is_floor);
+            cell = cell.wrapping_add(1);
+        }
+    }
+    collapse(room, &mut wave, dice)
+}
+
+/// Every place may hold every tile. It gives none for more places or options than allowed.
+fn new_wave(room: &Room) -> Option<Wave> {
+    let size = room.width.checked_mul(room.height)?;
+    let kinds = room.tiles.len();
+    if size > MOST_PLACES || size.checked_mul(kinds)? > MOST_OPTIONS {
+        return None;
+    }
+    Some(Wave {
+        width: room.width,
+        height: room.height,
+        kinds,
+        options: vec![true; size * kinds],
+        counts: vec![kinds; size],
+    })
+}
+
+/// Chooses a tile for each place in turn, until each has one. It gives none if some place has none left.
+fn collapse(room: &Room, wave: &mut Wave, dice: &mut Dice) -> Option<Vec<usize>> {
+    let size = wave.counts.len();
+    let kinds = wave.kinds;
     // Some tiles may fit nothing at all, so look at every place once before the first choice.
     let mut changed = Vec::new();
     for y in 0..room.height {
@@ -190,31 +219,37 @@ fn solve(room: &Room, pins: Pins, dice: &mut Dice) -> Option<Vec<usize>> {
             changed.push(Place { x, y });
         }
     }
-    if !settle(room, &mut wave, &mut changed) {
+    if !settle(room, wave, &mut changed) {
         return None;
     }
     for _ in 0..size {
-        let Some(at) = fewest_options(&wave, dice) else {
+        let Some(at) = fewest_options(wave, dice) else {
             break;
         };
-        let kind = choose(room, &wave, at, dice);
+        let kind = choose(room, wave, at, dice);
         for other in 0..kinds {
             if other != kind {
                 wave.rule_out(at, other);
             }
         }
         changed.push(at);
-        if !settle(room, &mut wave, &mut changed) {
+        if !settle(room, wave, &mut changed) {
             return None;
         }
     }
-    read_out(&wave)
+    read_out(wave)
 }
 
+/// Leaves only the tiles that one can walk on.
 fn pin(room: &Room, wave: &mut Wave, at: Place) {
+    pin_as(room, wave, at, true);
+}
+
+/// Leaves only the tiles that one can walk on, or only those that one can't.
+fn pin_as(room: &Room, wave: &mut Wave, at: Place, walkable: bool) {
     for kind in 0..wave.kinds {
         if let Some(tile) = room.tiles.get(kind) {
-            if !tile.walkable {
+            if tile.walkable != walkable {
                 wave.rule_out(at, kind);
             }
         }

@@ -1,0 +1,14 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "tiled_builder",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//builder",
+        "//layout_builder",
+        "//layouts",
+        "//rooms",
+        "//tiled",
+        "@rattle//library/std",
+    ],
+)
