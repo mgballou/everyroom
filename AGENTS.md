@@ -1,6 +1,6 @@
 # Everyroom
 
-A room builder for tile games, written in [Rattle](https://github.com/anthropics/rattle), that gives a valid room or says it found none.
+Two builders for tile games, written in [Rattle](https://github.com/anthropics/rattle). The map builder gives a map of rooms joined by hallways or doors, and the room builder fills one room with tiles that fit. Each gives what was ordered or says it found none.
 
 - No git remote until the maintainer asks for one.
 - Code without a checked proof is called unproved, in every README, commit and report.
