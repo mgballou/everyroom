@@ -1,0 +1,42 @@
+-- Why one can walk on the tiles wherever one can walk on the map, with no word about the code. Each floor square has a
+-- tile that one can stand on, and each such tile is on floor. So each way on the map is a way on the tiles.
+
+from RattleGenerated.Prelude use ℕ, ◌<◌, ◌↔◌, ◌≡◌
+from Rattle.layouts.specs.Meaning use AllJoined, AsOrdered, Floor, FloorIsListed, Way, stay, step
+from Rattle.layouts.types use Map, Order
+from Rattle.rooms.specs.Meaning use CanStand
+from Rattle.rooms.types use Place, Room
+from Rattle.tiled.specs.Meaning use StandsOnFloor, TileWay, WalksOnTiles, go, stop
+
+-- The tile and the map agree about this square.
+abbrev pub SameAt : Map → Room → (x y : ℕ) → Type 0
+SameAt map grid x y = CanStand grid (record { x = x; y = y }) ↔ Floor map (record { x = x; y = y })
+
+-- Floor has a tile that one can stand on, since all floor is on the map.
+on_floor : (map : Map) (grid : Room) → FloorIsListed map → StandsOnFloor map grid
+    → (at : Place) → Floor map at → CanStand grid at
+on_floor map grid listed stands at floor =
+    let inside = listed.1 at floor in
+    (stands at inside.0 inside.1).1 floor
+
+-- A tile that one can stand on is on floor, since all tiles are on the map.
+to_floor : (map : Map) (grid : Room) → grid.width ≡ map.width → grid.height ≡ map.height → StandsOnFloor map grid
+    → (at : Place) → CanStand grid at → Floor map at
+to_floor map grid wide high stands at stand =
+    let (_, on_tile, _) = stand in
+    let (column, row, _) = on_tile in
+    (stands at (omega only (column, wide)) (omega only (row, high))).0 stand
+
+on_tiles : {map : Map} {grid : Room} {a b : Place}
+    → ((at : Place) → Floor map at → CanStand grid at) → Way map a b → TileWay map grid a b
+on_tiles stands (stay {a = a} floor) = stop (stands a floor)
+on_tiles stands (step {a = a} floor link way) = go (stands a floor) link (on_tiles stands way)
+
+pub walks : (order : Order) (map : Map) (grid : Room)
+    → AsOrdered order map → grid.width ≡ map.width → grid.height ≡ map.height → StandsOnFloor map grid
+    → WalksOnTiles map grid
+walks order map grid ordered wide high stands a b stand_a stand_b =
+    let listed : FloorIsListed map = ordered.0 in
+    let joined : AllJoined map = ordered.1 in
+    on_tiles (on_floor map grid listed stands)
+      (joined a b (to_floor map grid wide high stands a stand_a) (to_floor map grid wide high stands b stand_b))

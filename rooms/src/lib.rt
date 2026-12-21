@@ -1,4 +1,5 @@
-//! Says whether a room made of tiles is valid, and where one can walk in it. `is_valid` and `reachable` are the whole interface.
+//! Says whether a room made of tiles is valid, and where one can walk in it. `is_valid` and `reachable` are the whole interface
+//! for rooms. The tiled map checker also asks `is_well_formed`, `fits` and `can_stand` about a whole map of tiles.
 
 #![targets("x86_64-linux")]
 #![total]
@@ -62,7 +63,7 @@ pub fn reachable(room: &Room) -> Vec<Place>
 }
 
 /// Answers yes exactly when the grid has the right number of cells, and each names a tile of the set.
-fn is_well_formed(room: &Room) -> bool
+pub fn is_well_formed(room: &Room) -> bool
     ensures { result ≡ true ↔ specs.WellFormed room.now }
 {
     match room.width.checked_mul(room.height) {
@@ -94,7 +95,7 @@ fn tile_at(room: &Room, x: usize, y: usize) -> &Tile
 }
 
 /// Answers yes exactly when every two neighbors have the same label on the edge between them.
-fn fits(room: &Room) -> bool
+pub fn fits(room: &Room) -> bool
     requires formed { specs.WellFormed room.now }
     ensures { result ≡ true ↔ specs.Fits room.now }
 {
@@ -155,7 +156,7 @@ fn is_connected(room: &Room) -> bool
 }
 
 /// Answers yes exactly when the place is on the grid and its tile can be walked on.
-fn can_stand(room: &Room, place: Place) -> bool
+pub fn can_stand(room: &Room, place: Place) -> bool
     requires formed { specs.WellFormed room.now }
     ensures { result ≡ true ↔ specs.CanStand room.now place }
 {

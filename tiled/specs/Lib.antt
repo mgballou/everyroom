@@ -1,0 +1,6 @@
+-- `Meaning` says what a tiled map as ordered is. `Checks` is only for private functions, and a reader can skip it.
+
+pub mod Checks
+pub mod Meaning
+pub from Meaning use *
+pub use Rattle.tiled.specs.Checks as checks

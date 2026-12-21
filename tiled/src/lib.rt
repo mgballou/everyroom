@@ -1,0 +1,69 @@
+//! Says whether a map with a tile on each square is as ordered. `is_tiled` is the whole interface, and
+//! specs/Meaning.antt says what that means. Nothing here knows how the map or its tiles were made.
+//!
+//! It asks the map checker about the map, and the room checker about the tiles, as if the whole map were one room. Then
+//! it compares the two, square by square.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use layouts::{Map, Order};
+use rooms::{Place, Room};
+
+/// A map, and a tile on each of its squares.
+#[derive(Drop)]
+pub struct TiledMap {
+    pub map: Map,
+    /// The tiles, as a room as wide and as high as the map. Its `entrances` mean nothing here, and the builder leaves
+    /// them empty: the map's `start` says where one arrives.
+    pub grid: Room,
+}
+
+/// A yes means that the map is as ordered and its tiles keep their promises. It always answers: it doesn't panic, and
+/// it ends.
+pub fn is_tiled(order: &Order, tiled: &TiledMap) -> bool
+    ensures { result ≡ true → specs.TiledAsOrdered order.now tiled.now }
+{
+    layouts::is_as_ordered(order, &tiled.map)
+        && tiled.grid.width == tiled.map.width
+        && tiled.grid.height == tiled.map.height
+        && rooms::is_well_formed(&tiled.grid)
+        && rooms::fits(&tiled.grid)
+        && stands_on_floor(&tiled.map, &tiled.grid)
+        && walks_on_tiles(order, &tiled.map, &tiled.grid)
+}
+
+/// A yes means that on each square of the map, one can stand on the tile exactly where the map has floor.
+fn stands_on_floor(map: &Map, grid: &Room) -> bool
+    requires formed { specs.checks.Formed grid.now }
+    ensures { result ≡ true → specs.StandsOnFloor map.now grid.now }
+{
+    // Without this, a map of width 0 that claims a huge height would take as long as that says.
+    if map.width == 0 {
+        return true;
+    }
+    let mut y = 0;
+    while y < map.height {
+        let mut x = 0;
+        while x < map.width {
+            if rooms::can_stand(grid, Place { x, y }) != layouts::is_floor(map, Place { x, y }) {
+                return false;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    true
+}
+
+/// Says yes, always. What it adds is its proof: on a map as ordered, where one can stand on a tile exactly where there
+/// is floor, one can walk on the tiles wherever one can walk on the map.
+fn walks_on_tiles(order: &Order, map: &Map, grid: &Room) -> bool
+    requires ordered { specs.checks.MapAsOrdered order.now map.now }
+    requires wide { grid.now.width ≡ map.now.width }
+    requires high { grid.now.height ≡ map.now.height }
+    requires stands { specs.StandsOnFloor map.now grid.now }
+    ensures { specs.WalksOnTiles map.now grid.now }
+{
+    true
+}

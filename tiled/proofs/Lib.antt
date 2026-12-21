@@ -1,0 +1,25 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Walks
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.tiled.crate.needs use
+    stands_on_floor-returns-goal, stands_on_floor-returns-then-width-eq0-goal, walks_on_tiles-returns-goal
+from Rattle.tiled.crate.proofs.Walks use walks
+
+pub ruleset default_tactic = auto
+
+-- A map of width 0 has no square.
+pub stands_on_floor-returns-then-width-eq0 {𝓁} : stands_on_floor-returns-then-width-eq0-goal {𝓁}
+stands_on_floor-returns-then-width-eq0 known _ at column _ = absurd (omega only (column, known.if-width-eq0.is))
+
+-- The loop looked at each square.
+pub stands_on_floor-returns {𝓁} : stands_on_floor-returns-goal {𝓁}
+stands_on_floor-returns known _ at column row =
+    known.loop-y.invariant at.x at.y column (omega only (row, known.loop-y-test.is))
+
+pub walks_on_tiles-returns {𝓁} : walks_on_tiles-returns-goal {𝓁}
+walks_on_tiles-returns known =
+    walks known.args.order.now known.args.map.now known.args.grid.now
+      known.requires.ordered known.requires.wide known.requires.high known.requires.stands

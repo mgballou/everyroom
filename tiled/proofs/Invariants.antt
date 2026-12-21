@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ℕ, ◌-◌, ◌<◌
+from Rattle.tiled.crate.given use stands_on_floor-given
+from Rattle.tiled.crate.proofs.Walks use SameAt
+
+-- Each square of the rows before, and of this row before `x`, has been compared.
+abbrev pub stands_on_floor {𝓁} : stands_on_floor-given {𝓁, _}
+stands_on_floor = record {
+  loop-y = λ now. (x y : ℕ) → x < now.map.now.width → y < now.y → SameAt now.map.now now.grid.now x y;
+  loop-y-measure = λ now. now.map.height - now.y;
+  loop-x = λ now. (x : ℕ) → x < now.x → SameAt now.map.now now.grid.now x now.y;
+  loop-x-measure = λ now. now.map.width - now.x;
+}

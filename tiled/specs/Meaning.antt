@@ -1,0 +1,50 @@
+-- What a tiled map as ordered is: a map as ordered, with a tile on each of its squares. This file is all that has to
+-- be read, with the type `TiledMap` in src/lib.rt. It builds on two others: layouts/specs/Meaning.antt says what a map
+-- as ordered is, and rooms/specs/Meaning.antt what it means for tiles to fit and for one to stand on a tile.
+-- It says nothing of how the tiles are chosen or checked. Squares count from 0, and (0, 0) is the top left.
+--
+-- Cases that could have gone either way:
+-- * The tiles are a room of the same size as the map. Its entrances mean nothing here, since the map's start says where
+--   one arrives. So nothing is asked of them.
+-- * Nothing is asked of the labels on the outer border of the map, as for a room.
+-- * A square that is not floor needs a tile that one can't stand on. Which one is up to the tile set.
+
+from RattleGenerated.Prelude use ◌<◌, ◌↔◌, ◌≡◌, ◌⊎◌
+from Rattle.layouts.specs.Meaning use AsOrdered, Beside, Floor, ThroughDoor
+from Rattle.layouts.types use Map, Order
+from Rattle.rooms.specs.Meaning use CanStand, Fits, WellFormed
+from Rattle.rooms.types use Place, Room
+from Rattle.tiled.types use TiledMap
+
+-- On each square of the map, one can stand on the tile exactly where the map has floor. So floor has a tile one can
+-- stand on, and every other square has one that one can't.
+abbrev pub StandsOnFloor : Map → Room → Type 0
+StandsOnFloor map grid =
+    (at : Place) → at.x < map.width → at.y < map.height → (CanStand grid at ↔ Floor map at)
+
+-- A way over the tiles, on tiles that one can stand on, the first and the last too. Each step goes left, right, up or
+-- down, or in at a door of the map and out at the door that it leads to.
+pub data TileWay (map : Map) (grid : Room) : Place → Place → Type 0 where
+  stop : {a : Place} → CanStand grid a → TileWay map grid a a
+  go : {a b c : Place} → CanStand grid a → Beside a b ⊎ ThroughDoor map a b → TileWay map grid b c → TileWay map grid a c
+
+-- There is a way over the tiles from each tile that one can stand on to each other one. So one can walk on the tiles
+-- from the start to every room, and back.
+abbrev pub WalksOnTiles : Map → Room → Type 0
+WalksOnTiles map grid = (a b : Place) → CanStand grid a → CanStand grid b → TileWay map grid a b
+
+abbrev pub TiledAsOrdered : Order → TiledMap → Type 0
+TiledAsOrdered order tiled =
+    -- 1. The map keeps all of its promises.
+    AsOrdered order tiled.map
+    -- 2. Each square of the map has one tile: the grid is as wide and as high as the map, and each cell names a tile
+    --    of the set.
+    × (tiled.grid.width ≡ tiled.map.width)
+    × (tiled.grid.height ≡ tiled.map.height)
+    × WellFormed tiled.grid
+    -- 3. Each tile fits the tiles beside it, by the labels on the edges between them.
+    × Fits tiled.grid
+    -- 4. One can stand on a square's tile exactly where the map has floor.
+    × StandsOnFloor tiled.map tiled.grid
+    -- 5. One can walk on the tiles from each tile that one can stand on to each other one.
+    × WalksOnTiles tiled.map tiled.grid

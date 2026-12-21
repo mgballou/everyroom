@@ -233,7 +233,8 @@ fn in_some_door(map: &Map, at: Place) -> bool
     false
 }
 
-fn is_floor(map: &Map, at: Place) -> bool
+/// Answers yes exactly when one can stand on the square. The tiled map checker asks it too.
+pub fn is_floor(map: &Map, at: Place) -> bool
     ensures { result ≡ true ↔ specs.Floor map.now at }
 {
     in_some_room(map, at) || in_some_hall(map, at) || in_some_door(map, at)

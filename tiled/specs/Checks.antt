@@ -1,0 +1,14 @@
+-- Names that the private functions use for promises made elsewhere. To trust `is_tiled`, nobody has to read this.
+
+from Rattle.layouts.specs.Meaning use AsOrdered
+from Rattle.layouts.types use Map, Order
+from Rattle.rooms.specs.Meaning use WellFormed
+from Rattle.rooms.types use Room
+
+-- The map keeps the promises of layouts/specs/Meaning.antt.
+abbrev pub MapAsOrdered : Order → Map → Type 0
+MapAsOrdered order map = AsOrdered order map
+
+-- Each cell of the grid names a tile of the set, as rooms/specs/Meaning.antt says.
+abbrev pub Formed : Room → Type 0
+Formed grid = WellFormed grid
