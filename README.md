@@ -33,6 +33,12 @@ None of them ever panics, and each always ends.
 
 The same promises in AnTT, the language of Rattle's contracts: [maps](layouts/specs/Meaning.antt), [rooms](rooms/specs/Meaning.antt), and [what the room builder adds](builder/specs/Lib.antt). The sections below spell out each promise, and what nothing proves.
 
+## The idea: prove the checker, not the search
+
+Each builder has two parts. A search does the clever work, and nothing proves that what it finds is right. A checker is proved, and the builder starts over until the checker says yes. So a bug in the search can lose a map or a room, but it can't let a wrong one out. Rattle still proves that the search never panics and always ends.
+
+The proofs only need to say what a right answer is and how to check one. They say nothing about how the search finds it, and that keeps the project small. Other Rattle users can use the same idea for anything that is hard to make and easy to check.
+
 # The map builder
 
 ## What a map as ordered is
