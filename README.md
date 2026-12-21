@@ -15,7 +15,11 @@ There are two builders:
 
 Each one gives what was ordered or says that it found none, and a proof stands behind that. They don't work together yet: a map says where there is floor, not which tile goes there.
 
-Rattle's [README](https://github.com/anthropics/rattle#readme) has its security notes.
+Rattle's [README](https://github.com/anthropics/rattle#security-considerations) has its security notes.
+
+## What it promises
+
+Each promise is one plain sentence. A promise that anyone can read is the point: you don't need to know Rattle to see what is claimed. Rattle's README lists contracts that people can read among its [open questions](https://github.com/anthropics/rattle#open-questions).
 
 | Function | Promise |
 |---|---|
@@ -26,6 +30,8 @@ Rattle's [README](https://github.com/anthropics/rattle#readme) has its security 
 | `builder::build(order)` | Gives a room or none. A room is valid, and has exactly the width, height, tile set and entrances that were ordered |
 
 None of them ever panics, and each always ends.
+
+The same promises in AnTT, the language of Rattle's contracts: [maps](layouts/specs/Meaning.antt), [rooms](rooms/specs/Meaning.antt), and [what the room builder adds](builder/specs/Lib.antt). The sections below spell out each promise, and what nothing proves.
 
 # The map builder
 
