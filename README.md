@@ -142,7 +142,20 @@ The JSON of `build_layout` for the same order, with the same fields in the same 
 
 Step 4 is why the promises hold, so steps 2 and 3 need no proof. It gives none for a map of more than 65,536 squares, or more than 4,194,304 squares times tiles.
 
-MEASUREMENTS
+Here are 1,000 seeds of each example order with each tile set, and at most 20 retries for the tiles. A time is for a whole run of `build_tiled`, map included:
+
+| Order | Tiles | Gave a tiled map | Tiles on the first try | Most retries | Mean time | Slowest |
+|---|---|---|---|---|---|---|
+| `mine-north` | `sides` | **100%** | 100% | 0 | 11.6 ms | 29.5 ms |
+| `mine-east` | `sides` | **100%** | 100% | 0 | 11.1 ms | 20.4 ms |
+| `dungeon` | `sides` | **100%** | 100% | 0 | 12.7 ms | 18.7 ms |
+| `separate` | `sides` | **100%** | 100% | 0 | 19.1 ms | 32.6 ms |
+| `mine-north` | `plain` | 95.1% | 41.4% | 20 | 19.6 ms | 91.3 ms |
+| `mine-east` | `plain` | 96.5% | 39.5% | 20 | 19.4 ms | 87.3 ms |
+| `dungeon` | `plain` | 19.5% | 1.6% | 20 | 66.3 ms | 117.5 ms |
+| `separate` | `plain` | 0.1% | 0% | 13 | 141.9 ms | 287.1 ms |
+
+`is_tiled` turned none away: every failed try got stuck. All the tiled maps of one order and set were different, and all passed a slow check in Python that shares no code with the builder. The tile set matters most. `sides` never got stuck, since each of its tiles says which of its neighbors are floor. `plain`, the room builder's set, has no solid wall tile: each of its wall tiles carries a wall line across two edges. It often got stuck on `dungeon`, and nearly always on `separate`. We haven't measured why: about 70% of the squares of each order are wall, so that alone doesn't explain it.
 
 # The map builder
 
@@ -370,7 +383,7 @@ Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
 
    The setup and the first build take about three minutes. If the build exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
 
-4. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 45 minutes:
+4. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 70 minutes on 8 threads:
 
    ```sh
    python3 tools/compare.py 20000
