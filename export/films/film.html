@@ -1,0 +1,192 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Everyroom films</title>
+<style>body { margin: 0; overflow: hidden; background: #000 }</style>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+<script type="module">
+// Shows exported maps (.glb) under one light. Each kit is the whole map, exported on its own, and one shows at a time.
+// Nothing is built or changed here.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping; // keeps the kits' own colors, and keeps snow from burning out
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), kits = new Map();
+let map, square, camera;
+
+const SKY = { top: "#16263f", low: "#6f88a5" };
+const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 32), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color(SKY.top) }, low: { value: new THREE.Color(SKY.low) } },
+  vertexShader: "varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: "varying vec3 p; uniform vec3 top, low; void main() { float t = pow(clamp(normalize(p).y, 0.0, 1.0), 0.6); gl_FragColor = vec4(mix(low, top, t), 1.0); \n#include <colorspace_fragment>\n }",
+}));
+
+/** Sets the map. `open`: with the sky round it. */
+window.setUp = (json, open = true) => {
+  map = json;
+  if (open) scene.add(dome);
+};
+
+window.loadKit = async (id, url) => {
+  const root = (await new GLTFLoader().loadAsync(url)).scene;
+  root.updateMatrixWorld(true);
+  square = root.getObjectByName("map").userData.square;
+  for (const group of ["floor", "walls", "feet", "corners", "doorways", "jobs", "props"]) for (const node of root.getObjectByName(group)?.children ?? [])
+    node.traverse((o) => { if (o.isMesh) { o.castShadow = group !== "floor" && group !== "feet" && !node.name.startsWith("under"); o.receiveShadow = true; } });
+  kits.set(id, root);
+  scene.add(root);
+};
+
+/** Shows the whole map in this one kit. */
+window.dress = (id) => {
+  for (const [other, root] of kits) root.visible = other === id;
+  renderer.shadowMap.needsUpdate = true;
+};
+
+window.size = (width, height) => { renderer.setPixelRatio(1); renderer.setSize(width, height); };
+
+window.light = () => {
+  const [w, h] = [map.width * square, map.height * square], middle = new THREE.Vector3(w / 2, 0, h / 2);
+  scene.add(new THREE.HemisphereLight("#fff4e6", "#5a5468", 1.9));
+  const sun = new THREE.DirectionalLight("#ffe9cc", 2.6), r = Math.hypot(w, h) * 0.55;
+  sun.position.copy(middle).add(new THREE.Vector3(-0.45, 1, -0.3).multiplyScalar(Math.max(w, h)));
+  sun.target.position.copy(middle);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.normalBias = 0.06;
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 4 * r });
+  scene.add(sun, sun.target);
+  renderer.shadowMap.autoUpdate = false; // nothing moves but the camera
+  renderer.shadowMap.needsUpdate = true;
+};
+
+/** Eye level. x and y are in squares, heading in degrees from north, clockwise; lens is the upright angle of view. */
+window.eye = ({ x, y, heading }, { lens, up = 1.6, dip = 5 }) => {
+  const { width, height } = renderer.domElement;
+  camera ??= new THREE.PerspectiveCamera(lens, width / height, 0.08, 2000);
+  const a = THREE.MathUtils.degToRad(heading), d = THREE.MathUtils.degToRad(dip);
+  camera.position.set(x * square, up, y * square);
+  camera.lookAt(x * square + Math.sin(a) * 10, up - Math.tan(d) * 10, y * square - Math.cos(a) * 10);
+  dome.position.copy(camera.position);
+  renderer.render(scene, camera);
+};
+/**
+ * The whole map from the south, looking down by `tip` degrees, over nothing: only the map and its shadow are drawn.
+ * The middle of the map comes at pixel (x, y), where one square is `scale` pixels wide. A larger `far` bends less.
+ */
+window.stand = ({ tip, far, scale, x, y, width, height }) => {
+  size(width, height);
+  const a = THREE.MathUtils.degToRad(tip), away = far * square, middle = new THREE.Vector3((map.width * square) / 2, 0, (map.height * square) / 2);
+  camera = new THREE.PerspectiveCamera(2 * THREE.MathUtils.radToDeg(Math.atan((height * square) / scale / 2 / away)), width / height, away / 4, away * 3);
+  camera.position.copy(middle).add(new THREE.Vector3(0, Math.sin(a) * away, Math.cos(a) * away));
+  camera.lookAt(middle);
+  camera.updateMatrixWorld();
+  camera.projectionMatrix.elements[8] = 1 - (2 * x) / width;
+  camera.projectionMatrix.elements[9] = (2 * y) / height - 1;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  renderer.render(scene, camera);
+};
+/** The low sun of the page's first screen. `from` is where it stands, in degrees round the map from the east; `up` is how high. */
+window.lowSun = ({ sun, bright, sky, ground, soft, from, up }) => {
+  for (const old of scene.children.filter((o) => o.isLight || o.name === "sheet")) scene.remove(old);
+  const [w, h] = [map.width * square, map.height * square], middle = new THREE.Vector3(w / 2, 0, h / 2), r = Math.hypot(w, h);
+  const [turn, lift] = [from, up].map(THREE.MathUtils.degToRad), light = new THREE.DirectionalLight(sun, bright);
+  light.position.copy(middle).add(new THREE.Vector3(Math.cos(turn) * Math.cos(lift), Math.sin(lift), Math.sin(turn) * Math.cos(lift)).multiplyScalar(r));
+  light.target.position.copy(middle);
+  light.castShadow = true;
+  light.shadow.mapSize.set(8192, 8192);
+  light.shadow.normalBias = 0.05;
+  Object.assign(light.shadow.camera, { left: -r * 0.54, right: r * 0.54, top: r * 0.54, bottom: -r * 0.54, near: 1, far: r * 2.4 });
+  // The page's paper takes the shadow of the outer walls.
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, h * 2).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: "#020c1e", opacity: 0.55 }));
+  sheet.name = "sheet";
+  sheet.position.set(w / 2, -0.03, h / 2);
+  sheet.receiveShadow = true;
+  scene.add(light, light.target, new THREE.HemisphereLight(sky, ground, soft), sheet);
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+};
+/** Which of these spots of floor a wall or a prop hides from the camera. x and y are in squares. */
+window.hiddenFrom = (spots) => {
+  const root = [...kits.values()].find((r) => r.visible), ray = new THREE.Raycaster();
+  const inTheWay = ["walls", "corners", "doorways", "props"].map((name) => root.getObjectByName(name)).filter(Boolean);
+  return spots.map(([x, y]) => {
+    const to = new THREE.Vector3(x * square, 0.15, y * square), way = to.clone().sub(camera.position), long = way.length();
+    ray.set(camera.position, way.normalize());
+    ray.far = long - 0.05;
+    return ray.intersectObjects(inTheWay, true).length > 0;
+  });
+};
+/**
+ * What fills the picture at each of these places: { one, near, deep }, each a share of the picture from 0 to 1.
+ * one: the largest single surface within `close` squares. A surface is one straight run of wall with all that hangs or stands
+ *   against it, or one prop. near: all that is so close, the ground left out. deep: map that is over `away` squares off.
+ * `band` is the part of the picture's height to look at, about its middle. It swaps the materials, so film nothing after it.
+ */
+let spots;
+window.fills = (poses, view, { close, away, band = 1 }) => {
+  const { width, height } = renderer.domElement, root = [...kits.values()].find((r) => r.visible);
+  if (!spots) {
+    spots = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, samples: 0 });
+    let prop = 0;
+    const paint = (kind) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { kind: { value: kind } },
+      vertexShader: "varying vec3 p; void main() { vec4 q = modelMatrix * vec4(position, 1.0); p = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }",
+      fragmentShader: "varying vec3 p; uniform float kind; void main() { gl_FragColor = vec4(p, kind); }" });
+    for (const [group, kind] of Object.entries({ floor: 1, feet: 1, walls: 2, corners: 2, doorways: 2, jobs: 3, props: 3 })) for (const node of root.getObjectByName(group)?.children ?? []) {
+      const m = paint(node.name.startsWith("under") ? 1 : kind === 3 && !node.name.startsWith("on") ? 3 + prop++ : Math.min(kind, 2));
+      node.traverse((o) => { if (o.isMesh) o.material = m; });
+    }
+    dome.visible = false;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setClearColor(0, 0);
+  }
+  const floor = (x, y) => map.floor[y]?.[x] === ".", data = new Float32Array(width * height * 4), runs = new Map();
+  /** The run of wall that this spot belongs to: the nearest edge between floor and rock, named by the square its run begins at. */
+  const wallAt = (x, y) => {
+    const key = Math.round(x * 8) + Math.round(y * 8) * 4096;
+    if (runs.has(key)) return runs.get(key);
+    let best = [1.2, "?"];
+    for (let j = Math.floor(y) - 1; j <= y + 1; j++) for (let i = Math.floor(x) - 1; i <= x + 1; i++) if (floor(i, j))
+      for (const [dx, dy, name] of [[0, -1, "n"], [1, 0, "e"], [0, 1, "s"], [-1, 0, "w"]]) if (!floor(i + dx, j + dy)) {
+        const d = dx ? Math.hypot(x - (dx > 0 ? i + 1 : i), Math.max(j - y, 0, y - j - 1)) : Math.hypot(y - (dy > 0 ? j + 1 : j), Math.max(i - x, 0, x - i - 1));
+        if (d >= best[0]) continue;
+        let [a, b] = [i, j];
+        while (dx ? floor(a, b - 1) && !floor(a + dx, b - 1) : floor(a - 1, b) && !floor(a - 1, b + dy)) dx ? b-- : a--;
+        best = [d, name + a + "," + b];
+      }
+    runs.set(key, best[1]);
+    return best[1];
+  };
+  const [top, end] = [Math.round((height * (1 - band)) / 2), Math.round((height * (1 + band)) / 2)], all = width * (end - top);
+  return poses.map((pose) => {
+    renderer.setRenderTarget(spots);
+    eye(pose, view);
+    renderer.readRenderTargetPixels(spots, 0, 0, width, height, data);
+    renderer.setRenderTarget(null);
+    const share = new Map();
+    let near = 0, deep = 0;
+    for (let i = top * width * 4; i < end * width * 4; i += 4) {
+      const kind = Math.round(data[i + 3]);
+      if (!kind) continue;
+      const x = data[i] / square, y = data[i + 2] / square, d = Math.hypot(x - pose.x, y - pose.y);
+      if (d > away) deep++;
+      if (kind === 1 || d > close) continue;
+      near++;
+      const id = kind === 2 ? wallAt(x, y) : kind;
+      share.set(id, (share.get(id) ?? 0) + 1);
+    }
+    const [id, most] = [...share].reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0]);
+    return { one: most / all, near: near / all, deep: deep / all, id };
+  });
+};
+/** Where a spot of the map comes in the picture. x and y are in squares, and up is in meters. */
+window.where = (x, y, up = 0) => { const q = new THREE.Vector3(x * square, up, y * square).project(camera); return [((q.x + 1) / 2) * renderer.domElement.width, ((1 - q.y) / 2) * renderer.domElement.height]; };
+window.gpu = () => { const gl = renderer.getContext(), e = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER); };
+window.shot = (quality) => new Promise((done) => renderer.domElement.toBlob((b) => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(b); }, "image/jpeg", quality));
+window.info = () => ({ ...renderer.info.render });
+window.ready = true;
+</script>

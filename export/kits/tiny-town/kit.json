@@ -1,0 +1,27 @@
+{
+  "kind": "tiles",
+  "name": "Tiny Town",
+  "by": "Kenney",
+  "license": "CC0 1.0",
+  "source": "https://opengameart.org/content/tiny-town",
+  "image": "tiny-town.png",
+  "tile_size": 16,
+  "floor": {
+    "plain": [{ "tile": 0, "weight": 12 }, { "tile": 1, "weight": 4 }, { "tile": 2, "weight": 2 }]
+  },
+  "face": {
+    "plain": [{ "tile": 126, "weight": 4 }, { "tile": 125, "weight": 1 }]
+  },
+  "rock": {
+    "plain": 109,
+    "n": 97, "e": 110, "s": 121, "w": 108,
+    "ne": 98, "es": 122, "sw": 120, "nw": 96
+  },
+  "doors": {
+    "north": { "single": 43 },
+    "south": { "single": 43 },
+    "east": { "single": 43 },
+    "west": { "single": 43 }
+  },
+  "things": { "start": 83, "item": 107, "fight": 95, "boss": 57 }
+}

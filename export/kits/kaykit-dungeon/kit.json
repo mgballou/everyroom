@@ -25,5 +25,27 @@
     "item": { "file": "chest.glb" },
     "fight": { "file": "sword_shield.gltf.glb", "tip": -90, "move": [0, 0.25, 0], "scale": 1.5 },
     "boss": { "file": "sword_shield_gold.gltf.glb", "tip": -90, "move": [0, 0.25, 0], "scale": 2 }
+  },
+  "dressing": {
+    "beside_walls": {
+      "share": 0.55,
+      "parts": [
+        { "file": "barrel_small_stack.gltf.glb", "weight": 2, "move": [0, 0, -0.3] },
+        { "file": "crates_stacked.gltf.glb", "weight": 2, "scale": 0.85 },
+        { "file": "table_medium_decorated_A.gltf.glb", "weight": 2, "scale": 0.9 },
+        { "file": "barrel_large_decorated.gltf.glb", "weight": 1, "turn": "any", "scale": 0.8 },
+        { "file": "keg.gltf.glb", "weight": 1, "scale": 0.9 },
+        { "file": "box_small_decorated.gltf.glb", "weight": 1 },
+        { "file": "trunk_large_A.gltf.glb", "weight": 1 }
+      ]
+    },
+    "on_walls": {
+      "share": 0.5,
+      "parts": [
+        { "file": "banner_patternA_red.gltf.glb", "weight": 2, "move": [0, 0, -0.5], "rooms_only": true },
+        { "file": "banner_shield_blue.gltf.glb", "weight": 2, "move": [0, 0, -0.5], "rooms_only": true },
+        { "file": "torch_mounted.gltf.glb", "weight": 3, "move": [0, 2.3, 0], "rooms_only": true }
+      ]
+    }
   }
 }
