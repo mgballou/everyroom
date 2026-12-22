@@ -32,11 +32,23 @@ Build tile-game maps and rooms by writing a short text order and running a prove
 
 ## 3. Getting the binaries
 
-Download prebuilt x86-64 Linux (AVX2) binaries from GitHub Releases and verify their checksums before running:
+Work from the top folder of a checkout, since the orders, the tile sets and `export/` are in it:
 
 ```sh
-sha256sum -c SHA256SUMS
+git clone --depth 1 https://github.com/mgballou/everyroom.git && cd everyroom
 ```
+
+On x86-64 Linux with AVX2, download the programs:
+
+```sh
+curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz
+curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf everyroom-linux-x86_64.tar.gz
+export PATH="$PWD/everyroom-linux-x86_64:$PATH"
+```
+
+A program downloaded by itself needs `chmod +x`.
 
 Or build from source on a throwaway x86-64 Linux (AVX2, 16 GB RAM) or Colab High-RAM CPU machine using the official compiler artifacts (`rattle`, `checked.tar.gz`, `notices.tar.gz` from the `compiler-3237c149` release):
 
@@ -45,7 +57,7 @@ tools/setup_official.sh /content/kept
 bazel build //check_room //list_floor //build_room //build_layout //build_tiled
 ```
 
-Never run the Rattle compiler on your primary machine.
+Built programs are at `bazel-bin/NAME/NAME`. Run the Rattle compiler only on that throwaway machine. The README's "Build it yourself" has every step.
 
 ## 4. Writing an order & exit codes
 
@@ -95,17 +107,17 @@ Exit codes for `build_layout`, `build_tiled`, `build_room`, `check_room`, and `l
 Requires Node.js (tested on Node 24; zero npm dependencies in `export/src/`). Run on `build_layout` output:
 
 ```sh
-# 2D Tiled JSON (.tmj) — Tiled, or Godot with YATI (copy .tmj + sheet PNG together)
+# 2D Tiled JSON (.tmj): Godot with YATI. Nobody has opened one in the Tiled app yet (copy .tmj + sheet PNG together)
 node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj
 
-# 2D Tiled XML (.tmx) — Unity with SuperTiled2Unity (copy .tmx + sheet PNG together)
+# 2D Tiled XML (.tmx): Unity with SuperTiled2Unity (copy .tmx + sheet PNG together)
 node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmx
 
-# 3D glTF (.glb) — three.js GLTFLoader, Godot, or Unity with glTFast
+# 3D glTF (.glb): three.js GLTFLoader, Godot, or Unity with glTFast
 node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb
 ```
 
-Built-in kits live under `export/kits/` (`tiny-dungeon`, `kenney-caves`, `kenney-space`, `kaykit-dungeon`).
+Kits in `export/kits/`: for 2D `tiny-dungeon`, `kenney-caves` and `tiny-town`; for 3D `kaykit-dungeon`, `kaykit-restaurant`, `kenney-space`, `kenney-town`, `kenney-nature` and `kenney-holiday`.
 
 To bring your own art, write a `kit.json`:
 - **2D tile kit (`"kind": "tiles"`)**: set `image`, `tile_size` (and optional `margin`, `spacing`), plus `floor` (`plain`, directional edge/corner shades like `n`, `nw`, `corner nw`), `rock` (`plain`, `n`..`corner nw`), optional `face` (`plain`, `e`, `w`, `ew` — pair with `wall 2 3`), `doors` (`north`/`south`/`east`/`west` with `single`, `first`, `middle`, `last`), and `things` (`start`, `item`, `fight`, `boss`, `exit`). Entries can be tile indices, `{ "tile": N, "turn": 90, "mirror": true, "weight": W }`, or weighted arrays.

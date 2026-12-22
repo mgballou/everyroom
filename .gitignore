@@ -4,3 +4,7 @@ out/
 .assistant-channel/
 __pycache__/
 node_modules/
+# The downloaded programs, as README.md says to unpack them
+/everyroom-linux-x86_64*
+/SHA256SUMS
+/map.json
