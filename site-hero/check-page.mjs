@@ -51,7 +51,7 @@ const step = await page.evaluate(async () => {
 });
 check(step.bad.length === 0 && step.seen === 6, `each kit's button shows the spot in that kit, and its name ${JSON.stringify(step.bad)}`);
 await page.locator(".film .hold").first().click();
-await page.waitForTimeout(500);
+await page.waitForTimeout(900);
 check(String(await playing()) === "true,false" && await page.locator("#spot img").count() === 0, "its play button goes on with the walk");
 await page.locator(".film .hold").first().click();
 await page.waitForTimeout(300);

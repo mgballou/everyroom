@@ -43,14 +43,15 @@ const image = (url) => new Promise((done, fail) => {
 });
 const json = async (url) => { const answer = await fetch(url); if (!answer.ok) throw new Error(url); return answer.json(); };
 
-export async function createModel(canvas) {
+/** files: the promises of { parts, bytes }, the pieces of every 3D kit. rest: waits for a time when nothing moves. */
+export async function createModel(canvas, files, rest) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
   renderer.setClearColor(0, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
   const [parts, bytes, sheets] = await Promise.all([
-    json("kit/pieces.json"), fetch("kit/pieces.bin").then((answer) => answer.arrayBuffer()),
+    files.parts, files.bytes,
     Promise.all(TILES.map(async (name) => ({ kit: await json(`kit/${name}.json`), sheet: await image(`kit/${name}.png`) }))),
   ]);
   const loader = new TextureLoader();
@@ -63,10 +64,12 @@ export async function createModel(canvas) {
   }));
   /** Undoes the squeeze in build.mjs. */
   const wide = ([at, length, low, step]) => Float32Array.from(new Uint16Array(bytes, at, length), (v, i) => low[i % low.length] + v * step[i % low.length]);
-  const shapes = parts.map(({ position, normal, uv, index }) => ({
+  const shapes = [];
+  const shapeOf = (n, { position, normal, uv, index } = parts[n]) => (shapes[n] ??= {
     position: new BufferAttribute(wide(position), 3), normal: new BufferAttribute(new Int8Array(bytes, ...normal), 3, true),
     uv: new BufferAttribute(wide(uv), 2), index: new BufferAttribute(new Uint16Array(bytes, ...index), 1),
-  }));
+  });
+  await rest();
 
   const scene = new Scene(), camera = new Camera(), sun = new DirectionalLight(0xffffff, 3), sky = new HemisphereLight(0xffffff, 0x444444, 1.5);
   camera.matrixAutoUpdate = camera.matrixWorldAutoUpdate = false;
@@ -82,7 +85,7 @@ export async function createModel(canvas) {
   paper.receiveShadow = true;
   scene.add(paper);
 
-  let world, walls, middle, looks = [], sparing = false, odd = false;
+  let world, walls, middle, near, map, shared, looks = [], sparing = false, odd = false;
 
   /** Every tile of the 2D export that lies on the floor or its walls, as squares that can grow and shrink. */
   function tileLook(map, near, { kit, sheet }) {
@@ -202,7 +205,7 @@ export async function createModel(canvas) {
    * Every piece of a 3D export. Floor grows from the middle of its square. All else is cut off level, at a height that
    * climbs as the wave goes by, so a wall is built up from its foot and never squashed.
    */
-  function solidLook(map, near, places, light, shared) {
+  async function solidLook(map, near, places, light, shared, rest, stop, tell) {
     const group = new Group(), byPiece = new Map(), lamps = [];
     for (const place of places) byPiece.set(place[0], [...(byPiece.get(place[0]) ?? []), place]);
     for (const [n, , ...m] of places) if (parts[n].lamp) {
@@ -249,11 +252,14 @@ export async function createModel(canvas) {
       return material;
     };
     const paints = new Map(), dark = patch(new MeshDepthMaterial({ side: DoubleSide }), false, false), made = [dark];
-    let top = 0;
+    let top = 0, count = 0;
+    const free = () => { made.forEach((each) => each.dispose()); shade.texture.dispose(); };
     for (const [n, list] of byPiece) {
+      // A few pieces at a time, so that no frame waits long.
+      if (count++ % 8 === 0) { tell(count / byPiece.size); await rest(); if (stop()) return void free(); }
       const isFloor = list[0][1] === "f", key = `${parts[n].picture} ${isFloor}`;
       if (!paints.has(key)) made.push(paints.set(key, patch(new MeshLambertMaterial({ map: pictures[parts[n].picture], side: DoubleSide }), isFloor, true)).get(key));
-      const shape = new BufferGeometry(), { index, ...own } = shapes[n];
+      const shape = new BufferGeometry(), { index, ...own } = shapeOf(n);
       for (const [name, value] of Object.entries(own)) shape.setAttribute(name, value);
       shape.setIndex(index);
       const mesh = new InstancedMesh(shape, paints.get(key), list.length), far = new Float32Array(list.length);
@@ -283,7 +289,7 @@ export async function createModel(canvas) {
         // On a phone the kit that is going drops its shadows at once: the new one brings its own.
         for (const each of group.children) each.castShadow = each.userData.casts && (way > 0 || !sparing);
       },
-      free() { made.forEach((each) => each.dispose()); shade.texture.dispose(); },
+      free,
     };
   }
 
@@ -390,10 +396,10 @@ export async function createModel(canvas) {
   }
 
   return {
-    /** facts and route come from plan.js. scenes are the 3D exports of this map. wide is how wide to draw the route. */
-    // It rests between looks, so that the pen keeps moving. `stop` says whether another map has been asked for.
-    async setMap(facts, route, scenes, wide, small, rest, stop) {
-      const map = readMap(facts.map);
+    /** Starts on a map, with no kit yet. facts and route come from plan.js. wide is how wide to draw the route. */
+    begin(facts, route, wide, small) {
+      map = readMap(facts.map);
+      shared = {};
       if (sparing !== small) {
         sun.shadow.mapSize.setScalar(small ? 1536 : 2048);
         sun.shadow.map?.dispose();
@@ -401,7 +407,7 @@ export async function createModel(canvas) {
       }
       sparing = small;
       /** The walk from the start to the nearest floor, from 0 to 1. Undefined if no floor is within `reach`. */
-      const near = (x, y, reach, loose) => {
+      near = (x, y, reach, loose) => {
         const [i, j] = [Math.floor(x), Math.floor(y)];
         let best;
         for (let b = -1; b <= reach; b++) for (let a = -1; a <= 1; a++) {
@@ -411,18 +417,12 @@ export async function createModel(canvas) {
         if (best === undefined && loose) best = facts.most;
         return best === undefined ? undefined : best / facts.most;
       };
-      const made = [], shared = {}, makers = [...sheets.map((sheet) => () => tileLook(map, near, sheet)), ...scenes.map((places, i) => () => solidLook(map, near, places, LIGHTS[i], shared))];
-      for (const make of makers) {
-        made.push(make());
-        await rest();
-        if (stop()) return made.forEach((look) => look.free());
-      }
       if (world) { scene.remove(world); looks.forEach((look) => look.free()); walls.free(); }
       world = new Group();
-      looks = made;
+      looks = [];
       walls = wallsLook(map, near, small);
       // Under the way the floor is shaded, softly, so that the line stands out in torchlight and on snow.
-      world.add(ribbon(route.runs, wide * 5.6, 0.06, DARK, 0.22), ribbon(route.runs, wide * 3.8, 0.067, DARK, 0.34), ribbon(route.runs, wide * 2.1, 0.075, DARK), ribbon(route.runs, wide * 1.1, 0.085, BRIGHT), walls.mesh, ...looks.map((look) => look.group));
+      world.add(ribbon(route.runs, wide * 5.6, 0.06, DARK, 0.22), ribbon(route.runs, wide * 3.8, 0.067, DARK, 0.34), ribbon(route.runs, wide * 2.1, 0.075, DARK), ribbon(route.runs, wide * 1.1, 0.085, BRIGHT), walls.mesh);
       scene.add(world);
       const size = Math.hypot(map.width, map.height);
       paper.scale.set(map.width * 2.4, map.height * 2.4, 1);
@@ -434,20 +434,32 @@ export async function createModel(canvas) {
       box.updateProjectionMatrix();
     },
 
-    /** Draws each 3D look once where nobody sees it, one for each call, so that none stalls when its turn comes. */
-    async warm(view, place, ratio, rest) {
-      for (const each of [world, walls.mesh, paper, ...looks.map((look) => look.group)]) each.visible = true;
-      await renderer.compileAsync(scene, camera);
+    /** Builds look i. scenes are the 3D exports of this map. `stop` says whether another map has been asked for. */
+    async add(i, scenes, rest, stop, tell) {
+      const solid = isSolid(i), look = solid ? await solidLook(map, near, scenes[i - TILES.length], LIGHTS[i - TILES.length], shared, rest, stop, tell) : tileLook(map, near, sheets[i]);
+      if (!look) return;
+      if (looks[i]) { world.remove(looks[i].group); looks[i].free(); }
+      looks[i] = look;
+      look.group.visible = false;
+      world.add(look.group);
+    },
+
+    /** Draws look i once where nobody sees it, so that it doesn't stall when its turn comes. What is up must be drawn again. */
+    async warm(i, view, place, ratio, rest, stop) {
       await rest();
+      if (stop()) return;
+      // Phones that can do so build its shaders beside the page. If the 3D is taken away meanwhile, they never answer.
+      await Promise.race([renderer.compileAsync(looks[i].group, camera, scene), new Promise((done) => setTimeout(done, 4000))]);
+      await rest();
+      if (stop()) return;
       renderer.setScissorTest(true);
       renderer.setScissor(0, 0, 1, 1);
-      for (let i = 0; i < looks.length; i++) {
-        this.draw(view, place, ratio, i, looks[i].solid ? -1 : i, looks[i].solid ? 0.35 : 1);
-        await rest();
-      }
+      this.draw(view, place, ratio, i, looks[i].solid ? -1 : i, looks[i].solid ? 0.35 : 1);
       renderer.setScissorTest(false);
       renderer.clear();
     },
+
+    clear() { renderer.clear(); },
 
     /** Draws look `to` coming in over look `from`, at `p` from 0 to 1. A look of -1 is the bare plan. */
     draw(view, { left: ox, top: oy, width, height }, ratio, from, to, p) {

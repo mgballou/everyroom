@@ -20,9 +20,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   background: url("paper.png") 0 0 / 640px 640px, radial-gradient(120% 90% at 58% 38%, #194885 0%, var(--blue) 48%, #0e3061 100%);
 }
 canvas { position: absolute; left: 0; top: 0; z-index: -1; }
-#paper { z-index: -3; }
+#grid, #paper, .strips { z-index: -3; }
+.strips { position: absolute; left: 0; top: 0; }
+.strips i { position: absolute; left: 0; top: 0; width: .75px; height: 1px; background: var(--line); transform-origin: 0 0; will-change: transform; }
 #model { z-index: -2; }
-#model:not([style]) { display: none; }
+.sheet > canvas:not([style]) { display: none; }
 #ink { pointer-events: none; }
 
 header { display: flex; justify-content: space-between; align-items: center; height: 52px; font-size: 14px; letter-spacing: .04em; }
@@ -51,6 +53,7 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 .rule { position: relative; user-select: none; -webkit-user-select: none; }
 .rule-title { font-size: 17px; letter-spacing: .02em; }
 .rule-title b { font-weight: 400; color: var(--amber); }
+#wait { color: var(--amber); padding-bottom: 3px; background: linear-gradient(var(--amber), var(--amber)) 0 100% / var(--done, 0%) 2px no-repeat, linear-gradient(var(--faint), var(--faint)) 0 100% / 100% 1px no-repeat; }
 .stops { position: relative; display: flex; }
 .stops::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-bottom: 1px solid var(--line); pointer-events: none;
   background: repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 8px) 0 100% / 100% 5px no-repeat, repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 40px); }

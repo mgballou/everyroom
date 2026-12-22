@@ -3,17 +3,19 @@
 //
 // For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds. ?debug=1 shows how the last 30
 // seconds went.
-import { STRAY, clamp, drawInk, drawSheet, drawingOf, placeTags, smooth, wobble } from "./draw.js";
+import { STRAY, clamp, drawGrid, drawInk, drawSheet, drawingOf, placeTags, sidesOf, smooth, wobble } from "./draw.js";
 import { factsOf, routeOf, wayTo } from "./plan.js";
 import { FLAT, TIPPED, between, fit, isSolid, stagesOf, viewOf } from "./view.js";
 
 const $ = (id) => document.getElementById(id);
-const sheet = $("sheet"), stage = $("stage"), notes = $("notes"), canvases = { paper: $("paper"), model: $("model"), ink: $("ink") };
-const pens = { paper: canvases.paper.getContext("2d"), ink: canvases.ink.getContext("2d") };
+const sheet = $("sheet"), stage = $("stage"), notes = $("notes"), canvases = { grid: $("grid"), paper: $("paper"), model: $("model"), ink: $("ink") };
+const pens = Object.fromEntries(["grid", "paper", "ink"].map((name) => [name, canvases[name].getContext("2d")]));
 const asked = new URLSearchParams(location.search), calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // Degrees that a standing map turns: a little toward a mouse, and more when dragged.
 const LEAN = 4.5, SWING = 20;
+// The most that the clock moves in one frame, in seconds.
+const LEAP = 0.25;
 // Seconds. The plan is drawn, the way is walked to every room, and the finished drawing rests. Then comes one kit each
 // beat, and then the plan again, where the way is walked once more.
 const DRAWN = 3.3, WALK = [2.9, 5.1], TICK = 0.32, FIRST = 7.7, BEAT = 3.4, AGAIN = 6.4;
@@ -32,6 +34,11 @@ const boxOf = (element, pad = 0, a = element.getBoundingClientRect()) => {
 let seed = +(asked.get("mine") ?? (isPhone() ? 4 : 7));
 let plan, facts, route, model, mapFile, size, places, told = [], noted = true;
 let clock = 0, last, playing = !calm.matches, pick, raf = 0, stale = true, peek = 0, peekTo = 0, undo, viewNow;
+// What went wrong last, for ?debug=1. The page goes on.
+let wrong;
+const slip = (error) => { const words = `${error?.message ?? error} ${String(error?.stack).match(/[\w-]+\.js:\d+:\d+/)?.[0] ?? ""}`; if (wrong !== words) console.warn("The page goes on after:", error); wrong = words; };
+addEventListener("error", (event) => { wrong = `${event.message} ${event.filename?.split("/").pop()}:${event.lineno}:${event.colno}`; });
+addEventListener("unhandledrejection", (event) => { wrong = String(event.reason?.message ?? event.reason); });
 // The line that a finger or a mouse asks for: its points, how much of it is drawn, and how strong it is.
 const asking = { way: undefined, drawn: 0, long: 0, ink: 0, wanted: 0 };
 
@@ -42,6 +49,7 @@ const jsonOf = async (url) => { const answer = await fetch(url); if (!answer.ok)
 async function load(next) {
   mapFile = await jsonOf(`maps/mine-${next}.json`);
   seed = next;
+  built.clear();
   facts = factsOf(mapFile);
   route = routeOf(facts);
   $("title").textContent = `Mine, seed ${seed}`;
@@ -50,27 +58,72 @@ async function load(next) {
   canvases.ink.setAttribute("aria-label", `A map of ${facts.map.rooms.length} rooms, with a line from the start to every one of them.`);
   Object.assign(asking, { way: undefined, ink: 0, wanted: 0 });
   tellNotes();
-  layout();
+  layout(true);
 }
 
-async function fill() {
-  if (!model) return;
-  const mine = seed, scenes = await jsonOf(`maps/mine-${mine}-scenes.json`);
-  if (mine !== seed) return;
-  // One look at a time, between frames, while the plan is still being drawn.
-  const rest = () => new Promise((done) => setTimeout(done, 50));
-  await model.setMap(facts, route, scenes, Math.max(0.21, 2.6 / places.flat.s), isPhone(), rest, () => mine !== seed);
-  if (mine !== seed) return;
-  // The first drawing of a 3D look can stall a phone, so it is done while the finished plan rests and nothing moves.
-  while (mine === seed && playing && !pick && !undo && !asked.has("at") && clock < quietAt() && clock < FIRST) await rest();
-  if (mine !== seed) return;
-  await model.warm(viewOf(facts.map, places.look, places.tipped), size.model, Math.min(size.ratio, 2), rest);
-  if (mine !== seed) return;
-  filled = mine;
-  watcher?.say("3D ready");
-  wake();
+// The kits that are built for this map. Each is built while nothing moves, the next one to be shown first, so the pen
+// never waits for one.
+const built = new Set(), isBuilt = (look) => look < 0 || built.has(look), KITS = ROUND.length;
+let files, making, laidIn, lost = false, watcher;
+
+/** The kit that the page waits for: one that was asked for, or the next in the round once the clock has come to it. */
+function awaited() {
+  if (pick) return isBuilt(pick.to) ? undefined : pick.to;
+  return playing && clock >= limitAt(clock) - 0.001 ? nextAt(clock) : undefined;
 }
-let filled, laidIn, lost = false, watcher;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+/** Rests until nothing moves, or until the page waits for a kit. */
+async function still() {
+  await pause(20);
+  while (!frozen && awaited() === undefined && (!inSight || moves() || undo || (clock < FIRST && clock < quietAt()))) await pause(60);
+}
+
+/** Loads the 3D and builds every kit for this map. The files come while the pen draws. All work waits until it is done. */
+async function fill() {
+  const mine = seed, gone = () => mine !== seed || flat;
+  files ??= { parts: jsonOf("kit/pieces.json"), bytes: fetch("kit/pieces.bin", { priority: "low" }).then((answer) => { if (!answer.ok) throw new Error(`kit/pieces.bin: ${answer.status}`); return answer.arrayBuffer(); }) };
+  const scenes = jsonOf(`maps/mine-${mine}-scenes.json`);
+  for (const each of [files.parts, files.bytes, scenes]) each.catch(() => {});
+  await still();
+  if (gone()) return;
+  tellWait(0.05);
+  making ??= import("./model.js").then(({ createModel }) => createModel(canvases.model, files, still));
+  model = await making;
+  const places3D = await scenes;
+  if (gone()) return;
+  tellWait(0.3);
+  model.begin(facts, route, Math.max(0.21, 2.6 / places.flat.s), isPhone());
+  while (built.size < KITS) {
+    await still();
+    if (gone()) return;
+    const look = awaited() ?? ROUND.find((each) => !isBuilt(each));
+    await model.add(look, places3D, still, gone, (part) => tellWait(0.3 + 0.5 * part));
+    // A phone that has taken the 3D away gives it back, or the page goes flat.
+    while (lost && !gone()) await pause(100);
+    if (gone()) return;
+    // The first drawing of a kit is the slow one, so it is made where nobody sees it.
+    await model.warm(look, viewOf(facts.map, places.look, places.tipped), size.model, Math.min(size.ratio, 2), still, gone);
+    if (gone()) return;
+    if (lost) continue;
+    built.add(look);
+    tellWait(1);
+    if (up3D) draw();
+    wake();
+  }
+  watcher?.say("all kits built");
+}
+
+/** Says which kit the page waits for, and how much of the work on it is done. Nothing shows unless it does wait. */
+let done = 0;
+function tellWait(part = done) {
+  done = part;
+  const look = flat ? undefined : awaited(), wait = $("wait");
+  if (wait.hidden === (look !== undefined)) { wait.hidden = look === undefined; $("offer").hidden = look !== undefined; }
+  if (look === undefined) return;
+  const words = `${part < 0.3 ? "Loading" : "Building"} the ${document.querySelector(`[data-look="${look}"]`).textContent} kit`;
+  if (wait.textContent !== words) wait.textContent = words;
+  wait.style.setProperty("--done", `${Math.round(part * 100)}%`);
+}
 
 // --- What the notes say, and where they stand ---
 
@@ -177,9 +230,10 @@ function edgeOf({ left, top, right, bottom }, [x, y]) {
 
 /**
  * Finds each note a clear place on the plan near what it names. Its words keep off the walls, and its line and its loop
- * cross no room's tag, no other note and no room that it doesn't name.
+ * cross no room's tag, no other note and no room that it doesn't name. It is long work, so it stops for breath: run it
+ * to its end, or a little in each frame.
  */
-function placeNotes(view, keep, room) {
+function* placeNotes(view, keep, room) {
   const phone = plan.small, { map } = facts, pixels = (box) => {
     const [[a, b], [c, d]] = [view.at(box.x, box.y), view.at(box.x + box.width, box.y + box.height)];
     return { left: a, top: b, right: c, bottom: d };
@@ -210,10 +264,10 @@ function placeNotes(view, keep, room) {
   ].filter((side) => homes.some((each) => meets(side, each))).length > 2;
   const labels = () => plan.tags.flatMap(labelOf).map(pixels);
   /** The best place for the words of `note`, whose line ends at one of `aims`: { loop } or { room, at }. */
-  const find = (note, aims, taken, tags) => {
+  const find = function* (note, aims, taken, tags) {
     const { wide: w, high: h, past } = note.said;
     let best;
-    for (let x = room.left; x <= room.right - w - past; x += step) for (let y = room.top; y <= room.bottom - h; y += step) {
+    for (let x = room.left; x <= room.right - w - past; x += step, yield) for (let y = room.top; y <= room.bottom - h; y += step) {
       const box = { left: x - pad, top: y - pad, right: x + w + past + pad, bottom: y + h + pad };
       if (holds(box) || taken.some((each) => meets(box, each)) || shut(box)) continue;
       const middle = [x + w / 2, y + h / 2];
@@ -262,7 +316,7 @@ function placeNotes(view, keep, room) {
   };
   /** Places the notes one after the other. Each keeps off those before it, so the order matters. */
   const tagsAt = plan.tags.map((tag) => tag.at);
-  const place = (order) => {
+  const place = function* (order) {
     plan.tags.forEach((tag, i) => { tag.at = tagsAt[i]; });
     const done = [];
     let sum = 0;
@@ -273,8 +327,9 @@ function placeNotes(view, keep, room) {
       let least = Infinity, chosen;
       for (const choice of note.choices) {
         word(note, choice);
+        yield;
         const aims = aimsOf(choice)?.filter(({ loop, box }) => !loop || (!rings.some((ring) => meets(box, ring)) && !trackOf(loop).some(([a, b]) => words.some((each) => within(view.at(a, b), each, 5)))));
-        const spot = find(note, aims, taken, labels());
+        const spot = yield* find(note, aims, taken, labels());
         if (spot && spot.cost + choice.late < least) [least, note.at, chosen] = [spot.cost + choice.late, spot, choice];
       }
       if (!chosen) continue;
@@ -285,13 +340,15 @@ function placeNotes(view, keep, room) {
     return { done, sum, spots: told.map((note) => [note.at, note.at && note.said]), tags: plan.tags.map((tag) => tag.at) };
   };
   for (const note of told) note.element.hidden = false;
-  let best = place(told);
+  let best = yield* place(told);
   if (best.done.length < told.length) {
     // Another order may leave room for all. A note that finds no place even by itself is left out.
-    const [a, b, c] = told.filter((note) => best.done.includes(note) || place([note]).done.length), most = [a, b, c].filter(Boolean).length;
+    const able = [];
+    for (const note of told) if (best.done.includes(note) || (yield* place([note])).done.length) able.push(note);
+    const [a, b, c] = able, most = [a, b, c].filter(Boolean).length;
     for (const order of [[b, a, c], [c, a, b], [c, b, a], [a, c, b], [b, c, a]]) {
       if (best.done.length === most) break;
-      const tried = place(order.filter(Boolean));
+      const tried = yield* place(order.filter(Boolean));
       if (tried.done.length > best.done.length) best = tried;
     }
   }
@@ -311,7 +368,15 @@ function placeNotes(view, keep, room) {
 
 // --- Where everything goes ---
 
-function layout() {
+/** early: the pen has yet to start, so the notes, which come last, can find their places while it draws. */
+let placing;
+function placeOn(budget) {
+  const until = performance.now() + budget;
+  while (!placing.next().done) if (performance.now() > until) return;
+  placing = onPaper = undefined;
+}
+
+function layout(early) {
   if (!facts) return;
   const began = performance.now();
   const phone = isPhone(), width = sheet.clientWidth, height = sheet.clientHeight;
@@ -336,14 +401,12 @@ function layout() {
   const ratio = Math.min(devicePixelRatio || 1, phone ? 2.5 : 2);
   // The 3D canvas starts on a whole pixel, as the ink over it does, so that the two are never drawn a pixel apart.
   size = { width, height, ratio, model: phone ? { left: 0, top: Math.floor(box.top - 20), width, height: Math.ceil(box.bottom - box.top + 40) } : { left: 0, top: 0, width, height } };
-  for (const canvas of [canvases.paper, canvases.ink]) {
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-  }
-  Object.assign(canvases.model.style, { left: `${size.model.left}px`, top: `${size.model.top}px`, width: `${size.model.width}px`, height: `${size.model.height}px` });
-  placeNotes(viewOf(facts.map, FLAT, places.flat), keep, phone ? { ...room, left: 20, right: width - 20 } : room);
+  // What moves is drawn only where the map is. On a phone that is a third of the sheet. The grid lies still under it all.
+  for (const name of ["paper", "model", "ink"]) Object.assign(canvases[name].style, { left: `${size.model.left}px`, top: `${size.model.top}px`, width: `${size.model.width}px`, height: `${size.model.height}px` });
+  Object.assign(canvases.grid.style, { width: `${width}px`, height: `${height}px` });
+  onGrid = onPaper = undefined;
+  placing = placeNotes(viewOf(facts.map, FLAT, places.flat), keep, phone ? { ...room, left: 20, right: width - 20 } : room);
+  if (!early || calm.matches || asked.has("at")) placeOn(Infinity);
   moveMark(true);
   wake();
   laidIn = Math.round(performance.now() - began);
@@ -370,11 +433,20 @@ function swungTo(lean) {
 /** Which look is coming in over which, at a time. A look of -1 is the bare plan. `into` counts from the change's start. */
 function changeAt(t) {
   if (lost) return { from: -1, to: -1, p: 1, into: Infinity };
-  if (pick) return { from: pick.from, to: pick.to, p: clamp(pick.t / lengthOf(pick.from, pick.to)), into: Infinity };
+  if (pick) return { from: pick.from, to: pick.to, p: isBuilt(pick.to) ? clamp(pick.t / lengthOf(pick.from, pick.to)) : 0, into: Infinity };
   if (t < FIRST) return { from: -1, to: -1, p: 1, into: Infinity };
   const round = (t - FIRST) % CYCLE, n = Math.min(ROUND.length, Math.floor(round / BEAT)), into = round - n * BEAT;
   const from = n === 0 ? -1 : ROUND[n - 1], to = ROUND[n] ?? -1;
   return { from, to, p: clamp(into / lengthOf(from, to)), into };
+}
+
+/** The kit that comes next in the round, if any does before the plan is back. */
+const nextAt = (t) => ROUND[t < FIRST ? 0 : Math.min(ROUND.length, Math.floor(((t - FIRST) % CYCLE) / BEAT)) + 1];
+/** How far the clock may run: to just before the next kit comes in, unless that kit is built. */
+function limitAt(t) {
+  const next = nextAt(t);
+  if (next === undefined || isBuilt(next)) return Infinity;
+  return (t < FIRST ? FIRST : t + BEAT - (((t - FIRST) % CYCLE) % BEAT)) - 0.01;
 }
 
 /** How the way stands: how long it has been walked for, in seconds, and how strong it is drawn. */
@@ -405,7 +477,32 @@ function edges() {
 }
 row.addEventListener("scroll", edges, { passive: true });
 
-let shown = -1, drawnNotes = [];
+/** Gives a canvas its pixels. That wipes it, so only when they change. */
+function sharpen(canvas, width, height, ratio) {
+  const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
+  if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+}
+
+// Where the construction lines run on past the map's canvas, up and down the sheet, each is a strip that only stretches.
+const strips = sheet.insertBefore(Object.assign(document.createElement("div"), { className: "strips" }), canvases.paper);
+function runOn(view, t) {
+  const { top, height: high } = size.model, on = t > 0 && t < 1 && high < size.height, list = [];
+  if (strips.hidden !== !on) strips.hidden = !on;
+  if (!on) return;
+  const { strong, rooms } = sidesOf(view, plan, t, size.width, size.height);
+  for (const [from, to] of rooms.flatMap((sides) => sides.slice(0, 2))) {
+    const [[x, a], [, b]] = [view.at(...from), view.at(...to)];
+    list.push([x, a, top - a], [x, top + high, b - top - high]);
+  }
+  while (strips.children.length < list.length) strips.append(document.createElement("i"));
+  [...strips.children].forEach((strip, i) => {
+    const [x, y, long] = list[i] ?? [0, 0, 0];
+    strip.style.transform = `translate(${x - 0.375}px, ${y}px) scaleY(${Math.max(0, long)})`;
+    strip.style.opacity = strong;
+  });
+}
+
+let shown = -1, drawnNotes = [], onGrid, onPaper, up3D = false, slips = 0;
 function moveMark(now) {
   const button = document.querySelector(`[data-look="${shown}"]`), mark = $("mark");
   const b = mark.parentElement.getBoundingClientRect();
@@ -424,20 +521,38 @@ function draw(alone = false) {
   const change = changeAt(clock), { from, to, p } = change, map = facts.map, back = undo ? 1 - smooth(clamp(undo.t)) : 1;
   const { tip, rise, turns } = stagesOf(from, to, p), look = between(FLAT, places.look, tip);
   look.turn += peek * tip;
-  const view = viewNow = viewOf(map, look, placeAt(tip)), { ratio, width, height } = size;
+  const view = viewNow = Object.assign(viewOf(map, look, placeAt(tip)), { top: size.model.top }), { width, height } = size, moving = moves();
+  const ratio = moving ? Math.max(1, size.ratio * rough) : size.ratio, high = size.model.height;
   const walk = walkAt(clock, change), span = WALK[1] - WALK[0], front = clamp(walk.walked / span) * route.length * back;
   const ticked = (at) => (undo ? clamp((front - at) / 2) : clamp((walk.walked - (at / route.length) * span) / TICK));
-  const art = to >= 0 || (from >= 0 && p < 1) ? 1 : 0;
+  const art = to >= 0 || (from >= 0 && p < 1) ? 1 : 0, art3D = Boolean(art && model && !lost && isBuilt(from) && isBuilt(to));
   if (!alone) {
-    const bare = (from < 0 ? 1 - clamp(p * 2.5) : 0) + (to < 0 ? clamp(p * 2.5 - 1.5) : 0);
-    drawSheet(pens.paper, ratio, width, height, view, plan, Math.min(back, clamp(clock / DRAWN)), Math.min(1, bare), to < 0 || p < 1 ? Math.min(1, (to < 0 ? 1 : (1 - p) * 6), (from < 0 ? 1 : p * 6)) : 0);
-    if (model && filled === seed && !lost) model.draw(view, size.model, moves() ? Math.min(ratio, finest) : Math.min(ratio, 2), from, to, p);
+    const lies = [view.place.s, view.place.x, view.place.y, view.st, view.sr], bare = (from < 0 ? 1 - clamp(p * 2.5) : 0) + (to < 0 ? clamp(p * 2.5 - 1.5) : 0);
+    // The grid and the plan are drawn only when they change. While the map tips on a phone, the faint grid is drawn coarse.
+    const grid = [...lies, plan.small && moving && tip > 0 && (tip < 1 || Math.abs(peekTo - peek) > 0.05) ? 1 : Math.min(size.ratio, 2)], t = Math.min(back, clamp(clock / DRAWN));
+    if (onGrid !== grid.join()) {
+      sharpen(canvases.grid, width, height, grid.at(-1));
+      drawGrid(pens.grid, grid.at(-1), width, height, view);
+      onGrid = grid.join();
+    }
+    const paper = [t, Math.min(1, bare), to < 0 || p < 1 ? Math.min(1, (to < 0 ? 1 : (1 - p) * 6), (from < 0 ? 1 : p * 6)) : 0], sheetNow = [...(paper[2] ? lies : []), ...paper, ratio].join();
+    if (onPaper !== sheetNow) {
+      sharpen(canvases.paper, width, high, ratio);
+      drawSheet(pens.paper, ratio, width, height, view, plan, ...paper, high);
+      onPaper = sheetNow;
+    }
+    runOn(view, t);
+    if (art3D) {
+      // One bad frame of 3D is let go. If it keeps failing, the drawing stands on its own.
+      try { model.draw(view, size.model, moving ? Math.min(size.ratio, finest) : Math.min(size.ratio, 2), from, to, p); slips = 0; } catch (error) { slip(error); if (++slips === 3) setTimeout(goFlat); }
+    } else if (up3D && !lost) model.clear();
+    up3D = art3D;
   }
   // The notes belong to the plan. What they circled stays circled on every kit.
   const kept = clamp(back * 2 - 1), plain = kept * (from < 0 && to < 0 ? 1 : from < 0 ? 1 - clamp(p * 10) : to < 0 ? clamp(p * 5 - 4) : 0);
   if (plain > 0 && clock >= FIRST - 0.01) noted = true;
   const loops = told.filter((note) => note.at && note.turn !== undefined).length, turned = turnAt(clock, change);
-  drawnNotes = told.filter((note) => note.at).map((note) => {
+  drawnNotes = placing ? [] : told.filter((note) => note.at).map((note) => {
     const here = note.turn === undefined || loops < 2 ? 1 : note.turn === turned.now ? turned.ink : 0;
     const ink = plain * here, t = clamp((clock - note.when) / note.takes), { x, y, bend, to: target, loop, spin } = note.at, { wide: w, high: h, own: [ow, oh] } = note.said, { element } = note;
     const box = { left: x, top: y, right: x + w, bottom: y + h }, middle = [x + w / 2, y + h / 2];
@@ -459,8 +574,9 @@ function draw(alone = false) {
     return { from: target && edgeOf(box, target), to: target, bend, ink, held: noted ? kept * here : 0, n: note.n + 1, marks, loop: loop && { ...loop, turn: spin },
       drawn: !target ? 0 : loop ? clamp((t - 0.26) / 0.16) : clamp((t - 0.6) / 0.4), looped: clamp(t / 0.3), box };
   });
-  const hidden = filled !== seed ? 0 : turns ? clamp(rise * 4) : isSolid(to) ? 1 : 0;
-  drawInk(pens.ink, ratio, width, height, view, route, plan, {
+  const hidden = !art3D ? 0 : turns ? clamp(rise * 4) : isSolid(to) ? 1 : 0;
+  sharpen(canvases.ink, width, high, ratio);
+  drawInk(pens.ink, ratio, width, high, view, route, plan, {
     front, ticked, hidden, art: art * (from < 0 ? p : 1), pale: (from === 0 ? 1 - p : 0) + (to === 0 ? p : 0), way: walk.ink, asking,
   }, drawnNotes);
   showSteps(view);
@@ -473,6 +589,7 @@ function draw(alone = false) {
     for (const button of document.querySelectorAll("[data-look]")) button.setAttribute("aria-pressed", String(+button.dataset.look === up));
     moveMark(calm.matches);
   }
+  tellWait();
 }
 
 /** When the plan is finished: the last tick is made and the last note is written. */
@@ -481,7 +598,7 @@ const quietAt = () => Math.max(WALK[1] + TICK, ...told.map((note) => note.when +
 /** Whether the page moves at this time. Between two changes nothing does, and nothing is drawn. */
 function moves() {
   if (Math.abs(peekTo - peek) > 0.05 || undo) return true;
-  if (pick) return pick.t < lengthOf(pick.from, pick.to);
+  if (pick) return isBuilt(pick.to) && pick.t < lengthOf(pick.from, pick.to);
   if (clock < FIRST) return clock < quietAt();
   const { from, to, into } = changeAt(clock);
   return into < lengthOf(from, to) + (to < 0 ? 0.3 + WALK[1] - WALK[0] + TICK : 0.1);
@@ -489,7 +606,8 @@ function moves() {
 
 // If the frames come late while the 3D scene moves, it is drawn coarser until it stops. Then it is drawn sharp again.
 // Late means later than this screen's usual: a phone that saves power shows 30 frames a second whatever is drawn.
-let finest = 2, usual = Infinity, frames = [], solid = false;
+// The pen is drawn coarser too, but only below 25 frames a second, which no phone shows by choice.
+let finest = 2, rough = 1, usual = Infinity, frames = [], solid = false;
 function pace(gap, inSolid) {
   if (gap > 250) return;
   if (solid !== inSolid) [frames, solid] = [[], inSolid];
@@ -497,44 +615,61 @@ function pace(gap, inSolid) {
   if (frames.length < 12) return;
   const middle = frames.sort((a, b) => a - b)[6];
   if (inSolid && middle > Math.max(24, usual * 1.4)) finest = Math.max(1, finest * 0.8);
+  if (!inSolid && middle > 40) rough = Math.max(0.5, rough * 0.8);
   usual = Math.min(usual, middle);
   frames = [];
 }
 
+/** One frame. Whatever goes wrong in it, the next one comes. */
 function tick(now) {
   raf = 0;
-  const step = last === undefined ? 0 : Math.min(0.05, (now - last) / 1000);
+  let more = true;
+  try { more = advance(now); } catch (error) { stale = true; slip(error); }
+  if (more && !frozen && inSight && document.visibilityState === "visible") raf ||= requestAnimationFrame(tick);
+  else last = undefined;
+}
+
+/** Moves the clock on and draws what has changed. Says whether another frame is wanted. */
+function advance(now) {
+  // The clock keeps real time, so a slow phone sees fewer frames and not a slower pen. After a long stall it goes on
+  // from where it was.
+  const step = last === undefined ? 0 : clamp((now - last) / 1000 / LEAP) * LEAP;
   const before = moves(), change = clock >= FIRST || pick ? changeAt(clock) : undefined;
   if (last !== undefined && before) pace(now - last, change?.p < 1 && (isSolid(change.from) || isSolid(change.to)));
   last = now;
   if (undo) { undo.t += step / 0.75; if (undo.t >= 1) undo.done(); }
   else if (pick) {
-    pick.t += step * (pick.fast ?? 1);
+    if (isBuilt(pick.to)) pick.t += step * (pick.fast ?? 1);
     if (pick.done && pick.t >= lengthOf(pick.from, pick.to)) pick.done();
   } else if (playing) {
-    // Hold at the drawn plan until the art is here.
-    const ready = model && filled === seed;
-    clock = clock < FIRST && !ready ? Math.min(FIRST - 0.01, clock + step) : clock + step;
+    // Hold at what is up until the next kit is built.
+    clock = Math.min(limitAt(clock), clock + step);
+    if (clock >= limitAt(clock) - 0.001) tellWait();
   } else if (clock < FIRST - 0.01) clock = Math.min(FIRST - 0.01, clock + step);
+  // The first tag is written at 2 seconds, and by then every note must have its place.
+  if (placing) placeOn(clock > 1.7 || pick || undo ? Infinity : 5);
   peek += (peekTo - peek) * Math.min(1, step * 9);
   const inking = askOn(step), began = performance.now();
-  if (stale || before || moves()) { stale = false; draw(); } else if (inking) draw(true);
+  if (stale || before || moves()) { draw(); stale = false; } else if (inking) draw(true);
   watcher?.spent(performance.now() - began);
   const waiting = !playing && !pick && !undo && clock >= FIRST - 0.01;
-  if (!frozen && document.visibilityState === "visible" && inSight && (moves() || inking || (playing && !pick) || !waiting && !pick)) raf = requestAnimationFrame(tick);
-  else last = undefined;
+  return moves() || inking || (playing && !pick) || (!waiting && !pick);
 }
 
 function wake() { stale = true; if (!raf && places) raf = requestAnimationFrame(tick); }
 
 let frozen = false, inSight = true;
-new IntersectionObserver(([entry]) => { inSight = entry.isIntersecting; if (inSight) wake(); }).observe(sheet);
+// Entries can come late, and several at once, so they only say when to look. The page itself says what is in sight.
+new IntersectionObserver(() => { const { top, bottom } = sheet.getBoundingClientRect(); inSight = bottom > 0 && top < innerHeight; if (inSight) wake(); }).observe(sheet);
 document.addEventListener("visibilitychange", () => { last = undefined; wake(); });
 addEventListener("pageshow", (event) => { if (event.persisted) { last = undefined; wake(); } });
 
 /** Without 3D the drawing stands on its own. */
+let flat = false;
 function goFlat() {
+  flat = lost = true;
   model = pick = undefined;
+  canvases.model.style.visibility = "hidden";
   $("rule").hidden = true;
   sheet.classList.add("flat");
   setPlaying(false);
@@ -544,13 +679,15 @@ function goFlat() {
 // A phone that runs short of memory takes the 3D away from a page. The plan shows until it is given back.
 canvases.model.addEventListener("webglcontextlost", () => {
   lost = true;
+  up3D = false;
   watcher?.lost();
   watcher?.say("3D lost");
   canvases.model.style.visibility = "hidden";
   wake();
-  setTimeout(() => { if (lost) goFlat(); }, 6000);
+  setTimeout(() => { if (lost && !flat) goFlat(); }, 6000);
 });
 canvases.model.addEventListener("webglcontextrestored", () => {
+  if (flat) return;
   lost = false;
   watcher?.say("3D is back");
   canvases.model.style.visibility = "";
@@ -603,15 +740,9 @@ $("next").addEventListener("click", async () => {
   }
   undo = pick = undefined;
   shown = -2;
-  filled = undefined;
-  canvases.model.style.opacity = 0;
   await load(next);
-  clock = calm.matches ? FIRST - 0.01 : 0;
-  setPlaying(!calm.matches && Boolean(model));
-  await fill();
-  canvases.model.style.opacity = 1;
-  if (calm.matches && model) { pick = { from: -1, to: 2, t: 9 }; clock = FIRST; }
-  wake();
+  open();
+  await fill().catch(noModel);
 });
 
 // Point at a square, or tap one, and the way there from the start draws itself, with its steps counted.
@@ -692,7 +823,7 @@ addEventListener("resize", () => {
   // A phone's address bar changes the height alone as one scrolls. The sheet doesn't.
   if (size && size.width === sheet.clientWidth && size.height === sheet.clientHeight) return;
   cancelAnimationFrame(resized);
-  resized = requestAnimationFrame(layout);
+  resized = requestAnimationFrame(() => layout());
 });
 
 // --- Start ---
@@ -700,12 +831,13 @@ addEventListener("resize", () => {
 if (asked.has("debug")) {
   const NAMES = ["Tiny Dungeon", "Caves", "Dungeon", "Restaurant", "Holiday", "Town", "Nature"], name = (look) => NAMES[look] ?? "plan";
   watcher = (await import("./debug.js")).watch(() => {
-    if (!facts) return { phase: "opening", kind: "rest", clock, ratio: finest, ready: false, lost };
+    if (!facts) return { phase: "opening", kind: "rest", clock, ratio: finest, built: 0, kits: KITS, lost, flat, running: raf !== 0, inSight, playing, calm: calm.matches, wrong, pen: rough };
     const { from, to, p } = changeAt(clock), changing = p < 1;
     return {
       phase: changing ? `${name(from)} to ${name(to)}, ${Math.round(p * 100)}%` : clock < FIRST && !pick ? "drawing the plan" : `resting on ${name(to)}`,
       kind: asking.ink > 0 ? "asked" : changing ? "change" : moves() ? "plan" : "rest",
-      clock, ratio: finest, ready: Boolean(model) && filled === seed, lost,
+      clock, ratio: finest, built: built.size, kits: KITS, lost, flat,
+      running: raf !== 0, inSight, playing, calm: calm.matches, wrong, pen: rough,
     };
   });
 }
@@ -716,20 +848,23 @@ const fonts = Promise.race([
 ]).catch(() => {});
 await fonts;
 const inTime = !late;
-if (calm.matches) { clock = FIRST - 0.01; setPlaying(false); }
-await load(seed);
-if (!inTime) document.fonts.ready.then(layout);
-try {
-  const { createModel } = await import("./model.js");
-  model = await createModel(canvases.model);
-  await fill();
-  if (calm.matches) { pick = { from: -1, to: 2, t: 9 }; clock = FIRST; }
-} catch (error) {
-  console.warn("The page shows the drawing only.", error);
-  goFlat();
+/** Starts the drawing. With reduced motion the finished map shows at once, in its first kit as soon as that is built. */
+function open() {
+  clock = calm.matches ? (flat ? FIRST - 0.01 : FIRST) : 0;
+  if (calm.matches && !flat) pick = { from: -1, to: ROUND[0], t: 9 };
+  setPlaying(!calm.matches && !flat);
+  wake();
 }
+function noModel(error) {
+  console.warn("The page shows the drawing only.", error);
+  slip(error);
+  if (!flat) goFlat();
+}
+await load(seed);
+if (!inTime) document.fonts.ready.then(() => layout());
+open();
 if (asked.has("at")) { frozen = true; clock = +asked.get("at"); }
-wake();
+fill().catch(noModel);
 globalThis.hero = {
   /** Draws the page as it is `t` seconds after it opens, and stops the clock there. asked: a point that one taps. lean: how far it is dragged round. */
   at(t, asked, lean = 0) {
@@ -744,7 +879,7 @@ globalThis.hero = {
     Object.assign(asking, { ink: asking.wanted, drawn: asking.long });
     draw(true);
   },
-  get state() { return { seed, clock, shown, ready: filled === seed, laidIn, finest, places, notes: told.map(({ element, at }) => [[...element.children].map((span) => span.textContent).join(" / "), at]), asked: asking.way?.steps }; },
+  get state() { return { seed, clock, shown, ready: built.size === KITS && !flat, laidIn, finest, rough, places, notes: told.map(({ element, at }) => [[...element.children].map((span) => span.textContent).join(" / "), at]), asked: asking.way?.steps }; },
   /** What was drawn last, for site-hero/check.mjs. */
   get drawn() { return { facts, plan, size, view: viewNow, notes: drawnNotes, told }; },
 };

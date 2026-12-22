@@ -14,6 +14,7 @@
 </head>
 <body>
 <main class="sheet" id="sheet">
+  <canvas id="grid" aria-hidden="true"></canvas>
   <canvas id="paper" aria-hidden="true"></canvas>
   <canvas id="model" aria-hidden="true"></canvas>
   <canvas id="ink" role="img" aria-label="A map of eight rooms, with a line from the start to every one of them."></canvas>
@@ -38,7 +39,7 @@
   <div class="stage" id="stage"></div>
 
   <section class="rule" id="rule" aria-label="Show this map in another kit">
-    <p class="rule-title">Same map. Any kit. <b>2D or 3D.</b></p>
+    <p class="rule-title"><span id="offer">Same map. Any kit. <b>2D or 3D.</b></span><span id="wait" role="status" hidden></span></p>
     <div class="row" id="row"><div class="stops">
       <div class="group plan"><button data-look="-1" aria-pressed="true">Plan</button></div>
       <div class="group"><span class="kind">2D tiles</span><button data-look="0" aria-pressed="false">Tiny Dungeon</button><button data-look="1" aria-pressed="false">Caves</button></div>

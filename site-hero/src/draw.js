@@ -68,10 +68,11 @@ export function drawingOf(facts, route, small) {
   };
 }
 
-function clear(pen, ratio, width, height) {
-  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+/** `top` is how far down the page the canvas starts. All else is in the page's own pixels. */
+function clear(pen, ratio, width, height, top = 0) {
+  pen.setTransform(ratio, 0, 0, ratio, 0, -top * ratio);
   pen.globalAlpha = 1;
-  pen.clearRect(0, 0, width, height);
+  pen.clearRect(0, top, width, height);
 }
 
 function line(pen, a, b) { pen.beginPath(); pen.moveTo(...a); pen.lineTo(...b); pen.stroke(); }
@@ -112,7 +113,7 @@ function lettering(pen, ratio, view, text, x, y, size, { align = "left", up = fa
   const [p, q, r] = [view.at(x, y), up ? view.at(x, y - 1) : view.at(x + 1, y), up ? view.at(x + 1, y) : view.at(x, y + 1)];
   const k = (size / 100) * ratio;
   pen.save();
-  pen.setTransform((q[0] - p[0]) * k, (q[1] - p[1]) * k, (r[0] - p[0]) * k, (r[1] - p[1]) * k, p[0] * ratio, p[1] * ratio);
+  pen.setTransform((q[0] - p[0]) * k, (q[1] - p[1]) * k, (r[0] - p[0]) * k, (r[1] - p[1]) * k, p[0] * ratio, (p[1] - (view.top ?? 0)) * ratio);
   pen.font = "100px 'Routed Gothic', sans-serif";
   pen.textAlign = align;
   pen.textBaseline = "middle";
@@ -121,16 +122,17 @@ function lettering(pen, ratio, view, text, x, y, size, { align = "left", up = fa
   pen.restore();
 }
 
-/** t runs from 0 to 1 while the plan is drawn. seen is how strong the sizes are: they belong to the
- * bare plan. drawn is how strong the plan is: it goes once art covers it. */
-export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn) {
+/** The squares of the map that the page's edges come to: [left, right, top, bottom]. */
+function edgesOf({ under }, width, height) {
+  const ends = [under(0, 0), under(width, 0), under(0, height), under(width, height)], [xs, ys] = [0, 1].map((i) => ends.map((end) => end[i]));
+  return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(Math.round);
+}
+
+/** The grid is the map's own: one light square is one square of the map, and every tenth line is heavier. */
+export function drawGrid(pen, ratio, width, height, view) {
   clear(pen, ratio, width, height);
-  const { map } = plan, { at, under, place: { s } } = view;
-  // The grid is the map's own: one light square is one square of the map, and every tenth line is heavier.
-  const ends = [under(0, 0), under(width, 0), under(0, height), under(width, height)];
-  const [x0, x1, y0, y1] = [Math.min(...ends.map((e) => e[0])), Math.max(...ends.map((e) => e[0])), Math.min(...ends.map((e) => e[1])), Math.max(...ends.map((e) => e[1]))].map(Math.round);
-  // Further down the page, the sheet has this grid already.
-  if (!plan.clear) for (const heavy of [false, true]) {
+  const { at, place: { s } } = view, [x0, x1, y0, y1] = edgesOf(view, width, height);
+  for (const heavy of [false, true]) {
     pen.beginPath();
     for (let x = x0 - 1; x <= x1 + 1; x++) if ((x % 10 === 0) === heavy) { pen.moveTo(...at(x, y0 - 1)); pen.lineTo(...at(x, y1 + 1)); }
     for (let y = y0 - 1; y <= y1 + 1; y++) if ((y % 10 === 0) === heavy) { pen.moveTo(...at(x0 - 1, y)); pen.lineTo(...at(x1 + 1, y)); }
@@ -138,22 +140,38 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn)
     pen.strokeStyle = `rgba(${LINE}, ${heavy ? 0.17 : s < 13 ? 0.05 : 0.075})`;
     pen.stroke();
   }
+}
+
+/**
+ * Construction lines: each room's sides, run out across the page and then rubbed back to stubs. Each is [from, to] in
+ * squares, the lines that run up the page first, and `strong` is how strong they are.
+ */
+export function sidesOf(view, plan, t, width, height) {
+  const { rooms } = plan.map, [x0, x1, y0, y1] = edgesOf(view, width, height), shot = out(part(t, 0, 0.34)), rubbed = smooth(part(t, 0.5, 0.95));
+  return { strong: 0.3 - 0.06 * rubbed, rooms: rooms.map((room, i) => {
+    const mine = clamp(shot * 1.5 - (i / rooms.length) * 0.5);
+    if (mine <= 0) return [];
+    const [a, b, c, d] = [room.x, room.x + room.width, room.y, room.y + room.height];
+    const stub = 1.7, L = (v, edge, way) => { const full = v + (edge - v) * mine; return full + (v + stub * way - full) * rubbed; };
+    return [...[a, b].map((x) => [[x, L(c, y0, -1)], [x, L(d, y1, 1)]]), ...[c, d].map((y) => [[L(a, x0, -1), y], [L(b, x1, 1), y]])];
+  }) };
+}
+
+/**
+ * The plan. t runs from 0 to 1 while it is drawn. seen is how strong the sizes are: they belong to the bare plan. drawn
+ * is how strong the plan is: it goes once art covers it. width and height are the page's, and the canvas may show only
+ * `high` pixels of it, from view.top down.
+ */
+export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn, high = height) {
+  clear(pen, ratio, width, high, view.top);
+  const { map } = plan, { at, place: { s } } = view;
   if (!plan.edges || t <= 0 || drawn <= 0) return;
   pen.globalAlpha = drawn;
 
-  // Construction lines: each room's sides, run out across the sheet and then rubbed back to stubs.
-  const shot = out(part(t, 0, 0.34)), rubbed = smooth(part(t, 0.5, 0.95));
+  const { strong, rooms: sides } = sidesOf(view, plan, t, width, height);
   pen.lineWidth = 0.75;
-  map.rooms.forEach((room, i) => {
-    const mine = clamp(shot * 1.5 - (i / map.rooms.length) * 0.5);
-    if (mine <= 0) return;
-    const [a, b, c, d] = [room.x, room.x + room.width, room.y, room.y + room.height];
-    const reach = (from, edge) => from + (edge - from) * mine;
-    const stub = 1.7, L = (v, edge, way) => { const full = reach(v, edge); return full + (v + stub * way - full) * rubbed; };
-    pen.strokeStyle = `rgba(${LINE}, ${0.3 - 0.06 * rubbed})`;
-    for (const x of [a, b]) { line(pen, at(x, L(c, y0, -1)), at(x, L(d, y1, 1))); }
-    for (const y of [c, d]) { line(pen, at(L(a, x0, -1), y), at(L(b, x1, 1), y)); }
-  });
+  pen.strokeStyle = `rgba(${LINE}, ${strong})`;
+  for (const [from, to] of sides.flat()) line(pen, at(...from), at(...to));
 
   // Hatching inside the walls.
   const shaded = part(t, 0.5, 0.92);
@@ -279,7 +297,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
   const [green, blue] = [194 + 23 * art, 77 + 15 * art];
   ink = `255, ${green + (241 - green) * pale}, ${blue + (201 - blue) * pale}`;
   casing = 3 + 1.5 * pale;
-  if (!plan.clear) clear(pen, ratio, width, height);
+  if (!plan.clear) clear(pen, ratio, width, height, view.top);
   const { at, place: { s } } = view, way = strong * (1 - 0.6 * asking.ink);
   pen.lineCap = pen.lineJoin = "round";
 
