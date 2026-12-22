@@ -5,9 +5,9 @@ import { exportMap, jobSpots, zip } from "./export/src/index.js";
 
 // --- Hero Media Mode Switcher ---
 const HERO_CAPTIONS = {
-  film2d3d: "FIG. 1 — MINE NORTH SEED 4: PROVED LAYOUT JSON EXPORTED TO 2D TILED (TINY DUNGEON) AND 3D GLTF (KAYKIT DUNGEON).",
-  walk: "FIG. 1B — EYE-LEVEL WALKTHROUGH OF MINE NORTH SEED 4 IN KAYKIT DUNGEON (3D GLTF).",
-  still: "FIG. 1C — ONE MAP SIDE BY SIDE: LEFT IN 2D TINY DUNGEON (KENNEY), RIGHT IN 3D KAYKIT DUNGEON.",
+  film2d3d: "Mine 4 from one layout JSON: 2D Tiled in Kenney Tiny Dungeon and 3D glTF in KayKit Dungeon.",
+  walk: "Eye-level walkthrough of Mine 4 in KayKit Dungeon with the 2D map beside it.",
+  still: "The same Mine 4 layout side by side: 2D Tiny Dungeon on the left, 3D KayKit Dungeon on the right.",
 };
 
 const heroTabs = document.querySelectorAll("[data-hero-mode]");
@@ -38,86 +38,62 @@ heroTabs.forEach((btn) => {
   });
 });
 
-// --- Section 01: One layout, any look ---
+// --- Section 01: One layout, any look (6 distinct looks, short labels, no near-repeats) ---
 const LOOKS = [
   {
     id: "mine-4-godot",
-    label: "Mine 4 · Godot 3D (KayKit)",
-    meta: "MINE 4 · KAYKIT DUNGEON · GODOT",
+    label: "Dungeon 3D",
+    meta: "Mine 4 · Godot 3D · KayKit Dungeon",
     type: "single",
     src: "media/mine-4-godot.png",
-    caption: "FIG. 2A — MINE NORTH SEED 4 EXPORTED TO .GLB AND RENDERED IN GODOT 3D (KAYKIT DUNGEON, CC0).",
-  },
-  {
-    id: "mine-4-unity",
-    label: "Mine 4 · Unity 3D (KayKit)",
-    meta: "MINE 4 · KAYKIT DUNGEON · UNITY",
-    type: "single",
-    src: "media/mine-4-unity.png",
-    caption: "FIG. 2B — THE SAME .GLB SCENE FOR MINE NORTH SEED 4 IMPORTED INTO UNITY 3D.",
+    caption: "Mine 4 exported to .glb and opened in Godot 3D (KayKit Dungeon, CC0).",
   },
   {
     id: "mine-4-2d-unity",
-    label: "Mine 4 · Unity 2D (Tiny Dungeon)",
-    meta: "MINE 4 · TINY DUNGEON · UNITY 2D",
+    label: "Dungeon 2D",
+    meta: "Mine 4 · Unity 2D · Tiny Dungeon",
     type: "single",
     src: "media/mine-4-2d-unity.png",
-    caption: "FIG. 2C — MINE NORTH SEED 4 EXPORTED TO TILED (.TMX) WITH KENNEY TINY DUNGEON IN UNITY 2D.",
-  },
-  {
-    id: "dungeon-1-godot",
-    label: "Dungeon 1 · Godot 3D (Space)",
-    meta: "DUNGEON 1 · KENNEY SPACE · GODOT",
-    type: "single",
-    src: "media/dungeon-1-godot.png",
-    caption: "FIG. 2D — DUNGEON SEED 1 SWAPPED TO KENNEY MODULAR SPACE KIT (.GLB) IN GODOT 3D.",
+    caption: "The same Mine 4 layout exported to Tiled (.tmx) and opened in Unity 2D (Kenney Tiny Dungeon, CC0).",
   },
   {
     id: "dungeon-1-unity",
-    label: "Dungeon 1 · Unity 3D (Space)",
-    meta: "DUNGEON 1 · KENNEY SPACE · UNITY",
+    label: "Space station",
+    meta: "Dungeon 1 · Unity 3D · Kenney Space",
     type: "single",
     src: "media/dungeon-1-unity.png",
-    caption: "FIG. 2E — DUNGEON SEED 1 IN KENNEY MODULAR SPACE KIT (.GLB) IN UNITY 3D.",
+    caption: "Dungeon 1 swapped to Kenney's Modular Space Kit in Unity 3D—only the kit file changed.",
   },
   {
     id: "dungeon-3-caves",
-    label: "Dungeon 3 · Godot & Unity 2D (Caves)",
-    meta: "DUNGEON 3 · KENNEY CAVES · GODOT & UNITY",
+    label: "Caves 2D",
+    meta: "Dungeon 3 · Godot & Unity 2D · Kenney Caves",
     type: "pair",
     srcA: "media/dungeon-3-godot.png",
     capA: "Godot 2D (YATI)",
     srcB: "media/dungeon-3-unity.png",
     capB: "Unity 2D (SuperTiled2Unity)",
-    caption: "FIG. 2F — DUNGEON SEED 3 EXPORTED WITH KENNEY CAVES & DUNGEONS FOR GODOT AND UNITY 2D.",
+    caption: "Dungeon 3 with Kenney Caves & Dungeons opened in Godot and Unity 2D.",
   },
   {
     id: "separate-1-2d",
-    label: "Separate Rooms 1 · Godot & Unity 2D",
-    meta: "SEPARATE ROOMS 1 · TINY DUNGEON · 2D",
+    label: "Separate rooms",
+    meta: "Separate Rooms 1 · Godot & Unity 2D",
     type: "pair",
     srcA: "media/rooms-1-godot.png",
     capA: "Godot 2D",
     srcB: "media/rooms-1-unity.png",
     capB: "Unity 2D",
-    caption: "FIG. 2G — SEPARATE ROOMS SEED 1 WITH DOOR TRIGGERS IN GODOT AND UNITY 2D.",
-  },
-  {
-    id: "dungeon-1-sheet",
-    label: "Four Looks Contact Sheet",
-    meta: "DUNGEON 1 · 4 KITS",
-    type: "single",
-    src: "media/dungeon-1-sheet.jpg",
-    caption: "FIG. 2H — ONE PROVED DUNGEON 1 LAYOUT ACROSS TWO 2D TILE SETS AND TWO 3D PIECE KITS, ALL CC0.",
+    caption: "Separate Rooms 1 with paired door triggers opened in Godot and Unity 2D.",
   },
   {
     id: "one-room-video",
-    label: "One Room, Many Kits Film (10 s)",
-    meta: "ONE ROOM · KIT SWAP FILM",
+    label: "Kit swap film",
+    meta: "Mine 4 · Four kits · 10 s",
     type: "video",
     src: "media/one-room-many-kits-16x9.mp4",
     poster: "media/one-room-many-kits-16x9-still.jpg",
-    caption: "FIG. 2I — ONE PROVED ROOM SWAPPING LIVE BETWEEN KITS WITH ZERO CODE CHANGES.",
+    caption: "One room fading across four CC0 kits with no code changes.",
   },
 ];
 
@@ -181,27 +157,27 @@ const BUGS = {
       { cls: "dim", text: "$ python3 tools/plant_bugs.py\n== layout-hallway-too-long: off-by-one (> instead of >=)\n" },
       { cls: "dim", text: "-    if here >= longest || at.x == usize::MAX || at.y == usize::MAX {\n+    if here > longest || at.x == usize::MAX || at.y == usize::MAX {\n\n" },
       { cls: "bad", text: "error: `is_led` has goals that its tactic doesn't prove --> layouts/src/lib.rt:692:1\n" },
-      { cls: "dim", text: "unproved build: shipped a hallway one step longer than longest_hallway" },
+      { cls: "dim", text: "without the proof: shipped a hallway one step longer than ordered" },
     ],
-    summary: "The map checker lost one '=' and the search changed to match. Rattle refused the proof at compile time.",
+    summary: "The map checker lost one '=' and the search changed to match. Rattle refused the build.",
   },
   corners: {
     term: [
       { cls: "dim", text: "$ python3 tools/plant_bugs.py\n== layout-corner-walls: wall check stops early at diagonal corners\n" },
       { cls: "dim", text: "-    if at.x == to.x && at.y == to.y {\n+    if (at.x == to.x) == (at.y == to.y) {\n\n" },
       { cls: "bad", text: "error: `has_way_toward` has goals that its tactic doesn't prove --> layouts/src/lib.rt:1033:1\n" },
-      { cls: "dim", text: "unproved build: allowed thin walls where two rooms touch near a corner" },
+      { cls: "dim", text: "without the proof: left thin walls where two rooms met near a corner" },
     ],
-    summary: "The search stopped keeping walls thick at corners, and the proved wall checker refused to compile.",
+    summary: "The search stopped keeping walls thick at corners, and the wall checker refused to compile.",
   },
   skip: {
     term: [
       { cls: "dim", text: "$ python3 tools/plant_bugs.py\n== builder-skip-check: room builder bypasses rooms::is_valid\n" },
       { cls: "dim", text: "-                if rooms::is_valid(&room) {\n+                if true {\n\n" },
       { cls: "bad", text: "error: `build` has goals that its tactic doesn't prove --> builder/src/lib.rt:53:1\nopen goal: returns-then, line 73\n" },
-      { cls: "dim", text: "unproved build: shipped a room with no reachable entrance" },
+      { cls: "dim", text: "without the proof: shipped a room with no reachable entrance" },
     ],
-    summary: "Skipping the checker breaks the core invariant: Rattle stops the build before any binary is emitted.",
+    summary: "Skipping the checker breaks the contract: Rattle stops the build before any binary is emitted.",
   },
 };
 
@@ -247,6 +223,12 @@ copyAgentBtn.addEventListener("click", async () => {
 });
 
 // --- Section 02: Live Seed Workbench (2D Blueprint + 3D Three.js + Export Downloads) ---
+const ORDER_NAMES = {
+  "mine-north": "Mine",
+  dungeon: "Dungeon",
+  separate: "Separate rooms",
+};
+
 const state = {
   order: "mine-north",
   seed: 4,
@@ -306,7 +288,6 @@ function drawBlueprint2D(map) {
   const ctx = blueprintCanvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // Cyanotype background
   ctx.fillStyle = "#082042";
   ctx.fillRect(0, 0, cssW, cssH);
 
@@ -315,7 +296,7 @@ function drawBlueprint2D(map) {
   const ox = Math.round((cssW - map.width * cell) / 2);
   const oy = Math.round((cssH - map.height * cell) / 2);
 
-  // Subtle square grid
+  // Square grid
   ctx.strokeStyle = "rgba(156, 196, 255, 0.10)";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -331,13 +312,12 @@ function drawBlueprint2D(map) {
   }
   ctx.stroke();
 
-  // Outer map sheet border
   ctx.strokeStyle = "rgba(207, 227, 255, 0.42)";
   ctx.strokeRect(ox, oy, map.width * cell, map.height * cell);
 
   const isFloor = (x, y) => y >= 0 && y < map.height && x >= 0 && x < map.width && map.floor[y][x] === ".";
 
-  // Hatch rock squares bordering floor for crisp architectural contrast
+  // Hatch rock squares bordering floor
   ctx.strokeStyle = "rgba(143, 179, 230, 0.22)";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -356,7 +336,6 @@ function drawBlueprint2D(map) {
   }
   ctx.stroke();
 
-  // Fill hallways softly first, then all floor squares
   ctx.fillStyle = "rgba(116, 179, 255, 0.14)";
   for (const h of map.hallways ?? []) {
     for (const part of h.parts) {
@@ -373,7 +352,7 @@ function drawBlueprint2D(map) {
     }
   }
 
-  // Crisp drafting wall edges where floor meets rock
+  // Wall edges
   ctx.strokeStyle = "#e8f1ff";
   ctx.lineWidth = Math.max(1.2, cell * 0.14);
   ctx.lineCap = "square";
@@ -391,7 +370,7 @@ function drawBlueprint2D(map) {
   }
   ctx.stroke();
 
-  // Room outline guides (dashed) and room numbers
+  // Room guides and IDs
   ctx.save();
   ctx.setLineDash([3, 3]);
   ctx.strokeStyle = "rgba(156, 196, 255, 0.4)";
@@ -414,13 +393,11 @@ function drawBlueprint2D(map) {
   for (const door of map.doors ?? []) {
     const dx = ox + door.x * cell;
     const dy = oy + door.y * cell;
-    const dw = door.width * cell;
-    const dh = door.height * cell;
-    ctx.fillRect(dx, dy, dw, dh);
-    ctx.strokeRect(dx, dy, dw, dh);
+    ctx.fillRect(dx, dy, door.width * cell, door.height * cell);
+    ctx.strokeRect(dx, dy, door.width * cell, door.height * cell);
   }
 
-  // Paired door connection arcs (e.g. for `separate` order)
+  // Paired door arcs
   ctx.save();
   ctx.setLineDash([4, 4]);
   ctx.strokeStyle = "rgba(255, 182, 119, 0.85)";
@@ -439,28 +416,22 @@ function drawBlueprint2D(map) {
     const dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const bulge = Math.min(26, len * 0.2);
-    const cx = mx - (dy / len) * bulge;
-    const cy = my + (dx / len) * bulge;
     ctx.beginPath();
     ctx.moveTo(ax, ay);
-    ctx.quadraticCurveTo(cx, cy, bx, by);
+    ctx.quadraticCurveTo(mx - (dy / len) * bulge, my + (dx / len) * bulge, bx, by);
     ctx.stroke();
   }
   ctx.restore();
 
-  // Job markers using exact jobSpots from export/src/map.js
+  // Job markers
   const JOB_STYLE = {
     start: { letter: "S", color: "#9ef7c8" },
-    exit: { letter: "E", color: "#ff8e72" },
-    boss: { letter: "B", color: "#ff8e72" },
+    exit: { letter: "E", color: "#ff9478" },
+    boss: { letter: "B", color: "#ff9478" },
     fight: { letter: "F", color: "#ffd166" },
     item: { letter: "I", color: "#8fd3ff" },
   };
-  const wrappedMap = {
-    ...map,
-    isFloor,
-  };
-  const spots = jobSpots(wrappedMap);
+  const spots = jobSpots({ ...map, isFloor });
   const badgeR = Math.max(6, Math.min(9.5, cell * 0.72));
   ctx.font = `700 ${Math.max(8, Math.round(badgeR * 1.15))}px "DejaVu Sans Mono", monospace`;
   ctx.textAlign = "center";
@@ -480,7 +451,7 @@ function drawBlueprint2D(map) {
     ctx.fillText(st.letter, cx, cy + 0.5);
   }
 
-  // Ruler scale ticks along top and bottom scale bar
+  // Ruler scale ticks & bar
   ctx.fillStyle = "rgba(188, 214, 255, 0.75)";
   ctx.font = '10px "DejaVu Sans Mono", monospace';
   ctx.textAlign = "center";
@@ -490,8 +461,7 @@ function drawBlueprint2D(map) {
   }
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  const barSq = 5;
-  const barW = barSq * cell;
+  const barW = 5 * cell;
   const barY = cssH - 15;
   ctx.strokeStyle = "#e8f1ff";
   ctx.lineWidth = 1.4;
@@ -503,7 +473,7 @@ function drawBlueprint2D(map) {
   ctx.moveTo(ox + barW, barY - 3);
   ctx.lineTo(ox + barW, barY + 3);
   ctx.stroke();
-  ctx.fillText(`5 SQ = 10 M`, ox + barW + 8, barY - 5);
+  ctx.fillText("5 sq = 10 m", ox + barW + 8, barY - 5);
 }
 
 // 3D Three.js Scene Renderer
@@ -518,15 +488,24 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#0a2244");
-scene.fog = new THREE.Fog("#0a2244", 120, 320);
+scene.fog = new THREE.Fog("#0a2244", 180, 520);
 
 const camera = new THREE.PerspectiveCamera(34, 1, 0.5, 2000);
 const controls = new OrbitControls(camera, threeCanvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
+controls.enableDamping = false;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minDistance = 8;
-controls.maxDistance = 420;
+controls.maxDistance = 600;
+let renderQueued = false;
+function requestRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    renderer.render(scene, camera);
+  });
+}
+controls.addEventListener("change", requestRender);
 
 const hemiLight = new THREE.HemisphereLight("#fff6ea", "#2a4e84", 2.0);
 scene.add(hemiLight);
@@ -556,7 +535,9 @@ function resizeThree() {
   camera.updateProjectionMatrix();
 }
 
+// Exact projected bounding-box fit so the whole 3D map stays inside the frame at any aspect ratio
 function fitCameraToScene(root, map, square) {
+  root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const center = new THREE.Vector3();
   const size = new THREE.Vector3();
@@ -567,18 +548,63 @@ function fitCameraToScene(root, map, square) {
     box.getCenter(center);
     box.getSize(size);
   }
-  const span = Math.max(size.x, size.z, 20);
-  const dist = span * 1.15;
-  defaultTarget.copy(center).setY(Math.min(center.y, 1.5));
-  defaultCameraPos.set(
-    defaultTarget.x + dist * 0.48,
-    defaultTarget.y + dist * 0.78,
-    defaultTarget.z + dist * 0.72
-  );
-  camera.position.copy(defaultCameraPos);
+
+  const dir = new THREE.Vector3(0.45, 0.82, 0.65).normalize();
+  const corners = [
+    new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+    new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+    new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+    new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+    new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+    new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+    new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+    new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+  ];
+
+  const look = center.clone();
+  let dist = Math.max(size.x, size.z, 20) * 1.6;
+  const aim = () => {
+    camera.position.copy(look).addScaledVector(dir, dist);
+    camera.lookAt(look);
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+  };
+  aim();
+
+  // Iteratively center and zoom until all 8 corners sit cleanly within 84% of the viewport
+  for (let i = 0; i < 8; i++) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const c of corners) {
+      const p = c.clone().project(camera);
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const spanX = (maxX - minX) / 2;
+    const spanY = (maxY - minY) / 2;
+    const fill = Math.max(spanX, spanY);
+    if (fill > 0.01) {
+      dist *= fill / 0.84;
+    }
+    const offX = (minX + maxX) / 2;
+    const offY = (minY + maxY) / 2;
+    const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    look.addScaledVector(right, offX * halfH * camera.aspect * 0.5);
+    look.addScaledVector(up, offY * halfH * 0.5);
+    aim();
+  }
+
+  defaultTarget.copy(look);
+  defaultCameraPos.copy(camera.position);
   controls.target.copy(defaultTarget);
   controls.update();
 
+  const span = Math.max(size.x, size.z, 20);
+  scene.fog.near = dist * 1.3;
+  scene.fog.far = dist * 3.5;
   keyLight.position.set(defaultTarget.x - span * 0.5, span * 1.15, defaultTarget.z - span * 0.35);
   keyLight.target.position.copy(defaultTarget);
   const r = span * 0.75;
@@ -597,30 +623,25 @@ function disposeObject(obj) {
   });
 }
 
-function animate() {
-  requestAnimationFrame(animate);
-  controls.update();
-  renderer.render(scene, camera);
-}
-
 document.getElementById("reset-camera-btn").addEventListener("click", () => {
   camera.position.copy(defaultCameraPos);
   controls.target.copy(defaultTarget);
   controls.update();
+  renderer.render(scene, camera);
 });
 
 async function refreshWorkbench() {
   const seq = ++state.renderSeq;
   window.siteReady = false;
   viewerStatus.textContent = "Building .glb...";
-  planMeta.textContent = `${state.order.toUpperCase()} #${state.seed}`;
+  planMeta.textContent = `${ORDER_NAMES[state.order] ?? state.order} #${state.seed}`;
 
   try {
     const [map, kit] = await Promise.all([loadSeed(state.order, state.seed), loadKit(state.kit)]);
     if (seq !== state.renderSeq) return;
     state.currentMap = map;
 
-    witnessText.textContent = `<--- ${map.width} SQ / ${map.width * 2}.0 M WIDE × ${map.height} SQ / ${map.height * 2}.0 M HIGH · ${map.rooms.length} ROOMS · JOIN: ${map.join.toUpperCase()} --->`;
+    witnessText.textContent = `${map.width} × ${map.height} squares · ${map.rooms.length} rooms · ${map.join}`;
     drawBlueprint2D(map);
 
     const { files } = await exportMap({
@@ -657,7 +678,7 @@ async function refreshWorkbench() {
 
     const kb = (glbBytes.byteLength / 1024).toFixed(0);
     viewerStatus.textContent = `${meshCount} meshes · ${kb} KB .glb`;
-    exportMeta.textContent = `${state.order}-${state.seed} ready`;
+    exportMeta.textContent = `${ORDER_NAMES[state.order] ?? state.order} #${state.seed} ready`;
     window.lastMeshCount = meshCount;
     window.siteReady = true;
   } catch (err) {
@@ -700,7 +721,6 @@ kitChipsEl.querySelectorAll("[data-kit]").forEach((btn) => {
   });
 });
 
-// Download helper + export buttons
 function triggerDownload(filename, bytes, mime = "application/octet-stream") {
   const blob = new Blob([bytes], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -737,8 +757,11 @@ document.getElementById("download-zip-btn").addEventListener("click", async () =
 window.addEventListener("resize", () => {
   if (state.currentMap) drawBlueprint2D(state.currentMap);
   resizeThree();
+  if (activeRoot && state.currentMap) {
+    fitCameraToScene(activeRoot, state.currentMap, 2);
+  }
+  renderer.render(scene, camera);
 });
 
 resizeThree();
-animate();
 refreshWorkbench();

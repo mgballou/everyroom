@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Everyroom — Proved Map &amp; Room Builders in Rattle</title>
-  <meta name="description" content="Everyroom builds top-down maps of rooms for 2D and 3D games. A checker proved in Rattle has the last word on every map.">
+  <title>Everyroom — Map &amp; Room Builders in Rattle</title>
+  <meta name="description" content="Everyroom builds top-down maps of rooms for 2D and 3D games. A checker in Rattle has the last word on every map.">
   <script type="importmap">
     {
       "imports": {
@@ -16,18 +16,15 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Outer Architectural Blueprint Sheet Frame -->
   <div class="drafting-sheet">
-    <!-- Top Zone Coordinate Rail (A .. F) -->
+    <!-- Desktop Architectural Sheet Frame & Coordinate Rails (hidden on phone) -->
     <div class="zone-rail-top" aria-hidden="true">
       <span class="rail-corner">+</span>
       <div class="zone-cells">
-        <span>ZONE A</span><span>ZONE B</span><span>ZONE C</span><span>ZONE D</span><span>ZONE E</span><span>ZONE F</span>
+        <span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span>
       </div>
       <span class="rail-corner">+</span>
     </div>
-
-    <!-- Left & Right Coordinate Rails (01 .. 08) -->
     <div class="zone-rail-side zone-rail-left" aria-hidden="true">
       <span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span>08</span>
     </div>
@@ -35,7 +32,6 @@
       <span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span>08</span>
     </div>
 
-    <!-- Corner Registration Crosshairs -->
     <svg class="reg-mark reg-tl" viewBox="0 0 28 28" aria-hidden="true">
       <circle cx="14" cy="14" r="9" fill="none" stroke="currentColor" stroke-width="1"/>
       <path d="M14 1v26M1 14h26" stroke="currentColor" stroke-width="1"/>
@@ -44,22 +40,11 @@
       <circle cx="14" cy="14" r="9" fill="none" stroke="currentColor" stroke-width="1"/>
       <path d="M14 1v26M1 14h26" stroke="currentColor" stroke-width="1"/>
     </svg>
-    <svg class="reg-mark reg-bl" viewBox="0 0 28 28" aria-hidden="true">
-      <circle cx="14" cy="14" r="9" fill="none" stroke="currentColor" stroke-width="1"/>
-      <path d="M14 1v26M1 14h26" stroke="currentColor" stroke-width="1"/>
-    </svg>
-    <svg class="reg-mark reg-br" viewBox="0 0 28 28" aria-hidden="true">
-      <circle cx="14" cy="14" r="9" fill="none" stroke="currentColor" stroke-width="1"/>
-      <path d="M14 1v26M1 14h26" stroke="currentColor" stroke-width="1"/>
-    </svg>
 
-    <!-- Navigation Header -->
+    <!-- Header -->
     <header class="nav">
-      <div class="sheet-col navrow">
-        <a class="logo" href="#top">
-          <span class="logo-box">Everyroom</span>
-          <span class="logo-rev">REV. B / UNPROVED SITE</span>
-        </a>
+      <div class="sheet-wide navrow">
+        <a class="logo" href="#top">Everyroom</a>
         <nav aria-label="Primary">
           <a href="#one-layout">Looks</a>
           <a href="#try-a-seed">Try a seed</a>
@@ -71,28 +56,16 @@
     </header>
 
     <main id="top" class="sheet-main">
-      <!-- HERO SECTION -->
-      <section class="sheet-col hero">
-        <!-- Title Block Strip -->
-        <div class="title-block" aria-label="Drafting Title Block">
-          <div class="tb-cell"><span class="tb-k">DWG</span><span class="tb-v">EVERYROOM</span></div>
-          <div class="tb-cell"><span class="tb-k">VERIFIED BY</span><span class="tb-v">RATTLE 3237c149</span></div>
-          <div class="tb-cell"><span class="tb-k">SCALE</span><span class="tb-v">1 SQ = 2.0 M</span></div>
-          <div class="tb-cell tb-wide"><span class="tb-k">BOUNDARY</span><span class="tb-v">CHECKERS PROVED / EXPORTERS UNPROVED</span></div>
+      <!-- HERO: Name -> Headline -> Film -> One paragraph -> Two buttons -->
+      <section class="hero">
+        <div class="sheet-text">
+          <p class="kicker">Three builders for tile games, written in Rattle</p>
+          <h1>Every room, as ordered.</h1>
         </div>
 
-        <p class="kicker">Three builders for tile games, written in Rattle</p>
-        <h1>Every room, as ordered.</h1>
-        <p class="lede">Everyroom builds top-down maps of rooms for 2D and 3D games. A checker proved in Rattle has the last word on every map.</p>
-
-        <div class="ctas">
-          <a class="btn primary" href="#get-it">Get it on GitHub</a>
-          <a class="btn" href="#try-a-seed">Try a seed live</a>
-        </div>
-
-        <div class="annotated-stage">
-          <!-- Margin Note 1: Hero Right Gutter -->
-          <aside class="margin-note note-hero chalk" aria-label="Drafting margin note">
+        <div class="sheet-wide annotated-stage hero-stage">
+          <!-- Desktop-only edge note -->
+          <aside class="margin-note edge-only note-hero chalk" aria-label="Drafting margin note">
             <div class="oval-wrap">
               <svg class="scribble scribble-oval" viewBox="0 0 200 112" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M12 54 C9 16, 62 6, 138 9 C186 12, 194 60, 174 88 C144 106, 36 105, 15 84 C6 73, 10 34, 28 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -100,77 +73,77 @@
               </svg>
               <p class="hand-text">one layout JSON<br>&rarr; 2D Tiled &amp;<br>3D glTF</p>
             </div>
-            <svg class="scribble scribble-arrow-hero" viewBox="0 0 96 64" aria-hidden="true">
-              <path d="M84 10 C64 20, 48 44, 10 47" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              <path d="M82 13 C62 23, 47 45, 13 48" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.6" stroke-linecap="round"/>
-              <path d="M22 37 L8 47 L23 55" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <svg class="scribble scribble-arrow-hero" viewBox="0 0 92 56" aria-hidden="true">
+              <path d="M82 8 C62 18, 46 40, 10 43" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M22 33 L8 43 L23 51" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </aside>
 
-          <!-- Hero Media Viewer -->
           <div class="frame media-frame" id="hero-viewer">
-            <div class="plate-bar">
-              <span class="plate-id">PLATE 00 // PIPELINE</span>
-              <div class="mode-tabs" role="tablist" aria-label="Hero media view">
-                <button type="button" class="tab-btn on" role="tab" aria-selected="true" data-hero-mode="film2d3d">2D &rarr; 3D Film (9 s)</button>
-                <button type="button" class="tab-btn" role="tab" aria-selected="false" data-hero-mode="walk">Eye-Level Walk (17 s)</button>
-                <button type="button" class="tab-btn" role="tab" aria-selected="false" data-hero-mode="still">2D &amp; 3D Still</button>
-              </div>
+            <div class="mode-tabs swipe-row" role="tablist" aria-label="Hero media view">
+              <button type="button" class="tab-btn on" role="tab" aria-selected="true" data-hero-mode="film2d3d">2D to 3D</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-hero-mode="walk">Walk through it</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-hero-mode="still">Side by side</button>
             </div>
 
-            <div class="media-stage">
-              <video id="hero-video-film" class="hero-media active" autoplay loop muted playsinline poster="media/mine-4-both.png" preload="metadata">
+            <div class="media-stage hero-crop-stage">
+              <video id="hero-video-film" class="hero-media hero-crop-video active" autoplay loop muted playsinline poster="media/mine-4-both.png" preload="metadata">
                 <source src="media/from-2d-to-3d-16x9.mp4" type="video/mp4">
               </video>
               <video id="hero-video-walk" class="hero-media" loop muted playsinline controls poster="media/mine-4-walk-still.jpg" preload="none">
                 <source src="media/mine-4-walk.mp4" type="video/mp4">
               </video>
-              <img id="hero-img-still" class="hero-media" src="media/mine-4-both.png" alt="Mine 4 rendered side by side in 2D Tiny Dungeon tiles and 3D KayKit Dungeon glTF">
+              <img id="hero-img-still" class="hero-media hero-still" src="media/mine-4-both.png" alt="Mine 4 rendered side by side in 2D Tiny Dungeon tiles and 3D KayKit Dungeon glTF">
             </div>
 
             <p class="figcaption" id="hero-caption">
-              FIG. 1 &mdash; MINE NORTH SEED 4: PROVED LAYOUT JSON EXPORTED TO 2D TILED (TINY DUNGEON) AND 3D GLTF (KAYKIT DUNGEON).
+              Mine 4 from one layout JSON: 2D Tiled in Kenney Tiny Dungeon and 3D glTF in KayKit Dungeon.
             </p>
+          </div>
+        </div>
+
+        <div class="sheet-text hero-copy">
+          <p class="lede">Everyroom builds top-down maps of rooms for 2D and 3D games. A checker in Rattle has the last word on every map.</p>
+          <div class="ctas">
+            <a class="btn primary" href="#get-it">Get it on GitHub</a>
+            <a class="btn" href="#try-a-seed">Try a seed live</a>
           </div>
         </div>
       </section>
 
       <!-- SECTION 01: ONE LAYOUT, ANY LOOK -->
-      <section class="sheet-col section" id="one-layout">
-        <div class="sec-head">
+      <section class="section" id="one-layout">
+        <div class="sheet-text">
           <h2><span class="sec-num">&sect; 01</span> One layout, any look</h2>
-          <span class="sec-tag">CC0 ART KITS // ZERO CODE CHANGES</span>
+          <p class="sec-lede">Order the rooms once. Export the same layout to Tiled, Godot, Unity or three.js, using any 2D tile sheet or 3D piece kit.</p>
         </div>
-        <p class="sec-lede">Order the rooms once. Export the same proved JSON to Tiled, Godot, Unity or three.js, using any 2D tile sheet or 3D piece kit.</p>
 
-        <div class="annotated-stage">
-          <!-- Margin Note 2: Section 01 Left Gutter -->
-          <aside class="margin-note note-s1 amber" aria-label="Drafting margin note">
-            <svg class="scribble scribble-bracket" viewBox="0 0 36 120" aria-hidden="true">
-              <path d="M26 6 C14 10, 17 44, 15 54 C13 60, 7 61, 4 61 C10 62, 14 66, 15 74 C16 86, 12 108, 26 115" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              <path d="M28 8 C17 13, 19 45, 17 55" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" stroke-linecap="round"/>
+        <div class="sheet-wide annotated-stage">
+          <!-- Desktop-only edge note -->
+          <aside class="margin-note edge-only note-s1 amber" aria-label="Drafting margin note">
+            <svg class="scribble scribble-bracket" viewBox="0 0 36 116" aria-hidden="true">
+              <path d="M26 6 C14 10, 17 44, 15 54 C13 60, 7 61, 4 61 C10 62, 14 66, 15 74 C16 86, 12 104, 26 111" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             </svg>
-            <p class="hand-text">swap <code>kit.json</code> &mdash;<br>zero code changes<br>(all CC0)</p>
+            <p class="hand-text">swap <code>kit.json</code> &mdash;<br>no code changes<br>(all CC0)</p>
           </aside>
 
           <div class="frame">
-            <div class="plate-bar">
-              <span class="plate-id" id="look-plate-id">PLATE 01A // ENGINE RENDER</span>
-              <span class="plate-meta" id="look-plate-meta">MINE 4 &middot; KAYKIT DUNGEON</span>
+            <div class="look-head">
+              <span class="plate-meta" id="look-plate-meta">Mine 4 &middot; Godot 3D</span>
             </div>
 
-            <div class="chip-bar" id="look-chips" role="tablist" aria-label="Engine render gallery"></div>
+            <div class="chip-bar swipe-row" id="look-chips" role="tablist" aria-label="Engine render gallery"></div>
 
             <div class="look-stage" id="look-stage">
               <img id="look-img-single" class="look-img" src="media/mine-4-godot.png" alt="Mine 4 in Godot 3D using KayKit Dungeon">
               <div id="look-pair" class="look-pair hidden">
                 <figure class="pair-pane">
                   <img id="look-img-a" src="media/dungeon-3-godot.png" alt="Godot 2D render">
-                  <figcaption id="look-cap-a">Godot</figcaption>
+                  <figcaption id="look-cap-a">Godot 2D</figcaption>
                 </figure>
                 <figure class="pair-pane">
                   <img id="look-img-b" src="media/dungeon-3-unity.png" alt="Unity 2D render">
-                  <figcaption id="look-cap-b">Unity</figcaption>
+                  <figcaption id="look-cap-b">Unity 2D</figcaption>
                 </figure>
               </div>
               <video id="look-video" class="look-video hidden" loop muted playsinline controls poster="media/one-room-many-kits-16x9-still.jpg" preload="none">
@@ -179,32 +152,50 @@
             </div>
 
             <p class="figcaption" id="look-caption">
-              FIG. 2 &mdash; MINE NORTH SEED 4 EXPORTED TO .GLB AND IMPORTED DIRECTLY INTO GODOT 3D.
+              Mine 4 exported to .glb and opened in Godot 3D (KayKit Dungeon, CC0).
             </p>
           </div>
         </div>
       </section>
 
       <!-- SECTION 02: TRY A SEED -->
-      <section class="sheet-col section" id="try-a-seed">
-        <div class="sec-head">
+      <section class="section" id="try-a-seed">
+        <div class="sheet-text">
           <h2><span class="sec-num">&sect; 02</span> Try a seed</h2>
-          <span class="sec-tag">LIVE 2D BLUEPRINT + BROWSER 3D GLTF</span>
-        </div>
-        <p class="sec-lede">Pick any pre-built layout seed and swap between 3D kits. The 2D plan on the left is drawn directly from the proved JSON; the 3D scene on the right is assembled live in your browser via <code>exportMap</code> and rendered in three.js.</p>
-
-        <!-- Dimension Witness Line -->
-        <div class="witness-line" aria-live="polite">
-          <span class="wl-tick">|</span>
-          <span class="wl-rule"></span>
-          <span class="wl-label" id="seed-witness-text">&lt;--- 37 SQ / 74.0 M WIDE &times; 39 SQ / 78.0 M HIGH &middot; 8 ROOMS &middot; JOIN: HALLWAYS ---&gt;</span>
-          <span class="wl-rule"></span>
-          <span class="wl-tick">|</span>
+          <p class="sec-lede">Pick any saved layout seed and swap between 3D kits. The 2D plan is drawn straight from the map JSON; the 3D view is built live in your browser with <code>exportMap</code> and rendered in three.js.</p>
         </div>
 
-        <div class="annotated-stage">
-          <!-- Margin Note 3A: Left Gutter Redline Strike-through -->
-          <aside class="margin-note note-s2-left redline" aria-label="Drafting redline note">
+        <!-- Phone scribble break #1: larger hand-drawn note with curved arrow landing onto the seed workbench -->
+        <div class="phone-scribble redline" aria-label="Drafting redline note">
+          <div class="phone-scribble-copy">
+            <span class="strike-wrap">
+              39-step hall
+              <svg class="scribble-strike" viewBox="0 0 130 22" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M3 14 C36 9, 86 12, 127 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                <path d="M6 17 C45 11, 90 13, 124 11" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.7" stroke-linecap="round"/>
+              </svg>
+            </span>
+            too long &mdash; capped at <code>longest_hallway 12</code>
+          </div>
+          <svg class="phone-arrow" viewBox="0 0 120 44" aria-hidden="true">
+            <path d="M18 4 C26 22, 54 26, 76 38" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M64 38 L78 40 L74 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+
+        <div class="sheet-wide">
+          <div class="witness-line" aria-live="polite">
+            <span class="wl-tick">|</span>
+            <span class="wl-rule"></span>
+            <span class="wl-label" id="seed-witness-text">37 &times; 39 squares &middot; 8 rooms &middot; hallways</span>
+            <span class="wl-rule"></span>
+            <span class="wl-tick">|</span>
+          </div>
+        </div>
+
+        <div class="sheet-wide annotated-stage">
+          <!-- Desktop-only edge notes -->
+          <aside class="margin-note edge-only note-s2-left redline" aria-label="Drafting redline note">
             <p class="hand-text">
               <span class="strike-wrap">
                 39-step hall
@@ -217,8 +208,7 @@
             </p>
           </aside>
 
-          <!-- Margin Note 3B: Right Gutter Chalk Note -->
-          <aside class="margin-note note-s2-right chalk" aria-label="Drafting chalk note">
+          <aside class="margin-note edge-only note-s2-right chalk" aria-label="Drafting chalk note">
             <svg class="scribble scribble-arrow-s2" viewBox="0 0 88 54" aria-hidden="true">
               <path d="M74 12 C56 32, 32 38, 10 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
               <path d="M22 22 L8 30 L19 41" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -227,86 +217,98 @@
           </aside>
 
           <div class="seed-workbench frame">
-            <!-- Control Bar -->
             <div class="seed-controls">
               <div class="ctrl-group">
                 <span class="ctrl-label">Order</span>
-                <div class="chip-bar" id="order-chips">
-                  <button type="button" class="chip on" data-order="mine-north">mine-north</button>
-                  <button type="button" class="chip" data-order="dungeon">dungeon</button>
-                  <button type="button" class="chip" data-order="separate">separate</button>
+                <div class="chip-bar swipe-row" id="order-chips">
+                  <button type="button" class="chip on" data-order="mine-north">Mine</button>
+                  <button type="button" class="chip" data-order="dungeon">Dungeon</button>
+                  <button type="button" class="chip" data-order="separate">Separate rooms</button>
                 </div>
               </div>
 
               <div class="ctrl-group">
                 <span class="ctrl-label">Seed</span>
-                <div class="chip-bar" id="seed-chips"></div>
+                <div class="chip-bar swipe-row" id="seed-chips"></div>
               </div>
 
               <div class="ctrl-group">
-                <span class="ctrl-label">3D Kit</span>
-                <div class="chip-bar" id="kit-chips">
+                <span class="ctrl-label">3D kit</span>
+                <div class="chip-bar swipe-row" id="kit-chips">
                   <button type="button" class="chip on" data-kit="kaykit-dungeon">KayKit Dungeon</button>
-                  <button type="button" class="chip" data-kit="kenney-space">Kenney Space Station</button>
+                  <button type="button" class="chip" data-kit="kenney-space">Space Station</button>
                 </div>
               </div>
             </div>
 
-            <!-- Dual Canvases -->
             <div class="two viewer-grid">
               <div class="canvas-pane">
                 <div class="pane-head">
-                  <span>2D DRAFTING PLAN (PROVED JSON)</span>
-                  <span class="pane-sub" id="plan-meta">MINE-NORTH #4</span>
+                  <span>2D drafting plan</span>
+                  <span class="pane-sub" id="plan-meta">Mine #4</span>
                 </div>
                 <div class="canvas-box">
                   <canvas id="blueprint-canvas" aria-label="2D architectural blueprint of selected map seed"></canvas>
                 </div>
                 <div class="plan-legend" aria-hidden="true">
                   <span><i class="lg-dot lg-start"></i>S Start</span>
-                  <span><i class="lg-dot lg-end"></i>E/B Exit/Boss</span>
+                  <span><i class="lg-dot lg-end"></i>E/B Exit or boss</span>
                   <span><i class="lg-dot lg-fight"></i>F Fight</span>
                   <span><i class="lg-dot lg-item"></i>I Item</span>
-                  <span><i class="lg-door"></i>Door / Link</span>
+                  <span><i class="lg-door"></i>Door</span>
                 </div>
               </div>
 
               <div class="canvas-pane">
                 <div class="pane-head">
-                  <span>3D VIEWER (UNPROVED JS &rarr; THREE.JS)</span>
+                  <span>3D scene (three.js)</span>
                   <button type="button" class="mini-btn" id="reset-camera-btn">Reset view</button>
                 </div>
                 <div class="canvas-box canvas-3d-box">
                   <canvas id="three-canvas" aria-label="Interactive 3D view of selected map seed"></canvas>
                   <div class="viewer-status" id="viewer-status">Building .glb...</div>
-                  <div class="viewer-hint">Drag to orbit &middot; Scroll to zoom &middot; Right-drag to pan</div>
+                  <div class="viewer-hint">Drag to orbit &middot; Scroll to zoom</div>
                 </div>
                 <div class="export-bar">
-                  <button type="button" class="btn primary small-btn" id="download-glb-btn">Download .glb (3D)</button>
-                  <button type="button" class="btn small-btn" id="download-zip-btn">Download .tmj + sheet (.zip)</button>
+                  <button type="button" class="btn primary small-btn" id="download-glb-btn">Download .glb</button>
+                  <button type="button" class="btn small-btn" id="download-zip-btn">Download .tmj (.zip)</button>
                   <span class="export-meta" id="export-meta">Ready</span>
                 </div>
               </div>
             </div>
 
             <p class="honest-note">
-              Every map here was built ahead of time by the proved Rattle builder. Your browser only views and exports the saved JSON (exporters are unproved).
+              Every map here was built ahead of time on Linux; your browser only draws and exports the saved JSON.
             </p>
           </div>
         </div>
       </section>
 
-      <!-- SECTION 03: WHAT IT PROMISES & BUGS THE BUILD REFUSED -->
-      <section class="sheet-col section" id="promises">
-        <div class="sec-head">
-          <h2><span class="sec-num">&sect; 03</span> What it promises &amp; bugs refused</h2>
-          <span class="sec-tag">PROVE THE CHECKER, NOT THE SEARCH</span>
+      <!-- SECTION 03: WHAT IT PROMISES & BUGS REFUSED -->
+      <section class="section" id="promises">
+        <div class="sheet-text">
+          <h2><span class="sec-num">&sect; 03</span> What it promises</h2>
+          <p class="sec-lede">Each builder splits into a search and a checker that Rattle has <strong>proved</strong> against the spec. The builder starts over until the checker says yes &mdash; so a search bug can lose a seed, never ship a broken map.</p>
         </div>
-        <p class="sec-lede">Each builder splits into an unproved search and a proved checker. The builder starts over until the checker says yes &mdash; so a search bug can lose a seed, never ship a broken map.</p>
 
-        <div class="annotated-stage">
-          <!-- Margin Note 4: Right Gutter -->
-          <aside class="margin-note note-s3 chalk" aria-label="Drafting margin note">
+        <!-- Phone scribble break #2: larger chalk scribble with downward arrow onto the planted bugs box -->
+        <div class="phone-scribble chalk" aria-label="Drafting chalk note">
+          <div class="phone-scribble-copy">
+            prove the checker, not the search
+            <svg class="scribble scribble-underline" viewBox="0 0 180 18" aria-hidden="true">
+              <path d="M4 7 Q 38 2, 72 7 T 140 6 T 176 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M10 13 Q 44 9, 78 13 T 146 12 T 172 13" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <svg class="phone-arrow" viewBox="0 0 120 44" aria-hidden="true">
+            <path d="M92 4 C86 22, 62 28, 44 38" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M56 39 L42 39 L47 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+
+        <div class="sheet-wide annotated-stage">
+          <!-- Desktop-only edge note -->
+          <aside class="margin-note edge-only note-s3 chalk" aria-label="Drafting margin note">
             <p class="hand-text">prove the checker,<br>not the search</p>
             <svg class="scribble scribble-underline" viewBox="0 0 156 20" aria-hidden="true">
               <path d="M4 7 Q 32 2, 60 7 T 116 6 T 152 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
@@ -323,19 +325,17 @@
 
           <div class="two promise-grid">
             <div class="frame promise-frame">
-              <div class="plate-bar">
-                <span class="plate-id">PLAIN-ENGLISH SPEC</span>
-                <span class="plate-meta">P1 &ndash; P5</span>
-              </div>
               <ol class="promises">
-                <li>The map keeps every promise of the order: rooms, hallways, doors, start and end, and thick walls (<code>wall 2 3</code>).</li>
+                <li>The map keeps every rule of the order: rooms, hallways, doors, start and end, and thick walls (<code>wall 2 3</code>).</li>
                 <li>Each square of a tiled map has one tile from the set that was ordered.</li>
                 <li>Each tile fits the tiles beside it (right label matches left; bottom matches top).</li>
                 <li>You can stand on a square's tile exactly where the map has floor.</li>
                 <li>You can walk on the tiles from any floor square to any other, on foot or through doors.</li>
               </ol>
+              <p class="boundary-note">
+                <strong>Where the proof ends:</strong> Rattle checks the map and tile checkers. Order parsing, JSON printing, the JavaScript exporters in <code>export/</code>, and this site are <strong>unproved</strong>.
+              </p>
               <div class="spec-links">
-                <span>AnTT specs:</span>
                 <a href="https://github.com/mgballou/everyroom/blob/main/tiled/specs/Meaning.antt" target="_blank" rel="noopener">tiled/specs/Meaning.antt</a>
                 <a href="https://github.com/mgballou/everyroom/blob/main/layouts/specs/Meaning.antt" target="_blank" rel="noopener">layouts/specs/Meaning.antt</a>
                 <a href="https://github.com/mgballou/everyroom/blob/main/rooms/specs/Meaning.antt" target="_blank" rel="noopener">rooms/specs/Meaning.antt</a>
@@ -343,14 +343,14 @@
             </div>
 
             <div class="frame bug-frame">
-              <div class="plate-bar">
-                <span class="plate-id">PLANTED BUGS REFUSED BY RATTLE</span>
-                <span class="plate-meta">tools/plant_bugs.py</span>
+              <div class="pane-head bug-head">
+                <span>Bugs the build refused</span>
+                <span class="pane-sub">tools/plant_bugs.py</span>
               </div>
-              <div class="chip-bar" id="bug-tabs" role="tablist" aria-label="Planted bug examples">
-                <button type="button" class="chip on" role="tab" aria-selected="true" data-bug="hallway">Hallway one step too long</button>
-                <button type="button" class="chip" role="tab" aria-selected="false" data-bug="corners">Walls at corners unchecked</button>
-                <button type="button" class="chip" role="tab" aria-selected="false" data-bug="skip">Room builder skips the checker</button>
+              <div class="chip-bar swipe-row" id="bug-tabs" role="tablist" aria-label="Planted bug examples">
+                <button type="button" class="chip on" role="tab" aria-selected="true" data-bug="hallway">Long hallway</button>
+                <button type="button" class="chip" role="tab" aria-selected="false" data-bug="corners">Thin corner</button>
+                <button type="button" class="chip" role="tab" aria-selected="false" data-bug="skip">Skipped checker</button>
               </div>
               <pre class="term bug-term" id="bug-output"></pre>
               <p class="bug-summary" id="bug-summary"></p>
@@ -360,79 +360,67 @@
       </section>
 
       <!-- SECTION 04: FOR AGENTS -->
-      <section class="sheet-col section" id="for-agents">
-        <div class="sec-head">
+      <section class="section" id="for-agents">
+        <div class="sheet-text">
           <h2><span class="sec-num">&sect; 04</span> For agents</h2>
-          <span class="sec-tag">HONEST TRUST SURFACE</span>
+          <p class="sec-lede">Your coding agent orders a map through Everyroom instead of writing a generator blind. It can't hand you a layout that breaks a rule, because the builder won't emit one.</p>
         </div>
-        <p class="sec-lede">Your coding agent builds maps through Everyroom instead of writing a generator blind. It can't hand you a map that breaks a promise, because the builder won't give one.</p>
 
-        <div class="annotated-stage">
-          <!-- Margin Note 5: Redline Trust Surface Warning -->
-          <aside class="margin-note note-s4 redline" aria-label="Trust surface warning">
+        <div class="sheet-wide annotated-stage">
+          <!-- Desktop-only edge note -->
+          <aside class="margin-note edge-only note-s4 redline" aria-label="Trust surface note">
             <svg class="scribble scribble-arrow-s4" viewBox="0 0 92 48" aria-hidden="true">
               <path d="M84 16 C60 14, 36 20, 10 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              <path d="M80 20 C57 18, 34 24, 14 26" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.6" stroke-linecap="round"/>
               <path d="M23 15 L8 24 L23 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <p class="hand-text">proved trust surface<br>ends at <code>map.json</code>!<br><code>export/</code> is unproved JS</p>
+            <p class="hand-text">checked boundary<br>ends at <code>map.json</code>;<br><code>export/</code> is JS</p>
           </aside>
 
           <div class="frame">
-            <div class="plate-bar">
-              <span class="plate-id">AGENT WORKFLOW // CLI + SKILL</span>
+            <div class="pane-head agent-head">
+              <span>skills/everyroom/SKILL.md</span>
               <button type="button" class="mini-btn" id="copy-agent-cmd">Copy commands</button>
             </div>
-            <pre class="term agent-term" id="agent-code"><span class="dim"># skills/everyroom/SKILL.md teaches an agent how</span>
-<span class="dim"># 1. Proved layout JSON (rooms, hallways, doors, floor)</span>
+            <pre class="term agent-term" id="agent-code"><span class="dim"># 1. Build layout JSON (rooms, hallways, doors, floor)</span>
 <span class="good">build_layout &lt; examples/layouts/dungeon.order &gt; map.json</span>
 
-<span class="dim"># 2. Unproved JS exporter -&gt; Tiled (.tmj/.tmx) or 3D glTF (.glb)</span>
+<span class="dim"># 2. Export to Tiled (.tmj/.tmx) or 3D glTF (.glb) in Node</span>
 <span class="warn-line">node export/cli.js map.json export/kits/kaykit-dungeon/kit.json map.glb</span>
 
-<span class="dim"># Or prove every 2D tile's edge match with your own tile set:</span>
+<span class="dim"># Or fill every square with your own edge-labeled tile set:</span>
 cat examples/layouts/dungeon.order examples/tiles/sides.tiles | build_tiled &gt; tiled.json</pre>
           </div>
         </div>
       </section>
 
       <!-- SECTION 05: GET IT -->
-      <section class="sheet-col section get" id="get-it">
-        <div class="sec-head">
+      <section class="section get" id="get-it">
+        <div class="sheet-text">
           <h2><span class="sec-num">&sect; 05</span> Get it</h2>
-          <span class="sec-tag">APACHE 2.0 // X86-64 LINUX (AVX2)</span>
         </div>
 
-        <div class="two get-grid">
+        <div class="sheet-wide two get-grid">
           <div class="frame">
-            <div class="plate-bar">
-              <span class="plate-id">SOURCE &amp; BINARIES</span>
-              <span class="plate-meta">OFFICIAL COMPILER 3237c149</span>
-            </div>
-            <p class="get-copy">Prebuilt x86-64 Linux (AVX2) binaries built by Rattle's official compiler from source (<code>3237c149</code>), or build it yourself on a throwaway Linux machine with 16 GB RAM.</p>
+            <p class="get-copy">Apache 2.0. Prebuilt x86-64 Linux (AVX2) binaries built from Rattle commit <code>3237c149</code>, or build it yourself on a throwaway Linux machine with 16 GB RAM.</p>
             <div class="ctas get-ctas">
-              <a class="btn primary" href="https://github.com/mgballou/everyroom" target="_blank" rel="noopener">github.com/mgballou/everyroom</a>
-              <a class="btn" href="https://github.com/mgballou/everyroom/releases" target="_blank" rel="noopener">Prebuilt Linux binaries</a>
+              <a class="btn primary" href="https://github.com/mgballou/everyroom" target="_blank" rel="noopener">GitHub repo</a>
+              <a class="btn" href="https://github.com/mgballou/everyroom/releases" target="_blank" rel="noopener">Linux binaries</a>
             </div>
           </div>
 
           <div class="frame warn-box">
-            <div class="plate-bar">
-              <span class="plate-id">STATUS &amp; CREDITS</span>
-              <span class="plate-meta">CC0 ART</span>
-            </div>
-            <p class="get-copy"><strong>Security notes:</strong> Rattle's README has them. The JS exporters in <code>export/</code> and this static site have no formal proof.</p>
-            <p class="get-copy credits"><strong>CC0 Art Kits:</strong> 2D tile sheets &amp; Space Station 3D kit by <strong>Kenney</strong>; Dungeon Remastered 3D kit by <strong>Kay Lousberg (KayKit)</strong>.</p>
+            <p class="get-copy"><strong>Security notes:</strong> Rattle's README has them.</p>
+            <p class="get-copy credits"><strong>CC0 art kits:</strong> 2D tile sheets and Space Station 3D kit by <strong>Kenney</strong>; Dungeon Remastered 3D kit by <strong>Kay Lousberg (KayKit)</strong>.</p>
           </div>
         </div>
       </section>
     </main>
 
-    <footer class="sheet-col foot">
-      <span>EVERYROOM &middot; APACHE 2.0</span>
-      <span>PROOFS CHECKED BY RATTLE (3237c149)</span>
-      <span>ART: CC0 KITS BY KENNEY &amp; KAY LOUSBERG</span>
-      <span>MADE BY MATTHEW BALLOU</span>
+    <footer class="sheet-wide foot">
+      <span>Everyroom &middot; Apache 2.0</span>
+      <span>Rattle 3237c149</span>
+      <span>CC0 art: Kenney &amp; Kay Lousberg</span>
+      <span>Matthew Ballou</span>
     </footer>
   </div>
 
