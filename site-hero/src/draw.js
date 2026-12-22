@@ -129,7 +129,8 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn)
   // The grid is the map's own: one light square is one square of the map, and every tenth line is heavier.
   const ends = [under(0, 0), under(width, 0), under(0, height), under(width, height)];
   const [x0, x1, y0, y1] = [Math.min(...ends.map((e) => e[0])), Math.max(...ends.map((e) => e[0])), Math.min(...ends.map((e) => e[1])), Math.max(...ends.map((e) => e[1]))].map(Math.round);
-  for (const heavy of [false, true]) {
+  // Further down the page, the sheet has this grid already.
+  if (!plan.clear) for (const heavy of [false, true]) {
     pen.beginPath();
     for (let x = x0 - 1; x <= x1 + 1; x++) if ((x % 10 === 0) === heavy) { pen.moveTo(...at(x, y0 - 1)); pen.lineTo(...at(x, y1 + 1)); }
     for (let y = y0 - 1; y <= y1 + 1; y++) if ((y % 10 === 0) === heavy) { pen.moveTo(...at(x0 - 1, y)); pen.lineTo(...at(x1 + 1, y)); }
@@ -278,7 +279,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
   const [green, blue] = [194 + 23 * art, 77 + 15 * art];
   ink = `255, ${green + (241 - green) * pale}, ${blue + (201 - blue) * pale}`;
   casing = 3 + 1.5 * pale;
-  clear(pen, ratio, width, height);
+  if (!plan.clear) clear(pen, ratio, width, height);
   const { at, place: { s } } = view, way = strong * (1 - 0.6 * asking.ink);
   pen.lineCap = pen.lineJoin = "round";
 

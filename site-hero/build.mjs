@@ -1,5 +1,5 @@
-// Builds the first screen into out/hero-dist: the page, its fonts, the headline's pen lines, and each mine as the
-// builder printed it beside the 3D scenes that export/ makes of it. It writes over its last output and deletes nothing.
+// Builds the page into out/hero-dist: the page, its fonts, the headings' pen lines, and each mine as the builder printed
+// it beside the 3D scenes that export/ makes of it, with the films and the files to download. It writes over its last output and deletes nothing.
 //
 //   node site-hero/build.mjs --modules <folder with three> --esbuild <path to esbuild> [--seeds <folder of maps>]
 //     [--out <folder>]
@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { brotliCompressSync, crc32, deflateSync } from "node:zlib";
 import { exportMap } from "../export/src/index.js";
-import { factsOf } from "./src/plan.js";
+import { factsOf, loopsOf, routeOf } from "./src/plan.js";
+import { zip } from "../export/src/zip.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), TREE = resolve(HERE, "..");
 const { values: args } = parseArgs({ options: {
@@ -19,7 +20,7 @@ const { values: args } = parseArgs({ options: {
   out: { type: "string", default: join(TREE, "out", "hero-dist") },
 } });
 const DIST = args.out, SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-for (const folder of ["maps", "kit", "fonts"]) mkdirSync(join(DIST, folder), { recursive: true });
+for (const folder of ["maps", "kit", "fonts", "files", "media"]) mkdirSync(join(DIST, folder), { recursive: true });
 
 // --- The headline, from the pen lines of Routed Gothic ---
 
@@ -54,10 +55,22 @@ function lettering(text, tracking, name) {
   return `<svg class="pen ${name}" viewBox="60 40 ${Math.round(x - 120)} 910" aria-hidden="true">${body}</svg>`;
 }
 
+/** A heading: the words for a screen reader, and each word in pen, so that they wrap. */
+function heading(text) {
+  let n = 0;
+  const words = text.split(" ").map((word) => lettering(word, -46, "").replace(/--i:(\d+)/g, () => `--i:${n++}`));
+  return `<span class="read">${text}</span><span class="pens" aria-hidden="true">${words.join("")}</span>`;
+}
+const orderText = readFileSync(join(TREE, "examples", "layouts", "dungeon.order"), "utf8").trim().split("\n").filter((line) => !line.startsWith("#"));
+const lower = readFileSync(join(HERE, "src", "page.html"), "utf8")
+  .replace(/<!-- pen: (.+?) -->/g, (_, text) => heading(text))
+  .replace("<!-- order -->", `<div class="lines">${orderText.map((line) => `<button data-key="${line.split(" ")[0]}" aria-pressed="false">${line}</button>`).join("")}</div>`);
+
 const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
   .replace("<!-- line 1 -->", lettering("Every room", -46, "l1"))
   .replace("<!-- line 2 -->", lettering("can be reached.", -46, "l2"))
-  .replace("<!-- line 3 -->", lettering("Proved, not just tested.", -10, "l3"));
+  .replace("<!-- line 3 -->", lettering("Proved, not just tested.", -10, "l3"))
+  .replace("<!-- the rest of the page -->", () => lower);
 
 // --- The 3D scenes: the exporter's own .glb of each mine, taken apart into pieces and places ---
 
@@ -163,6 +176,31 @@ for (const name of TILES) {
 }
 for (const name of [...SOLID, ...TILES]) cpSync(join(KITS, name, "License.txt"), join(DIST, "kit", `${name}-license.txt`));
 
+// --- What the rest of the page shows and gives ---
+
+const mapOf = (name) => JSON.parse(readFileSync(join(args.seeds, `${name}.json`), "utf8"));
+const withoutLast = (map) => {
+  const own = new Set(map.hallways.at(-1).parts.flatMap(({ x, y, width, height }) => Array.from({ length: width * height }, (_, i) => `${x + (i % width)},${y + Math.floor(i / width)}`)));
+  return { ...map, hallways: map.hallways.slice(0, -1), floor: map.floor.map((row, y) => [...row].map((c, x) => (own.has(`${x},${y}`) ? "#" : c)).join("")) };
+};
+// 36 maps to draw small. One of them, the one that the page draws large, has lost its last hallway.
+const ODD = 21, names = SEEDS.flatMap((n) => [`mine-east-${n}`, `dungeon-${n}`, `mine-north-${n}`]);
+names.splice(ODD, 0, ...names.splice(names.indexOf("mine-north-1"), 1));
+writeFileSync(join(DIST, "maps", "crowd.json"), JSON.stringify(names.map((name, n) => {
+  const facts = factsOf(n === ODD ? withoutLast(mapOf(name)) : mapOf(name)), { runs, length: long } = routeOf(facts), { width: w, height: h, rooms } = facts.map;
+  if ((facts.order.length < rooms.length) !== (n === ODD)) throw new Error(`${name}: ${facts.order.length} of ${rooms.length} rooms reached.`);
+  return { w, h, long, loops: loopsOf(facts.map).map((loop) => loop.flat()), runs: runs.flatMap(({ from, to, at }) => [...from, ...to, at]), ...(n === ODD && { odd: true }) };
+})));
+const dungeon = mapOf("dungeon-1"), kitOf = (name) => ({ kit: readFileSync(join(KITS, name, "kit.json"), "utf8"), read: async (path) => new Uint8Array(readFileSync(join(KITS, name, path))) });
+writeFileSync(join(DIST, "maps", "dungeon-1.json"), JSON.stringify(dungeon));
+const flat = await exportMap({ map: dungeon, ...kitOf("tiny-dungeon"), format: "tmj", name: "dungeon-1-tiny-dungeon" });
+const solid = await exportMap({ map: dungeon, ...kitOf("kaykit-dungeon"), format: "glb", name: "dungeon-1-kaykit-dungeon" });
+const files = { "dungeon-1-tiny-dungeon.zip": zip(flat.files), "dungeon-1-kaykit-dungeon.glb": solid.files[0].bytes };
+for (const [name, bytes] of Object.entries(files)) writeFileSync(join(DIST, "files", name), bytes);
+const sizeOf = (bytes) => (bytes.length < 1e6 ? `${Math.round(bytes.length / 1000)} KB` : `${(bytes.length / 1e6).toFixed(1)} MB`);
+const [flatSize, solidSize] = Object.values(files).map(sizeOf);
+for (const file of readdirSync(join(HERE, "media"))) cpSync(join(HERE, "media", file), join(DIST, "media", file));
+
 // --- Paper: a tile of soft blotches, as a blueprint has where the wash ran uneven ---
 
 function paper(size) {
@@ -203,13 +241,13 @@ writeFileSync(join(DIST, "paper.png"), paper(320));
 // --- The page ---
 
 for (const file of readdirSync(join(HERE, "fonts"))) cpSync(join(HERE, "fonts", file), join(DIST, "fonts", file));
-const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: readFileSync(join(HERE, "src", "hero.css")) });
-writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()));
+const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: ["hero.css", "page.css"].map((file) => readFileSync(join(HERE, "src", file), "utf8")).join("\n") });
+writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()).replace("<!-- tmj size -->", flatSize).replace("<!-- glb size -->", solidSize));
 execFileSync(args.esbuild, [
-  join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
+  join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
   "--legal-comments=eof", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
 ], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
-for (const file of ["index.html", "main.js", "model.js", "kit/pieces.bin", "maps/mine-8.json", "maps/mine-8-scenes.json"]) {
+for (const file of ["index.html", "main.js", "model.js", "page.js", "maps/crowd.json", "kit/pieces.bin", "maps/mine-8.json", "maps/mine-8-scenes.json"]) {
   const bytes = readFileSync(join(DIST, file));
   console.log(`${file}: ${bytes.length} bytes, ${brotliCompressSync(bytes).length} with brotli`);
 }

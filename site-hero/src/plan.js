@@ -122,12 +122,14 @@ export function hatching(map, thick, gap) {
 /**
  * The way from the start to every room, as straight runs: { from, to, at }, where `at` is how far along the way a run
  * begins. It keeps to points with floor on all four squares round them, so to the middle of a hallway 2 squares wide.
+ * On a map with narrower hallways, it goes from the middle of one square to the middle of the next.
  * It takes the shortest way, and of those one with few turns. Each room's way leaves the way already drawn.
  */
 export function routeOf({ map, order, from }) {
-  const open = (x, y) => map.isFloor(x, y) && map.isFloor(x - 1, y) && map.isFloor(x, y - 1) && map.isFloor(x - 1, y - 1);
+  const thin = map.hallways.some(({ parts }) => parts.some(({ width, height }) => Math.min(width, height) < 2)), mid = thin ? 0.5 : 0;
+  const open = thin ? map.isFloor : (x, y) => map.isFloor(x, y) && map.isFloor(x - 1, y) && map.isFloor(x, y - 1) && map.isFloor(x - 1, y - 1);
   const near = ({ x, y }) => [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => [x + i, y + j]).find(([i, j]) => open(i, j)) ?? [x, y];
-  const first = near(from), along = new Map([[String(first), 0]]), edges = [], ends = new Map([[order[0].room.id, { point: first, at: 0 }]]);
+  const first = near(from), along = new Map([[String(first), 0]]), edges = [], ends = new Map([[order[0].room.id, { point: first.map((v) => v + mid), at: 0 }]]);
   for (const { room, spot } of order.slice(1)) {
     const goal = String(near(spot)), best = new Map(), bins = [];
     const push = (cost, state) => (bins[cost] ??= []).push(state);
@@ -150,12 +152,12 @@ export function routeOf({ map, order, from }) {
       along.set(way[i], along.get(way[i - 1]) + 1);
       edges.push([way[i - 1], way[i]]);
     }
-    ends.set(room.id, { point: goal.split(",").map(Number), at: along.get(goal) });
+    ends.set(room.id, { point: goal.split(",").map((v) => +v + mid), at: along.get(goal) });
   }
   const runs = [];
   for (const [a, b] of edges) {
-    const [p, q] = [a.split(",").map(Number), b.split(",").map(Number)], last = runs.at(-1);
-    const same = last && String(last.to) === a && Math.sign(last.to[0] - last.from[0]) === q[0] - p[0] && Math.sign(last.to[1] - last.from[1]) === q[1] - p[1];
+    const [p, q] = [a, b].map((key) => key.split(",").map((v) => +v + mid)), last = runs.at(-1);
+    const same = last && String(last.to) === String(p) && Math.sign(last.to[0] - last.from[0]) === q[0] - p[0] && Math.sign(last.to[1] - last.from[1]) === q[1] - p[1];
     if (same) last.to = q; else runs.push({ from: p, to: q, at: along.get(a) });
   }
   return { runs, ends, length: Math.max(...along.values()) };

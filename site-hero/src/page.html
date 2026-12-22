@@ -1,0 +1,139 @@
+<div class="page" id="page">
+  <div class="trunk" id="trunk" aria-hidden="true"><i></i></div>
+
+  <section class="part why" id="why">
+    <h2><!-- pen: Tests miss the one bad map. --></h2>
+    <p class="text">A generator makes a new level from every seed, and it goes wrong only now and then. Tests cover the seeds that someone ran, so they miss it. Then a player gets a level with a room that nobody can reach, and can&rsquo;t finish it.</p>
+    <figure class="crowd">
+      <canvas id="crowd" role="img" aria-label="36 small maps. In one of them, a room has no way in."></canvas>
+      <figcaption>36 maps that Everyroom made. We took one hallway out of one of them.</figcaption>
+    </figure>
+    <figure class="plan" data-plan="lost" style="--rows:39">
+      <canvas role="img" aria-label="That map, drawn large. A line walks from the start to seven of its eight rooms. The eighth has no way in."></canvas>
+      <p class="hand" data-at="3,22.4">no way in</p>
+      <p class="hand pale" data-at="13.6,33.9">the hallway<br>we took out</p>
+    </figure>
+  </section>
+
+  <section class="part proof" id="proof">
+    <h2><!-- pen: What is proved, and what isn’t. --></h2>
+    <div class="does">
+      <h3>Proved, for every map from every seed</h3>
+      <ul>
+        <li>You can walk from any floor square to any other.</li>
+        <li>No two rooms overlap or touch.</li>
+        <li>It has the number of rooms you ordered, with one start, and one exit or boss.</li>
+        <li>No hallway is longer than you ordered.</li>
+        <li>A hallway touches only the two rooms it joins.</li>
+        <li>No wall is thinner than you ordered.</li>
+        <li>The map is no larger than you ordered.</li>
+        <li>If it has an exit, no room is farther from the exit&rsquo;s side than the start.</li>
+      </ul>
+    </div>
+    <div class="doesnt">
+      <h3>Not proved</h3>
+      <ul>
+        <li>The size of rooms, the gaps, the width of hallways, the loops and the cut corners.</li>
+        <li>Which rooms get the big fight and the items.</li>
+        <li>How often it finds a map. We ran 1,000 seeds of each of four orders, and every one gave a map.</li>
+        <li>Reading your order and printing the map.</li>
+        <li>The art, the exporters and this page.</li>
+        <li>Rattle itself, which is new.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="part bug" id="bug">
+    <h2><!-- pen: We planted a bug. --></h2>
+    <div class="text">
+      <p>We made the search forget its last hallway. Then we took out the check that would catch it:</p>
+      <p class="code big">if <del>layouts::is_as_ordered(order, &amp;map)</del> <ins>true</ins> {</p>
+      <p>Rattle would not build it:</p>
+      <p class="code">error: `build` has goals that its tactic doesn&rsquo;t prove<br>--&gt; layout_builder/src/lib.rt:43:1</p>
+      <p>So there is no program, and no bad map. A proof guards only what it promises, though. We also planted a bug that ignores the seed. No promise covers that, and it got through.</p>
+    </div>
+    <figure class="plan" data-plan="stuck" style="--rows:41">
+      <canvas role="img" aria-label="The map that the planted bug would let out. The start has no way to the other seven rooms."></canvas>
+      <p class="hand" data-at="0.4,27.6" data-phone="-2.6,27.6">the map it<br>would let out:<br>7 rooms cut off</p>
+      <figcaption>Mine 4 with its last hallway left out, which is what the bug does.</figcaption>
+    </figure>
+  </section>
+
+  <section class="part how" id="how">
+    <h2><!-- pen: Prove the checker, not the search. --></h2>
+    <div class="text">
+      <p>A search puts down rooms and hallways, and starts over when it gets stuck. Nothing proves that what it finds is right. Then a small checker reads the finished map, and the checker is proved. If the search goes wrong, you get no map, not a bad one.</p>
+      <p>Each promise is one plain sentence, so you can judge it without reading a proof.</p>
+    </div>
+    <div class="order" id="order">
+      <p class="lead">You write an order. <span class="point">Point at</span><span class="tap">Tap</span> a line to see what it asks for.</p>
+      <!-- order -->
+      <p class="means" id="means" aria-live="polite"></p>
+    </div>
+    <svg class="flow" id="flow" viewBox="0 0 230 420" aria-hidden="true">
+      <path class="go" pathLength="1" d="M-40 60H88"/>
+      <path class="scribble" pathLength="1" d="M88 60c10-40 66-44 66-4s-58 34-50-2 62-30 60 8-66 36-62-4 40-46 58-18-26 58-44 40 10-60 34-46-4 46-14 58"/>
+      <path class="back" pathLength="1" d="M112 262C40 250 34 150 92 92m-17 3 18-5 1 19"/>
+      <path class="go two" pathLength="1" d="M136 92V226"/>
+      <path class="ring" pathLength="1" d="M137 228c30-2 50 20 48 46s-26 44-52 40-44-26-40-52 26-38 52-33"/>
+      <path class="ticked" pathLength="1" d="M116 270l15 20 30-42"/>
+      <path class="go three" pathLength="1" d="M188 272H282"/>
+      <path class="go down" pathLength="1" d="M136 392V424m-7-9l7 9 7-9"/>
+      <text x="166" y="34">search</text><text x="8" y="150" class="small">no?</text><text x="2" y="174" class="small">again</text><text x="96" y="352">checker</text><text x="96" y="378" class="small">proved</text>
+    </svg>
+    <figure class="plan" data-plan="made" style="--rows:42">
+      <canvas role="img" aria-label="The map that this order gives: nine rooms, and a line from the start to every one."></canvas>
+      <svg class="lit" id="lit" aria-hidden="true"></svg>
+    </figure>
+  </section>
+
+  <section class="part kits" id="kits">
+    <h2><!-- pen: Same map, any kit. --></h2>
+    <p class="text">One walk round that map, filmed once in each kit. The path and the speed never change. A kit needs one small file that says which piece is a floor, a wall or a door.</p>
+    <div class="film" data-film="one-walk">
+      <video muted loop playsinline preload="none" aria-label="A walk through six rooms of Dungeon 1. The art changes from kit to kit, and the rooms and the path stay the same."></video>
+      <button class="hold" aria-label="Pause the film"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
+    </div>
+    <div class="side">
+      <p class="now" id="now"></p>
+      <div class="kitlist" id="kitlist"></div>
+      <figure class="plan" data-plan="walked"><canvas role="img" aria-label="The plan of the map, with a dot that moves as the film does."></canvas><svg class="lit" id="walker" aria-hidden="true"></svg></figure>
+    </div>
+  </section>
+
+  <section class="part both" id="both">
+    <h2><!-- pen: 2D or 3D. --></h2>
+    <p class="text">The same file gives a Tiled map or a 3D scene. One marker walks both.</p>
+    <div class="film" data-film="2d-and-3d">
+      <video muted loop playsinline preload="none" aria-label="The same map twice: flat tiles, and a tilted 3D scene. One marker takes the same way through both."></video>
+      <button class="hold" aria-label="Pause the film"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
+    </div>
+    <div class="takes">
+      <p><a class="act" href="files/dungeon-1-tiny-dungeon.zip" download>Download the .tmj</a><span>Dungeon 1 in Tiny Dungeon tiles, <!-- tmj size -->. Opens in Tiled, and in Godot with the YATI add-on.</span></p>
+      <p><a class="act" href="files/dungeon-1-kaykit-dungeon.glb" download>Download the .glb</a><span>Dungeon 1 in KayKit pieces, <!-- glb size -->. Opens in three.js, Godot, Unity and most 3D tools.</span></p>
+    </div>
+  </section>
+
+  <section class="part get" id="get">
+    <h2><!-- pen: Get it. --></h2>
+    <div class="text">
+      <p>You need Linux on x86-64 with AVX2, 16 GB of memory and Rattle&rsquo;s compiler. If the build passes, so did the proofs.</p>
+      <p><b>With a coding agent:</b> have it write an order, not a generator. An order is a few lines that you can read, and no map comes back that breaks a proved rule.</p>
+    </div>
+    <ol class="steps-list">
+      <li><span>Build it, with its proofs</span><code>bazel build //build_layout</code></li>
+      <li><span>Ask for a map</span><code>bazel-bin/build_layout/build_layout &lt; examples/layouts/dungeon.order &gt; map.json</code></li>
+      <li><span>Turn it into a Tiled map</span><code>node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj</code></li>
+      <li><span>Or into a 3D scene</span><code>node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb</code></li>
+    </ol>
+    <button class="copy" id="copy">Copy the commands</button>
+    <dl class="block end" id="end">
+      <div class="title"><dt>Everyroom</dt><dd>A dungeon generator for 2D and 3D games</dd></div>
+      <div class="link"><a class="act main" href="https://github.com/mgballou/everyroom">See the code</a></div>
+      <div><dt>License</dt><dd>Apache 2.0</dd></div>
+      <div><dt>Proofs</dt><dd><a href="https://github.com/anthropics/rattle">Rattle</a>, by Anthropic</dd></div>
+      <div><dt>Lettering</dt><dd>Routed Gothic and Nanum Pen Script, OFL</dd></div>
+      <div class="wide"><dt>Art, all CC0</dt><dd><a href="https://kaylousberg.com">KayKit</a>: Dungeon Remastered, Restaurant Bits. <a href="https://kenney.nl">Kenney</a>: Tiny Dungeon, Tiny Town, Fantasy Town, Nature, Holiday, Modular Space</dd></div>
+    </dl>
+  </section>
+</div>

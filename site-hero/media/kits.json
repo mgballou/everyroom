@@ -1,0 +1,101 @@
+{
+  "note": "Times are in seconds. start: the fade into this kit begins. end: the fade out of it ends. fade_out_middle: change the name to the next kit's here; after the last one, back to the first.",
+  "one_walk": {
+    "files": [
+      "one-walk-wide.mp4",
+      "one-walk-tall.mp4"
+    ],
+    "seconds": 27.833,
+    "fade_seconds": 0.533,
+    "kits": [
+      {
+        "id": "kaykit-dungeon",
+        "name": "Dungeon Remastered",
+        "maker": "KayKit",
+        "start": 0,
+        "end": 4.433,
+        "fade_out_middle": 4.167
+      },
+      {
+        "id": "kenney-town",
+        "name": "Fantasy Town Kit",
+        "maker": "Kenney",
+        "start": 3.9,
+        "end": 9.3,
+        "fade_out_middle": 9.033
+      },
+      {
+        "id": "kenney-nature",
+        "name": "Nature Kit",
+        "maker": "Kenney",
+        "start": 8.767,
+        "end": 14.267,
+        "fade_out_middle": 14
+      },
+      {
+        "id": "kenney-holiday",
+        "name": "Holiday Kit",
+        "maker": "Kenney",
+        "start": 13.733,
+        "end": 18.7,
+        "fade_out_middle": 18.433
+      },
+      {
+        "id": "kaykit-restaurant",
+        "name": "Restaurant Bits",
+        "maker": "KayKit",
+        "start": 18.167,
+        "end": 23.167,
+        "fade_out_middle": 22.9
+      },
+      {
+        "id": "kenney-space",
+        "name": "Modular Space Kit",
+        "maker": "Kenney",
+        "start": 22.633,
+        "end": 27.833,
+        "fade_out_middle": 27.567
+      }
+    ]
+  },
+  "two_and_three_d": {
+    "files": [
+      "2d-and-3d-wide.mp4",
+      "2d-and-3d-tall.mp4"
+    ],
+    "seconds": 14,
+    "fade_seconds": 0.533,
+    "kits": [
+      {
+        "flat": {
+          "id": "tiny-dungeon",
+          "name": "Tiny Dungeon",
+          "maker": "Kenney"
+        },
+        "solid": {
+          "id": "kaykit-dungeon",
+          "name": "Dungeon Remastered",
+          "maker": "KayKit"
+        },
+        "start": 0,
+        "end": 7,
+        "fade_out_middle": 6.733
+      },
+      {
+        "flat": {
+          "id": "tiny-town",
+          "name": "Tiny Town",
+          "maker": "Kenney"
+        },
+        "solid": {
+          "id": "kenney-town",
+          "name": "Fantasy Town Kit",
+          "maker": "Kenney"
+        },
+        "start": 6.467,
+        "end": 14,
+        "fade_out_middle": 13.733
+      }
+    ]
+  }
+}
