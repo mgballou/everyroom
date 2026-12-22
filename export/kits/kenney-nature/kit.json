@@ -1,0 +1,75 @@
+{
+  "kind": "pieces",
+  "name": "Nature Kit",
+  "by": "Kenney",
+  "license": "CC0 1.0",
+  "source": "https://opengameart.org/content/nature-kit",
+  "square": 2,
+  "floor": { "file": "ground_grass.glb", "scale": 2, "move": [0, 0.1, 0] },
+  "foot": { "file": "ground_grass.glb", "scale": [2, 2, 0.6], "move": [0, 0.1, -0.3] },
+  "wall": [
+    { "file": "cliff_top_rock.glb", "squares": 2, "weight": 7, "scale": [4, 3.4, 4], "turn": 180, "move": [0, 0.2, 1.32] },
+    { "file": "cliff_waterfallTop_rock.glb", "squares": 2, "weight": 1, "scale": [4, 3.4, 4], "turn": 180, "move": [0, 0.2, 1.32] },
+    { "file": "cliff_top_rock.glb", "squares": 1, "scale": [2, 3.4, 4], "turn": 180, "move": [0, 0.2, 1.32] }
+  ],
+  "corner_in": { "file": "cliff_block_rock.glb", "scale": [1.08, 3.4, 1.08], "move": [-0.54, 0.2, -0.54] },
+  "corner_out": { "file": "cliff_cornerTop_rock.glb", "turn": 90, "scale": [4, 3.44, 4], "move": [1.32, 0.2, 1.32] },
+  "things": {
+    "start": { "file": "tent_detailedOpen.glb", "weight": 1, "scale": 2.6, "move": [0, 0.13, 0] },
+    "item": { "file": "campfire_logs.glb", "weight": 1, "scale": 4, "move": [0, 0.2, 0] },
+    "fight": { "file": "statue_ring.glb", "weight": 1, "scale": 2.6, "move": [0, 0.13, 0] },
+    "boss": { "file": "statue_obelisk.glb", "weight": 1, "scale": 3.6, "move": [0, 0.18, 0] }
+  },
+  "dressing": {
+    "beside_walls": {
+      "share": 0.55,
+      "parts": [
+        { "file": "tree_default.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "tree_cone_dark.glb", "weight": 1, "scale": 2.6, "move": [0, 0.13, 0], "turn": "any" },
+        { "file": "tree_oak.glb", "weight": 1, "scale": 2.8, "move": [0, 0.14, 0], "turn": "any" },
+        { "file": "tent_smallOpen.glb", "weight": 2, "scale": 3, "move": [0, 0.15, 0] },
+        { "file": "rock_largeD.glb", "weight": 1, "scale": 1.8, "move": [0, 0.09, 0], "turn": "any" },
+        { "file": "log_stackLarge.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": 90 },
+        { "file": "stump_roundDetailed.glb", "weight": 1, "scale": 3, "move": [0, 0.15, 0], "turn": "any" }
+      ]
+    },
+    "on_walls": {
+      "share": 0.5,
+      "parts": [
+        { "file": "rock_tallB.glb", "weight": 2, "scale": [2.4, 2.5, 1.4], "move": [0, 0.12, 0.3], "rooms_only": true },
+        { "file": "rock_tallH.glb", "weight": 2, "scale": [2.6, 2.6, 1.6], "move": [0, 0.13, 0.3], "rooms_only": true },
+        { "file": "hanging_moss.glb", "weight": 1.5, "turn": 180, "scale": [7, 3.6, 3], "move": [0, 1.7, 1.8] },
+        { "file": "plant_flatTall.glb", "weight": 1.5, "scale": [4, 4.4, 2], "move": [0, 0.22, 0.3] }
+      ]
+    },
+    "underfoot": {
+      "share": 0.4,
+      "parts": [
+        { "file": "flower_purpleA.glb", "weight": 3, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "rock_smallA.glb", "weight": 2, "scale": 1.5, "move": [0, 0.08, 0], "turn": "any" },
+        { "file": "flower_redA.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "flower_yellowA.glb", "weight": 2, "scale": 2.6, "move": [0, 0.13, 0], "turn": "any" },
+        { "file": "mushroom_redGroup.glb", "weight": 1, "scale": 2.2, "move": [0, 0.11, 0], "turn": "any" }
+      ]
+    }
+  },
+  "matte": true,
+  "colors": {
+    "grass": "#7a9a5e",
+    "leafsGreen": "#5b8450",
+    "leafsDark": "#3f6b52",
+    "dirt": "#b0977c",
+    "dirtDark": "#85695a",
+    "stone": "#a9aca3",
+    "stoneDark": "#80857d",
+    "wood": "#b8936c",
+    "woodDark": "#75573f",
+    "woodBark": "#80624a",
+    "woodBarkDark": "#664d3b",
+    "woodInner": "#dfc194",
+    "water": "#9fd0e2",
+    "colorRed": "#c4574c",
+    "colorYellow": "#e8bb55",
+    "colorPurple": "#9a84d0"
+  }
+}

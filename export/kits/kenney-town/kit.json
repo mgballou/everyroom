@@ -1,0 +1,46 @@
+{
+  "kind": "pieces",
+  "name": "Fantasy Town Kit",
+  "by": "Kenney",
+  "license": "CC0 1.0",
+  "source": "https://opengameart.org/content/fantasy-town-kit",
+  "square": 2,
+  "floor": { "file": "road.glb", "scale": 2 },
+  "wall": [
+    { "file": "wall.glb", "squares": 2, "weight": 3, "scale": 4, "turn": 270, "move": [0, 0, 1.6] },
+    { "file": "wall-window-shutters.glb", "squares": 2, "weight": 3, "scale": 4, "turn": 270, "move": [0, 0, 1.6] },
+    { "file": "wall-window-glass.glb", "squares": 2, "weight": 2, "scale": 4, "turn": 270, "move": [0, 0, 1.6] },
+    { "file": "wall.glb", "squares": 1, "scale": [4, 4, 2], "turn": 270, "move": [0, 0, 1.6] }
+  ],
+  "corner_in": { "file": "pillar-wood.glb", "scale": [3.6, 4.1, 3.6], "move": [-0.15, 0, -0.15] },
+  "corner_out": { "file": "pillar-wood.glb", "scale": [4, 4.1, 4], "move": [-0.25, 0, -0.25] },
+  "door": { "file": "wall-doorway-square.glb", "scale": [4, 4, 2], "turn": 270, "move": [0, 0, 1.6] },
+  "things": {
+    "start": { "file": "cart.glb", "scale": 1.4 },
+    "item": { "file": "fountain-round-detail.glb", "scale": 0.85 },
+    "fight": { "file": "rock-small.glb", "scale": 1.2 },
+    "boss": { "file": "fountain-square-detail.glb", "scale": 0.95 }
+  },
+  "dressing": {
+    "beside_walls": {
+      "share": 0.55,
+      "parts": [
+        { "file": "stall-green.glb", "weight": 1.5, "scale": 1.8, "turn": 270 },
+        { "file": "stall-red.glb", "weight": 1.5, "scale": 1.8, "turn": 270 },
+        { "file": "tree-high-round.glb", "weight": 1, "scale": 1.5 },
+        { "file": "cart-high.glb", "weight": 2, "scale": 1.3, "turn": 90 },
+        { "file": "stall.glb", "weight": 1, "scale": 1.8, "turn": 90 },
+        { "file": "cart.glb", "weight": 1.5, "scale": 1.3, "turn": 90 },
+        { "file": "stall-bench.glb", "weight": 1.5, "scale": 1.9, "turn": 90 }
+      ]
+    },
+    "on_walls": {
+      "share": 0.5,
+      "parts": [
+        { "file": "banner-red.glb", "weight": 2, "scale": 2.6, "turn": 270, "move": [0, 0.7, 1.15], "rooms_only": true },
+        { "file": "banner-green.glb", "weight": 2, "scale": 2.6, "turn": 270, "move": [0, 0.7, 1.15], "rooms_only": true },
+        { "file": "lantern.glb", "weight": 3, "scale": 1.6, "move": [0, 0, 0.28] }
+      ]
+    }
+  }
+}

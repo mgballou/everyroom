@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { dressingSpots } from "../src/dressing.js";
-import { jobSpots } from "../src/map.js";
+import { SIDES, jobSpots } from "../src/map.js";
 import { exportMap, readMap, zip } from "../src/index.js";
 import { boxesOf, rowsOf } from "./read.js";
 
@@ -145,6 +145,30 @@ test("a part can have its own scale each way, and matte makes each material not 
   assert.deepEqual(gltf.nodes.find((n) => n.name.startsWith("floor_")).scale, [1, 2, 1]);
   assert.ok(gltf.materials.every((m) => m.pbrMetallicRoughness.metallicFactor === 0));
   assert.ok(!gltf.nodes.some((n) => n.name === "props"), "a kit without dressing has no props");
+});
+
+test("a foot lies in the rock, under each square of wall, and never on the floor", async () => {
+  const kit = kits.find((k) => k.name === "kenney-nature"), map = readMap(maps[0].json);
+  const { gltf } = boxesOf((await run(maps[0], kit, "glb")).files[0].bytes), size = kit.json.square, { move: [, , back], scale: [, , deep] } = kit.json.foot;
+  const feet = gltf.nodes.filter((n) => n.name.startsWith("foot_"));
+  assert.ok(back + deep / 2 <= 0, "it reaches onto the floor");
+  let sides = 0;
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) for (const { dx, dy, name } of SIDES)
+    if (map.isFloor(x, y) && !map.isFloor(x + dx, y + dy) && map.doorAt(x, y)?.side !== name) {
+      sides++;
+      const { translation: [u, , v] } = feet.find((n) => n.name === `foot_${name}_of_${x}_${y}`);
+      assert.ok(!map.isFloor(Math.floor(u / size), Math.floor(v / size)), `${name} of ${x}, ${y}`);
+    }
+  assert.equal(feet.length, sides);
+});
+
+test("a kit can give a material its own color, and the rest keep theirs", async () => {
+  const kit = kits.find((k) => k.name === "kenney-nature"), colorsOf = async (colors) =>
+    Object.fromEntries(boxesOf((await run(maps[0], { ...kit, json: { ...kit.json, colors } }, "glb")).files[0].bytes).gltf.materials.map((m) => [m.name, m.pbrMetallicRoughness.baseColorFactor]));
+  const [plain, green] = [await colorsOf(undefined), await colorsOf({ grass: "#00ff80" })];
+  assert.deepEqual(green.grass, [0, 1, 0.21586, 1]);
+  assert.deepEqual({ ...green, grass: 0 }, { ...plain, grass: 0 });
+  await assert.rejects(colorsOf({ grass: "green" }), /must look like/);
 });
 
 test("Tiny Dungeon has an exact tile for each square of 11 maps, and says what the twelfth lacks", async () => {

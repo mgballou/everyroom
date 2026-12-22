@@ -215,17 +215,25 @@ function tellOrder({ facts: { map } }) {
 
 // --- The films ---
 
+/** One plain name for each kit, on the whole page. The makers' own names are in the credits. */
+const NAMES = { "kaykit-dungeon": "Dungeon", "kenney-town": "Town", "kenney-nature": "Nature", "kenney-holiday": "Holiday", "kaykit-restaurant": "Restaurant", "kenney-space": "Space station", "tiny-dungeon": "Tiny Dungeon", "tiny-town": "Tiny Town" };
+
 const PLAY = { "one-walk": { wide: "one-walk-wide", tall: "one-walk-tall" }, "2d-and-3d": { wide: "2d-and-3d-wide", tall: "2d-and-3d-tall" } };
 for (const film of page.querySelectorAll(".film")) {
   const video = film.querySelector("video"), hold = film.querySelector(".hold"), name = film.dataset.film;
-  let wanted = !still, seen = false;
+  let wanted = !still, seen = false, opened = name !== "one-walk", opening;
   film.stop = () => { wanted = false; go(); };
   const shape = () => PLAY[name][isPhone() ? "tall" : "wide"], button = () => { hold.classList.toggle("off", video.paused); hold.setAttribute("aria-label", video.paused ? "Play the film" : "Pause the film"); };
-  const go = () => { if (wanted && seen) video.play().catch(() => {}); else video.pause(); };
+  const go = () => {
+    clearTimeout(opening);
+    // The walk opens on one good picture. A moment later the film takes over.
+    if (!opened && wanted && seen) { opening = setTimeout(() => { opened = true; go(); }, 1900); return; }
+    if (wanted && seen) video.play().catch(() => {}); else video.pause();
+  };
   button();
   for (const event of ["play", "pause"]) video.addEventListener(event, button);
-  hold.addEventListener("click", () => { wanted = video.paused; seen = true; go(); });
-  once(film, "1200px", () => { video.poster = `media/${shape()}.jpg`; });
+  hold.addEventListener("click", () => { opened = true; wanted = video.paused; seen = true; go(); });
+  once(film, "1200px", () => { video.poster = name === "one-walk" ? "media/spot-kaykit-dungeon.jpg" : `media/${shape()}.jpg`; });
   once(film, "500px", () => { video.src = `media/${shape()}.mp4`; video.preload = still ? "metadata" : "auto"; });
   new IntersectionObserver(([{ isIntersecting }]) => { seen = isIntersecting; go(); }, { threshold: 0.25 }).observe(film);
   if (name === "one-walk") once(film, "900px", () => walkAlong(video, film));
@@ -234,7 +242,7 @@ for (const film of page.querySelectorAll(".film")) {
 
 /** Names the kits of both halves in step with the film. */
 async function pairNames(video) {
-  const { two_and_three_d: { kits } } = await jsonOf("media/kits.json"), each = ({ name, maker }) => `${name}<small>${maker}</small>`;
+  const { two_and_three_d: { kits } } = await jsonOf("media/kits.json"), each = ({ id, maker }) => `${NAMES[id]}<small>${maker}</small>`;
   $("pair").innerHTML = ["flat", "solid"].map((half) => `<p>${half === "flat" ? "2D" : "3D"} ${kits.map((kit) => `<span>${each(kit[half])}</span>`).join("")}</p>`).join("");
   let up = -1;
   const show = () => {
@@ -253,8 +261,8 @@ const SPOT = 268 / 30;
 async function walkAlong(video, film) {
   const [{ one_walk: { kits, fade_seconds: fade, seconds } }, { step, at }] = await Promise.all([jsonOf("media/kits.json"), jsonOf("media/walk.json")]);
   const now = $("now"), list = $("kitlist"), walker = $("walker");
-  now.innerHTML = kits.map(({ name, maker }) => `<span>${name}<small>${maker}</small></span>`).join("");
-  list.innerHTML = kits.map(({ name }) => `<button>${name.replace(/ Kit$/, "")}</button>`).join("") + `<i class="mark"></i>`;
+  now.innerHTML = kits.map(({ id, maker }) => `<span>${NAMES[id]}<small>${maker}</small></span>`).join("");
+  list.innerHTML = kits.map(({ id }) => `<button>${NAMES[id]}</button>`).join("") + `<i class="mark"></i>`;
   walker.innerHTML = `<path class="past" d="M${at.map((spot) => spot.join(" ")).join("L")}Z"/><path class="came" pathLength="1" d="M${at.map((spot) => spot.join(" ")).join("L")}Z"/><circle r="1.5"/>`;
   const names = [...now.children], buttons = [...list.querySelectorAll("button")], [, came, dot] = walker.children, mark = list.querySelector(".mark");
   let up = -1, picked = -1, asked = 0;
@@ -263,7 +271,7 @@ async function walkAlong(video, film) {
     film.stop();
     picked = i;
     show();
-    picture.alt = `The spot marked on the plan, in ${kits[i].name}.`;
+    picture.alt = `The spot marked on the plan, in the ${NAMES[kits[i].id]} kit.`;
     picture.src = `media/spot-${kits[i].id}.jpg`;
     await picture.decode().catch(() => {});
     if (turn !== asked) return;
@@ -271,14 +279,21 @@ async function walkAlong(video, film) {
     if (!still) picture.animate([{ opacity: 0 }, { opacity: 1 }], 220);
     setTimeout(() => { while ($("spot").children.length > 1 && $("spot").lastChild !== $("spot").firstChild) $("spot").firstChild.remove(); }, 260);
   };
-  video.addEventListener("play", () => { asked++; picked = -1; $("spot").replaceChildren(); });
+  // The picture fades out over the film, once the film moves.
+  video.addEventListener("playing", () => {
+    asked++; picked = -1;
+    for (const old of $("spot").children) (still ? Promise.resolve() : old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, fill: "forwards" }).finished).then(() => old.remove());
+    run();
+  });
+  if (video.paused && video.currentTime === 0) { const first = new Image(); first.alt = ""; first.src = "media/spot-kaykit-dungeon.jpg"; $("spot").append(first); picked = 0; }
   const show = () => {
     const t = picked < 0 ? video.currentTime % seconds : SPOT, n = Math.min(at.length - 1, Math.floor(t / step)), k = clamp(t / step - n), [a, b] = [at[n], at[(n + 1) % at.length]];
     dot.setAttribute("transform", `translate(${a[0] + (b[0] - a[0]) * k} ${a[1] + (b[1] - a[1]) * k})`);
     came.style.strokeDashoffset = 1 - t / seconds;
-    // Each name fades as its kit does.
+    // Each name fades with its kit: the old one is gone before the next comes.
     const which = kits.findIndex(({ fade_out_middle: middle }) => t < middle), one = picked >= 0 ? picked : which < 0 ? 0 : which;
-    kits.forEach(({ start, end }, i) => { const last = i === 0 && t > seconds - fade ? clamp((t - seconds + fade) / fade) : 0; names[i].style.opacity = picked >= 0 ? +(i === picked) : Math.max(last, Math.min(i ? clamp((t - start) / fade) : 1, clamp((end - t) / fade))); });
+    const half = fade / 2, last = clamp((t - seconds + half) / half);
+    kits.forEach(({ start, end }, i) => { names[i].style.opacity = picked >= 0 ? +(i === picked) : Math.max(i ? 0 : last, Math.min(i ? clamp((t - start - half) / half) : 1, clamp((end - half - t) / half))); });
     if (one === up) return;
     up = one;
     buttons.forEach((each, i) => each.setAttribute("aria-pressed", String(i === one)));
@@ -292,6 +307,14 @@ async function walkAlong(video, film) {
   layouts.push(() => { up = -1; show(); });
   show();
 }
+
+$("limits").addEventListener("click", () => {
+  $("proof").classList.add("all");
+  // The button is gone, so a keyboard goes on from the first line that it showed.
+  const next = page.querySelector(".doesnt li:nth-child(4)");
+  next.tabIndex = -1;
+  next.focus({ preventScroll: true });
+});
 
 $("again").addEventListener("click", () => { scrollTo({ top: 0, behavior: still ? "instant" : "smooth" }); $("next").focus({ preventScroll: true }); $("next").click(); });
 
@@ -307,6 +330,13 @@ $("copy").addEventListener("click", async () => {
 const trunk = $("trunk"), layouts = [];
 let front = 0, branches = [], raf = 0, lastTime;
 
+/** Where each line of words in a section stands. */
+const linesOf = (part) => [...part.querySelectorAll("p, figcaption, li")].filter((each) => each.offsetWidth).flatMap((each) => {
+  const range = document.createRange();
+  range.selectNodeContents(each);
+  return [...range.getClientRects()];
+});
+
 /** Works out where the way goes: down the margin, past each heading, and in at the door of each map. */
 function layWay() {
   const top = page.getBoundingClientRect().top, x = trunk.offsetLeft + 1.5;
@@ -314,7 +344,10 @@ function layWay() {
   const list = [...page.querySelectorAll("h2")].map((head) => { const box = head.querySelector(".pen").getBoundingClientRect(); return { key: head, y: box.top - top + box.height * 0.5, head }; });
   for (const { figure, sill } of plans.values()) {
     if (figure.dataset.plan === "walked") continue;
-    const box = figure.getBoundingClientRect(), [a, b] = sill(), y = box.top - top + b + grid();
+    const box = figure.getBoundingClientRect(), [a, b] = sill(), words = linesOf(figure.closest(".part"));
+    let y = box.top - top + b + grid();
+    // It goes a little lower where it would run through a line of words.
+    for (let n = 0; n < 12 && words.some((line) => line.left < box.left + a && line.right > x && Math.abs((line.top + line.bottom) / 2 - top - y) < line.height / 2 + 5); n++) y += grid() / 2;
     list.push({ key: figure, y, path: `M${x} ${y}H${box.left + a}V${box.top - top + b}`, long: box.left + a - x + grid() });
   }
   const end = $("end").getBoundingClientRect();

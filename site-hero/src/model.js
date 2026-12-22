@@ -31,6 +31,8 @@ const LIGHTS = [
   { sun: 0xffd9a6, bright: 3.3, sky: 0x9dbcf5, ground: 0x3a3550, soft: 1.55, from: 222, up: 47, lamp: 0xff9b38, glow: 2.3 },
   { sun: 0xfff0d6, bright: 3.5, sky: 0xd4e4ff, ground: 0x6a5a58, soft: 1.5, from: 205, up: 50, lamp: 0xffffff, glow: 0 },
   { sun: 0xffd9a8, bright: 2.5, sky: 0xa9c4ff, ground: 0x5a4a6a, soft: 1.2, from: 238, up: 42, lamp: 0xffb057, glow: 0.45 },
+  { sun: 0xffe2b8, bright: 3.0, sky: 0xb4ccf8, ground: 0x4a4458, soft: 1.35, from: 222, up: 44, lamp: 0xffb057, glow: 0.8 },
+  { sun: 0xfff0cc, bright: 3.2, sky: 0xc4dcff, ground: 0x4a5a40, soft: 1.4, from: 214, up: 48, lamp: 0xffffff, glow: 0 },
 ];
 
 const image = (url) => new Promise((done, fail) => {

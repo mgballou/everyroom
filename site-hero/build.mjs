@@ -74,8 +74,8 @@ const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
 
 // --- The 3D scenes: the exporter's own .glb of each mine, taken apart into pieces and places ---
 
-const KITS = join(TREE, "export", "kits"), SOLID = ["kaykit-dungeon", "kaykit-restaurant", "kenney-holiday"], TILES = ["tiny-dungeon", "kenney-caves"];
-const pieces = new Map(), pictures = new Map(), chunks = [];
+const KITS = join(TREE, "export", "kits"), SOLID = ["kaykit-dungeon", "kaykit-restaurant", "kenney-holiday", "kenney-town", "kenney-nature"], TILES = ["tiny-dungeon", "kenney-caves"];
+const pieces = new Map(), pictures = new Map(), chunks = [], paint = { n: undefined, colors: [] };
 let length = 0, count = 0;
 const store = (array) => {
   const bytes = Buffer.from(array.buffer, array.byteOffset, array.byteLength), at = length;
@@ -126,11 +126,21 @@ async function sceneOf(map, name) {
   };
   /** Each picture is kept once, and goes by its place in the list. */
   const picture = (material) => {
+    if (!json.materials[material].pbrMetallicRoughness.baseColorTexture) return paint.n ??= pictures.set("paint", { n: pictures.size }).get("paint").n;
     const { index } = json.materials[material].pbrMetallicRoughness.baseColorTexture;
     const { byteOffset, byteLength } = json.bufferViews[json.images[json.textures[index].source].bufferView];
     const bytes = Buffer.from(data.subarray(byteOffset, byteOffset + byteLength)), key = bytes.toString("base64");
     if (!pictures.has(key)) pictures.set(key, { n: pictures.size, bytes });
     return pictures.get(key).n;
+  };
+
+  /** A material of one plain color takes its color from one square of a small picture that holds them all. */
+  const spotOf = (material, count) => {
+    const { baseColorFactor: factor = [1, 1, 1] } = json.materials[material].pbrMetallicRoughness;
+    const color = factor.slice(0, 3).map((v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))).join();
+    if (!paint.colors.includes(color)) paint.colors.push(color);
+    if (paint.colors.length > 64) throw new Error("More plain colors than the small picture holds.");
+    return Float32Array.from({ length: count * 2 }, (_, i) => (i % 2 ? 0.5 : (paint.colors.indexOf(color) + 0.5) / 64));
   };
 
   const places = [];
@@ -141,7 +151,7 @@ async function sceneOf(map, name) {
       if (!pieces.has(key)) pieces.set(key, mesh.primitives.map(({ attributes: a, indices, material }) => ({
         n: count++, picture: picture(material), position: squeeze(numbers(a.POSITION), 3),
         normal: store(Int8Array.from(numbers(a.NORMAL), (v) => Math.round(v * 127))),
-        uv: squeeze(numbers(a.TEXCOORD_0), 2), index: store(Uint16Array.from(numbers(indices))),
+        uv: squeeze(json.materials[material].pbrMetallicRoughness.baseColorTexture ? numbers(a.TEXCOORD_0) : spotOf(material, json.accessors[a.POSITION].count), 2), index: store(Uint16Array.from(numbers(indices))),
         ...(lamps.has(mesh.name) && { lamp: true }),
       })));
       const place = [group[0], ...at.filter((_, k) => k % 4 !== 3).map((v) => +v.toFixed(3))];
@@ -165,6 +175,10 @@ for (const seed of SEEDS) {
   writeFileSync(join(DIST, "maps", `mine-${seed}-scenes.json`), JSON.stringify(scenes));
   console.log(`mine ${seed}: ${map.width} x ${map.height}, ${facts.order.length} of ${map.rooms.length} rooms reached, ` +
     `farthest ${facts.farthest.steps} steps, ${scenes.map((scene) => scene.length).join(" and ")} pieces`);
+}
+if (paint.n !== undefined) {
+  const row = Buffer.from([0, ...Array.from({ length: 64 }, (_, i) => (paint.colors[i] ?? "0,0,0").split(",").map(Number)).flat()]);
+  pictures.get("paint").bytes = png(64, 4, 2, Buffer.concat([row, row, row, row]));
 }
 writeFileSync(join(DIST, "kit", "pieces.bin"), Buffer.concat(chunks));
 writeFileSync(join(DIST, "kit", "pieces.json"), JSON.stringify([...pieces.values()].flat()));
@@ -221,6 +235,10 @@ function paper(size) {
     rows[i] = lift > 0 ? 190 : 0;
     rows[i + 1] = Math.min(40, Math.abs(lift) * (lift > 0 ? 34 : 60));
   }
+  return png(size, size, 4, rows);
+}
+/** kind: 4 for gray with see-through, 2 for red, green and blue. Each row starts with a 0. */
+function png(width, height, kind, rows) {
   const part = (type, body) => {
     const out = Buffer.alloc(body.length + 12);
     out.writeUInt32BE(body.length, 0);
@@ -230,9 +248,9 @@ function paper(size) {
     return out;
   };
   const head = Buffer.alloc(13);
-  head.writeUInt32BE(size, 0);
-  head.writeUInt32BE(size, 4);
-  head.set([8, 4, 0, 0, 0], 8);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, kind, 0, 0, 0], 8);
   const name = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   return Buffer.concat([name, part("IHDR", head), part("IDAT", deflateSync(rows, { level: 9 })), part("IEND", Buffer.alloc(0))]);
 }

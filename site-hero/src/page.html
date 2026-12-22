@@ -19,8 +19,8 @@
     <h2><!-- pen: What is proved, and what isn’t. --></h2>
     <div class="does">
       <h3>Proved, for every map from every seed</h3>
+      <p class="first"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M4 6h18v12h16V12h18v20H38V26H22v10H4z"/><path class="a" d="M12 14v8h34"/><circle class="dot" cx="12" cy="13" r="2.6"/><path class="a" d="m42 17.5 5 4.5-5 4.5"/></svg>You can walk from any floor square to any other.</p>
       <ul>
-        <li><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M4 6h18v12h16V12h18v20H38V26H22v10H4z"/><path class="a" d="M12 14v8h34"/><circle class="dot" cx="12" cy="13" r="2.6"/><path class="a" d="m42 17.5 5 4.5-5 4.5"/></svg>You can walk from any floor square to any other.</li>
         <li><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 8h20v28h-20z"/><path d="M37 8h20v28h-20z"/><path class="a" d="M26 22h8M28.5 19l-3 3 3 3M31.5 19l3 3-3 3"/></svg>No two rooms overlap or touch.</li>
         <li><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 24h15v15h-15z"/><path d="M22.5 24h15v15h-15z"/><path d="M42 24h15v15h-15z"/><path class="a" d="m7 13 3 4 6-9M26.5 13l3 4 6-9M46 13l3 4 6-9"/><circle class="dot" cx="10.5" cy="31.5" r="2.6"/><path d="M46 31.5h8m-3.5-3.5 3.5 3.5-3.5 3.5"/></svg>It has the number of rooms you ordered, with one start, and one exit or boss.</li>
         <li><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M2 14h12v7h32v-7h12M2 34h12v-7h32v7h12"/><path class="a" d="M14 8v5M46 8v5M14 10.5h32M17.5 7.5l-3 3 3 3M42.5 7.5l3 3-3 3"/></svg>No hallway is longer than you ordered.</li>
@@ -34,12 +34,13 @@
       <h3>Not proved</h3>
       <ul>
         <li>The size of rooms, the gaps, the width of hallways, the loops, the cut corners, and how many rooms are on the main path.</li>
-        <li>Which rooms get the big fight and the items.</li>
         <li>How often it finds a map. We ran 1,000 seeds of each of four orders, and every one gave a map.</li>
-        <li>Reading your order and printing the map.</li>
         <li>The art, the exporters and this page.</li>
+        <li>Which rooms get the big fight and the items.</li>
+        <li>Reading your order and printing the map.</li>
         <li>Rattle itself, which is new.</li>
       </ul>
+      <button class="rest" id="limits">Show all the limits</button>
     </div>
   </section>
 
@@ -103,7 +104,7 @@
     <div class="film" data-film="one-walk">
       <video muted loop playsinline preload="none" aria-label="A walk through six rooms of Dungeon 1. The art changes from kit to kit, and the rooms and the path stay the same."></video>
       <div class="spot" id="spot"></div>
-      <noscript><img src="media/spot-kaykit-dungeon.jpg" alt="A room of Dungeon 1 in KayKit pieces."></noscript>
+      <noscript><img src="media/spot-kaykit-dungeon.jpg" alt="A room of Dungeon 1 in the Dungeon kit."></noscript>
       <button class="hold" aria-label="Pause the film"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
     </div>
     <div class="side">
@@ -123,8 +124,8 @@
       <button class="hold" aria-label="Pause the film"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
     </div>
     <div class="takes">
-      <p><a class="act" href="files/dungeon-1-tiny-dungeon.zip" download>Download the .tmj</a><span>This map in Tiny Dungeon tiles, a <!-- tmj size --> zip. We tested such maps in Godot, with the YATI add-on.</span></p>
-      <p><a class="act" href="files/dungeon-1-kaykit-dungeon.glb" download>Download the .glb</a><span>This map in KayKit pieces, <!-- glb size -->. We tested such maps in three.js, Godot and Unity.</span></p>
+      <p><a class="act" href="files/dungeon-1-tiny-dungeon.zip" download>Download the .tmj</a><span>This map in the Tiny Dungeon kit, a <!-- tmj size --> zip. We tested such maps in Godot, with the YATI add-on.</span></p>
+      <p><a class="act" href="files/dungeon-1-kaykit-dungeon.glb" download>Download the .glb</a><span>This map in the Dungeon kit, <!-- glb size -->. We tested such maps in three.js, Godot and Unity.</span></p>
     </div>
   </section>
 
@@ -132,14 +133,14 @@
     <h2><!-- pen: Get it. --></h2>
     <div class="text">
       <p>It is a program that you run, not an add-on for an engine. A map comes out as JSON: the rooms and their jobs, the hallways, the doors and every square of floor. One took about 2&nbsp;ms in our runs.</p>
-      <p>You need Linux on x86-64 with AVX2, 16&nbsp;GB of memory and Rattle&rsquo;s compiler. The compiler is the slow part: ours took 7&nbsp;hours to build. A stranger&rsquo;s build takes seconds to download, but run that only on a machine that you will throw away. The README has the steps for both.</p>
+      <p>It needs x86-64 Linux, AVX2, 16&nbsp;GB of memory and Rattle&rsquo;s compiler. Ours took 7&nbsp;hours to build.</p>
       <p><b>With a coding agent:</b> have it write an order, not a generator. An order is a few lines that you can read, and no map comes back that breaks a proved rule.</p>
     </div>
     <ol class="steps-list">
-      <li><span>With Rattle set up, build it. If the build passes, so did the proofs</span><code>bazel build //build_layout</code></li>
-      <li><span>Ask for a map</span><code>bazel-bin/build_layout/build_layout &lt; examples/layouts/dungeon.order &gt; map.json</code></li>
-      <li><span>Turn it into a Tiled map</span><code>node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj</code></li>
-      <li><span>Or into a 3D scene</span><code>node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb</code></li>
+      <li><span>With Rattle set up, build it. If the build passes, so did the proofs</span><code tabindex="0">bazel build //build_layout</code></li>
+      <li><span>Ask for a map</span><code tabindex="0">bazel-bin/build_layout/build_layout &lt; examples/layouts/dungeon.order &gt; map.json</code></li>
+      <li><span>Turn it into a Tiled map</span><code tabindex="0">node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj</code></li>
+      <li><span>Or into a 3D scene</span><code tabindex="0">node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb</code></li>
     </ol>
     <button class="copy" id="copy">Copy the commands</button>
     <dl class="block end" id="end">
@@ -147,8 +148,8 @@
       <div class="link"><button class="act" id="again">Try a map</button><a class="act main" href="https://github.com/mgballou/everyroom">See the code</a></div>
       <div><dt>License</dt><dd>Apache 2.0</dd></div>
       <div><dt>Proofs</dt><dd><a href="https://github.com/anthropics/rattle">Rattle</a>, by Anthropic</dd></div>
-      <div><dt>Lettering</dt><dd>Routed Gothic and Nanum Pen Script, OFL</dd></div>
-      <div class="wide"><dt>Art, all CC0</dt><dd><a href="https://kaylousberg.com">KayKit</a>: Dungeon Remastered, Restaurant Bits. <a href="https://kenney.nl">Kenney</a>: Tiny Dungeon, Tiny Town, Fantasy Town, Nature, Holiday, Modular Space</dd></div>
+      <div><dt>Lettering</dt><dd>Routed Gothic, Nanum Pen Script and JetBrains Mono, OFL</dd></div>
+      <div class="wide"><dt>Art, all CC0</dt><dd><a href="https://kaylousberg.com">KayKit</a>: Dungeon Remastered, Restaurant Bits. <a href="https://kenney.nl">Kenney</a>: Tiny Dungeon, Tiny Town, Roguelike Caves &amp; Dungeons, Fantasy Town Kit, Nature Kit, Holiday Kit, Modular Space Kit, Space Station Kit</dd></div>
     </dl>
   </section>
 </div>

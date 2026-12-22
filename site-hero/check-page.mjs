@@ -30,7 +30,10 @@ await page.evaluate(() => { frames = 0; });
 await page.waitForTimeout(1500);
 check(await page.evaluate(() => frames) < 4, `at rest the page asks for no frames (${await page.evaluate(() => frames)} in 1.5 s)`);
 await to(`[data-film="one-walk"]`);
-await page.waitForTimeout(2500);
+const still = await page.evaluate(() => [...document.querySelectorAll("#spot img")].map((each) => each.src.split("/").pop()).join());
+check(still === "spot-kaykit-dungeon.jpg", `the walk opens on the picture of its first kit (${still})`);
+await page.waitForTimeout(3600);
+check(await page.locator("#spot img").count() === 0, "the film takes over from it");
 check(String(await playing()) === "true,false", `only the film in sight plays (${await playing()})`);
 const step = await page.evaluate(async () => {
   const { one_walk: { kits, seconds } } = await (await fetch("media/kits.json")).json(), video = document.querySelector("video"), bad = [], seen = new Set();
@@ -57,6 +60,16 @@ await page.locator(".film .hold").first().click();
 await to(`[data-film="2d-and-3d"]`);
 await page.waitForTimeout(1200);
 check(await page.locator("#pair .on").count() === 2, "both halves name their kit");
+// Through one change of each film, no two names may show at once.
+const over = await page.evaluate(async () => {
+  const bad = [], videos = [...document.querySelectorAll("video")], { one_walk: one, two_and_three_d: two } = await (await fetch("media/kits.json")).json();
+  const strong = (list) => [...list].map((each) => +getComputedStyle(each).opacity).filter((v) => v > 0.03).length;
+  videos[1].currentTime = two.kits[0].fade_out_middle - 0.5;
+  for (const from = performance.now(); performance.now() - from < 1800; await new Promise(requestAnimationFrame)) for (const half of document.getElementById("pair").children) if (strong(half.querySelectorAll("span")) > 1) bad.push("pair");
+  for (let t = one.kits[1].start - 0.05; t < one.kits[0].end + 0.05; t += 0.04) { videos[0].currentTime = t; await new Promise((done) => { videos[0].addEventListener("seeked", () => setTimeout(done, 30), { once: true }); setTimeout(done, 700); }); if (strong(document.querySelectorAll("#now span")) > 1) bad.push(`walk ${t.toFixed(2)}`); }
+  return bad;
+});
+check(over.length === 0, `no two kit names show at once ${JSON.stringify(over.slice(0, 4))}`);
 check((await playing())[1], `the second film plays in sight (${await playing()})`);
 await to("#get h2", 0.05);
 await page.waitForTimeout(900);
@@ -66,6 +79,18 @@ await page.waitForTimeout(1500);
 const end = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, front: lower.front, all: document.querySelectorAll("h2.reached").length, heads: document.querySelectorAll("h2").length, end: document.querySelector(".branch:last-of-type") !== null, shifts,
   small: [...document.querySelectorAll(".page a, .page button")].filter((each) => each.offsetWidth && each.offsetHeight < 30 && !each.closest("dl, p")).map((each) => each.textContent) }));
 check(end.wide <= 0, `nothing hangs over the side (${end.wide})`);
+const crossed = await page.evaluate(() => {
+  const spots = [...document.querySelectorAll(".branch path")].flatMap((path) => {
+    const box = path.ownerSVGElement.getBoundingClientRect(), long = path.getTotalLength();
+    return Array.from({ length: Math.ceil(long / 6) }, (_, i) => path.getPointAtLength(i * 6)).map(({ x, y }) => [x + box.left, y + box.top]);
+  });
+  return [...document.querySelectorAll(".page p, .page h2, .page li, .page figcaption, .page dd, .page dt")].filter((each) => {
+    const range = document.createRange();
+    range.selectNodeContents(each);
+    return [...range.getClientRects()].some((r) => r.width && spots.some(([x, y]) => x > r.left && x < r.right && y > r.top && y < r.bottom));
+  }).map((each) => each.textContent.trim().slice(0, 40));
+});
+check(crossed.length === 0, `the way runs through no words ${JSON.stringify(crossed)}`);
 check(end.all === end.heads, `the way reaches every heading (${end.all} of ${end.heads})`);
 check(end.shifts.reduce((sum, [value]) => sum + value, 0) < 0.05, `little moves as it loads: ${JSON.stringify(end.shifts)}`);
 check(end.small.length === 0, `every button is tall enough ${JSON.stringify(end.small)}`);

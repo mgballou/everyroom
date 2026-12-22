@@ -18,7 +18,7 @@ const LEAN = 4.5, SWING = 20;
 // beat, and then the plan again, where the way is walked once more.
 const DRAWN = 3.3, WALK = [2.9, 5.1], TICK = 0.32, FIRST = 7.7, BEAT = 3.4, AGAIN = 6.4;
 // The plan stands up into 3D first. Then the same map is 2D, then 3D again, so that both are seen early.
-const ROUND = [2, 0, 3, 4, 1], CYCLE = ROUND.length * BEAT + AGAIN;
+const ROUND = [2, 0, 5, 6, 4, 3, 1], CYCLE = ROUND.length * BEAT + AGAIN;
 /** How long a change takes. The plan standing up is the longest. */
 const lengthOf = (from, to) => (isSolid(from) === isSolid(to) ? 1.4 : isSolid(to) ? (from < 0 ? 2.7 : 2.1) : 1.6);
 const SHELF = [7, 4, 8, 1, 3, 11, 12, 10, 2, 9, 5, 6];
@@ -698,7 +698,7 @@ addEventListener("resize", () => {
 // --- Start ---
 
 if (asked.has("debug")) {
-  const NAMES = ["Tiny Dungeon", "Caves", "KayKit", "Restaurant", "Holiday"], name = (look) => NAMES[look] ?? "plan";
+  const NAMES = ["Tiny Dungeon", "Caves", "Dungeon", "Restaurant", "Holiday", "Town", "Nature"], name = (look) => NAMES[look] ?? "plan";
   watcher = (await import("./debug.js")).watch(() => {
     if (!facts) return { phase: "opening", kind: "rest", clock, ratio: finest, ready: false, lost };
     const { from, to, p } = changeAt(clock), changing = p < 1;

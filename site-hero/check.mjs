@@ -11,8 +11,8 @@ const SIZES = { phone: [390, 760], laptop: [1366, 850], wide: [1920, 1080], smal
 const { chromium } = await import(args.playwright), browser = await chromium.launch();
 let faults = 0;
 const FIRST = 7.7, BEAT = 3.4, moments = [];
-for (let n = 0; n < 5; n++) {
-  const solid = [0, 2, 3].includes(n);
+for (let n = 0; n < 7; n++) {
+  const solid = [0, 2, 3, 4, 5].includes(n);
   moments.push([FIRST + n * BEAT + 3.2, 0]);
   for (const into of n === 0 ? [0.5, 0.9, 1.4] : n === 1 ? [1] : n === 3 ? [0.7] : []) moments.push([FIRST + n * BEAT + into, 0]);
   if (solid) for (const lean of n === 0 ? [-4.5, 4.5, -20, 20] : [-4.5, 4.5]) moments.push([FIRST + n * BEAT + 3.2, lean]);
