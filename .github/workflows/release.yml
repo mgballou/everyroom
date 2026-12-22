@@ -37,19 +37,14 @@ jobs:
         run: |
           sudo touch /usr/local/bin/bazel && sudo chown "$USER" /usr/local/bin/bazel
           mkdir -p /tmp/dist /tmp/kept
-          base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/compiler-3237c149"
-          if curl -fsSL -o /tmp/kept/rattle "${base_url}/rattle" \
-            && curl -fsSL -o /tmp/kept/checked.tar.gz "${base_url}/checked.tar.gz" \
-            && curl -fsSL -o /tmp/kept/notices.tar.gz "${base_url}/notices.tar.gz"; then
-            cd src && time tools/setup_official.sh /tmp/kept
-            echo "official source-built 3237c149" > /tmp/dist/COMPILER.txt
-            echo "Compiler: official source-built (3237c149, SHA-256 verified)"
-          else
-            rm -rf /tmp/kept
-            echo "Compiler release compiler-3237c149 not uploaded yet; falling back to SHA-256-pinned rattleup"
-            cd src && time tools/setup_colab.sh
-            echo "rattleup prebuilt 3237c149" > /tmp/dist/COMPILER.txt
-          fi
+          # The official compiler or none: if a download fails, the job fails.
+          for file in rattle checked.tar.gz notices.tar.gz; do
+            curl -fsSL --retry 3 -o "/tmp/kept/$file" \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/compiler-3237c149/$file" \
+              || { echo "No $file in the release compiler-3237c149. Upload it first." >&2; exit 1; }
+          done
+          cd src && time tools/setup_official.sh /tmp/kept
+          echo "Rattle's official compiler, built from Anthropic's source at 3237c149" > /tmp/dist/COMPILER.txt
 
       - name: Build all five programs, with proofs
         run: |
@@ -65,15 +60,16 @@ jobs:
           done
           install -m 644 src/LICENSE "$stage/LICENSE"
           install -m 644 src/LICENSE /tmp/dist/LICENSE
-          if [ -f /tmp/kept/notices.tar.gz ]; then
-            install -m 644 /tmp/kept/notices.tar.gz "$stage/notices.tar.gz"
-          fi
+          install -m 644 /tmp/kept/notices.tar.gz "$stage/notices.tar.gz"
+          install -m 644 /tmp/kept/notices.tar.gz /tmp/dist/notices.tar.gz
+          install -m 644 /tmp/dist/COMPILER.txt "$stage/COMPILER.txt"
           tar -czf /tmp/dist/everyroom-linux-x86_64.tar.gz -C /tmp/stage everyroom-linux-x86_64
           cd /tmp/dist
-          sha256sum everyroom-linux-x86_64.tar.gz check_room list_floor build_room build_layout build_tiled > SHA256SUMS
+          sha256sum everyroom-linux-x86_64.tar.gz check_room list_floor build_room build_layout build_tiled \
+            COMPILER.txt LICENSE notices.tar.gz > SHA256SUMS
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: everyroom-linux-x86_64
           path: /tmp/dist/*
@@ -89,7 +85,7 @@ jobs:
       contents: write
     steps:
       - name: Download build artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: everyroom-linux-x86_64
           path: assets
@@ -98,62 +94,56 @@ jobs:
         run: |
           cd assets
           sha256sum -c SHA256SUMS
-          for f in COMPILER.txt LICENSE SHA256SUMS build_layout build_room build_tiled check_room everyroom-linux-x86_64.tar.gz list_floor; do
+          for f in COMPILER.txt LICENSE SHA256SUMS build_layout build_room build_tiled check_room everyroom-linux-x86_64.tar.gz list_floor notices.tar.gz; do
             test -f "$f" || { echo "Missing expected asset: $f" >&2; exit 1; }
           done
           for f in * .*; do
             [ "$f" = "." ] || [ "$f" = ".." ] || [ "$f" = ".*" ] && continue
             case "$f" in
-              COMPILER.txt|LICENSE|SHA256SUMS|build_layout|build_room|build_tiled|check_room|everyroom-linux-x86_64.tar.gz|list_floor) ;;
+              COMPILER.txt|LICENSE|SHA256SUMS|build_layout|build_room|build_tiled|check_room|everyroom-linux-x86_64.tar.gz|list_floor|notices.tar.gz) ;;
               *) echo "Unexpected file in assets/: $f" >&2; exit 1 ;;
             esac
           done
 
       - name: Write release notes
         run: |
-          echo "Everyroom ${GITHUB_REF_NAME}" > NOTES.md
-          echo "" >> NOTES.md
-          echo "## Platform requirements" >> NOTES.md
-          echo "- Requires **x86-64 Linux with AVX2**." >> NOTES.md
-          echo "" >> NOTES.md
-          echo "## Build and proof status" >> NOTES.md
-          printf -- "- Compiler: %s\n" "$(cat assets/COMPILER.txt)" >> NOTES.md
-          cat <<'EOF' >> NOTES.md
-          - The Rattle checkers (`rooms`, `layouts`, `tiled`) are proved.
-          - Text reading and printing (`room_text`, `layout_text`, `tiled_text`) and the JavaScript exporters (`export/`) are **unproved**.
-
-          ## Checksums
-          Verify downloaded files against `SHA256SUMS`:
-          ```sh
-          sha256sum -c SHA256SUMS
-          ```
-          EOF
+          {
+            echo "Programs that build dungeon maps and rooms for 2D and 3D games. They run on x86-64 Linux with AVX2."
+            echo
+            echo "Take \`everyroom-linux-x86_64.tar.gz\`, which holds all five:"
+            echo
+            echo '```sh'
+            echo "curl -fsSLO https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/everyroom-linux-x86_64.tar.gz"
+            echo "curl -fsSLO https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/SHA256SUMS"
+            echo "sha256sum --ignore-missing -c SHA256SUMS"
+            echo "tar -xzf everyroom-linux-x86_64.tar.gz"
+            echo '```'
+            echo
+            echo "The [README](https://github.com/${GITHUB_REPOSITORY}#get-it) says what to do next. If you take a single program, make it runnable with \`chmod +x\`."
+            echo
+            echo "## What is proved"
+            echo
+            echo "Rattle checked the proofs as it built these programs, and gives no program if one fails."
+            echo
+            echo "- **Proved:** the checkers of maps, tiled maps and rooms. Each builder asks its checker before it gives an answer."
+            echo "- **Unproved:** reading an order and printing the answer, and all of \`export/\`, which is JavaScript and isn't in these programs."
+            echo
+            echo "## Compiler and licenses"
+            echo
+            echo "- Compiler: $(cat assets/COMPILER.txt). It is in the release [\`compiler-3237c149\`](https://github.com/${GITHUB_REPOSITORY}/releases/tag/compiler-3237c149)."
+            echo "- Everyroom is under the Apache License 2.0. The programs also hold parts of Rattle's library, whose notices are in \`notices.tar.gz\`."
+          } > NOTES.md
+          cat NOTES.md
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}  # this job has no checkout for gh to read it from
         run: |
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release edit "${GITHUB_REF_NAME}" --notes-file NOTES.md
-            gh release upload "${GITHUB_REF_NAME}" --clobber \
-              assets/everyroom-linux-x86_64.tar.gz \
-              assets/check_room \
-              assets/list_floor \
-              assets/build_room \
-              assets/build_layout \
-              assets/build_tiled \
-              assets/COMPILER.txt \
-              assets/SHA256SUMS
+            gh release upload "${GITHUB_REF_NAME}" --clobber assets/*
           else
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "${GITHUB_REF_NAME}" \
-              --notes-file NOTES.md \
-              assets/everyroom-linux-x86_64.tar.gz \
-              assets/check_room \
-              assets/list_floor \
-              assets/build_room \
-              assets/build_layout \
-              assets/build_tiled \
-              assets/COMPILER.txt \
-              assets/SHA256SUMS
+            gh release create "${GITHUB_REF_NAME}" --latest --verify-tag \
+              --title "Everyroom ${GITHUB_REF_NAME}" --notes-file NOTES.md assets/*
           fi

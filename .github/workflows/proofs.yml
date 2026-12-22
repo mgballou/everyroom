@@ -38,17 +38,14 @@ jobs:
         run: |
           sudo touch /usr/local/bin/bazel && sudo chown "$USER" /usr/local/bin/bazel
           mkdir -p /tmp/kept
-          base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/compiler-3237c149"
-          if curl -fsSL -o /tmp/kept/rattle "${base_url}/rattle" \
-            && curl -fsSL -o /tmp/kept/checked.tar.gz "${base_url}/checked.tar.gz" \
-            && curl -fsSL -o /tmp/kept/notices.tar.gz "${base_url}/notices.tar.gz"; then
-            cd src && time tools/setup_official.sh /tmp/kept
-            echo "Compiler: official source-built (3237c149, SHA-256 verified)"
-          else
-            rm -rf /tmp/kept
-            echo "Compiler release compiler-3237c149 not uploaded yet; falling back to SHA-256-pinned rattleup"
-            cd src && time tools/setup_colab.sh
-          fi
+          # The official compiler or none: if a download fails, the job fails.
+          for file in rattle checked.tar.gz notices.tar.gz; do
+            curl -fsSL --retry 3 -o "/tmp/kept/$file" \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/compiler-3237c149/$file" \
+              || { echo "No $file in the release compiler-3237c149. Upload it first." >&2; exit 1; }
+          done
+          cd src && time tools/setup_official.sh /tmp/kept
+          echo "Compiler: official source-built (3237c149, SHA-256 verified)"
 
       - name: Build all five programs, with proofs
         run: |
