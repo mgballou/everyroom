@@ -9,13 +9,13 @@ import { open } from "./browser.mjs";
 import { NAMES } from "./names.mjs";
 import { FPS, loadMap, route } from "./path.mjs";
 
-export const PAIRS = [["tiny-dungeon", "kaykit-dungeon"], ["kenney-caves", "kenney-cave"]];
-export const VIEW = { mode: "shift", pitch: 53, lens: 40 };
+export const PAIRS = [["tiny-dungeon", "kaykit-dungeon"], ["tiny-town", "kenney-town"]];
+export const VIEW = { mode: "shift", pitch: 43, lens: 40 };
 const TILE = 16, FAST = 2, FADE = 15; // the marker walks twice as fast as the camera of the first film
 // Each panel's plan is 832 by 656, the 2D art's own pixels, with room round it for the 3D walls.
 const CUTS = {
-  wide: { width: 1792, height: 1008, panels: [[32, 196], [928, 196]], heads: [[32, 128], [928, 128]], foot: [896, 948] },
-  tall: { width: 900, height: 1600, panels: [[34, 122], [34, 898]], heads: [[34, 82], [34, 852]], foot: null },
+  wide: { width: 1792, height: 1008, panels: [[32, 196], [928, 196]], heads: [[32, 128], [928, 128]], foot: [896, 958] },
+  tall: { width: 900, height: 1700, panels: [[34, 122], [34, 898]], heads: [[34, 82], [34, 852]], foot: [450, 1662] },
 };
 const [work, out, posters, cut = "wide"] = process.argv.slice(2), c = CUTS[cut];
 const map = await loadMap(), { frames } = route(map), count = Math.floor(frames.length / FAST);
@@ -23,18 +23,18 @@ const { page, close } = await open("film.html", work, { width: 900, height: 760 
 const film = spawn("nice", ["-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-",
   "-an", "-c:v", "libx264", "-preset", process.env.PRESET ?? "medium", "-crf", process.env.CRF ?? "22", "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], { stdio: ["pipe", "inherit", "inherit"] });
 try {
-  await page.evaluate((m) => { setUp(m, "#0f1d33"); size(896, 752); }, map);
+  await page.evaluate((m) => { setUp(m, "#0f1d33"); size(928, 784); }, map);
   for (const [, id] of PAIRS) await page.evaluate((k) => loadKit(k, `/files/glb/${k}.glb`), id);
   await page.evaluate(async ({ PAIRS, NAMES, VIEW, TILE, c, map, frames }) => {
     light();
-    const M = 32; // room round the plan
+    const M = 48; // room round the plan
     const layers = [];
     for (const [flat, solid] of PAIRS) {
       const plan = new Image();
       plan.src = `/files/flat/${flat}-map.png`;
       await plan.decode();
       dress(solid);
-      whole({ ...VIEW, width: 896, height: 752, box: { x: M, y: M + TILE, width: map.width * TILE, height: map.height * TILE } });
+      whole({ ...VIEW, width: 928, height: 784, box: { x: M, y: M + TILE, width: map.width * TILE, height: map.height * TILE } });
       const model = await createImageBitmap(document.querySelector("canvas"));
       const layer = Object.assign(document.createElement("canvas"), { width: c.width, height: c.height }), g = layer.getContext("2d");
       g.fillStyle = "#0f1d33"; g.fillRect(0, 0, c.width, c.height);
@@ -52,7 +52,7 @@ try {
         g.font = "600 28px 'Ubuntu Sans', sans-serif"; g.fillText(NAMES[id][0], at, y - 26);
         g.fillStyle = "#b9c9de"; g.font = "400 24px 'Ubuntu Sans', sans-serif"; g.fillText(`${kind} by ${NAMES[id][1]}`, at, y + 3);
       }
-      if (c.foot) { g.fillStyle = "#b9c9de"; g.font = "400 28px 'Ubuntu Sans', sans-serif"; g.textAlign = "center"; g.fillText("One map file, exported both ways", ...c.foot); }
+      g.fillStyle = "#fff"; g.font = "600 42px 'Ubuntu Sans', sans-serif"; g.textAlign = "center"; g.fillText("One map file, exported both ways", ...c.foot);
       return layer;
     });
     const canvas = Object.assign(document.createElement("canvas"), { width: c.width, height: c.height }), g = canvas.getContext("2d");

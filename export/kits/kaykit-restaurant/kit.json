@@ -39,7 +39,7 @@
       "parts": [
         { "file": "shelf_papertowel_decorated.gltf", "weight": 2, "move": [0, 2.1, 0], "rooms_only": true },
         { "file": "kitchencabinet_half.gltf", "weight": 2, "move": [0, -0.6, 0], "rooms_only": true },
-        { "file": "towelrail.gltf", "weight": 1, "move": [0, 1, -0.8] },
+        { "file": "towelrail.gltf", "weight": 1, "move": [0, 1, -0.8], "rooms_only": true },
         { "file": "menu.gltf", "weight": 2, "scale": [1.6, 1.6, 0.8], "move": [0, 1.3, 0.08] }
       ]
     }

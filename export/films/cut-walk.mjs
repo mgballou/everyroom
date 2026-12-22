@@ -37,7 +37,7 @@ kits.forEach((_, i) => {
 });
 const run = (args) => execFileSync("nice", ["-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "inherit" });
 run([...takes.flatMap(({ i }) => ["-i", join(walks, `${kits[i]}-${cut}.mp4`)]), ...kits.flatMap((_, i) => ["-i", join(work, `${i}.png`)]),
-  "-filter_complex", chain.join(";"), "-map", `[y${kits.length}]`, "-an", "-c:v", "libx264", "-preset", process.env.PRESET ?? "slow", "-crf", process.env.CRF ?? "25",
+  "-filter_complex", chain.join(";"), "-map", `[y${kits.length}]`, "-an", "-c:v", "libx264", "-preset", process.env.PRESET ?? "medium", "-crf", process.env.CRF ?? (cut === "tall" ? "27" : "25"),
   "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]);
 run(["-i", out, "-frames:v", "1", "-q:v", "3", poster]);
 await rm(work, { recursive: true });

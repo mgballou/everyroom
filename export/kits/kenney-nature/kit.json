@@ -7,12 +7,12 @@
   "square": 2,
   "floor": { "file": "ground_grass.glb", "scale": 2, "move": [0, 0.1, 0] },
   "wall": [
-    { "file": "cliff_top_stone.glb", "squares": 2, "weight": 6, "scale": 4, "move": [0, 0.2, -2] },
-    { "file": "cliff_waterfallTop_stone.glb", "squares": 2, "weight": 1, "scale": 4, "move": [0, 0.2, -2] },
-    { "file": "cliff_top_stone.glb", "squares": 1, "scale": [2, 4, 4], "move": [0, 0.2, -2] }
+    { "file": "cliff_top_rock.glb", "squares": 2, "weight": 6, "scale": [4, 3.2, 4], "move": [0, 0.2, -2] },
+    { "file": "cliff_waterfallTop_rock.glb", "squares": 2, "weight": 1, "scale": [4, 3.2, 4], "move": [0, 0.2, -2] },
+    { "file": "cliff_top_rock.glb", "squares": 1, "scale": [2, 3.2, 4], "move": [0, 0.2, -2] }
   ],
-  "corner_in": { "file": "cliff_block_stone.glb", "scale": [1.08, 4, 1.08], "move": [-0.54, 0.2, -0.54] },
-  "corner_out": { "file": "cliff_block_stone.glb", "scale": [1.08, 4.1, 1.08], "move": [-0.54, 0.2, -0.54] },
+  "corner_in": { "file": "cliff_block_rock.glb", "scale": [1.08, 3.2, 1.08], "move": [-0.54, 0.2, -0.54] },
+  "corner_out": { "file": "cliff_block_rock.glb", "scale": [1.08, 3.28, 1.08], "move": [-0.54, 0.2, -0.54] },
   "things": {
     "start": { "file": "tent_detailedOpen.glb", "scale": 2.6, "move": [0, 0.13, 0] },
     "item": { "file": "campfire_logs.glb", "scale": 4, "move": [0, 0.2, 0] },
@@ -43,7 +43,8 @@
     "underfoot": {
       "share": 0.4,
       "parts": [
-        { "file": "grass_large.glb", "weight": 5, "scale": 2.2, "move": [0, 0.11, 0], "turn": "any" },
+        { "file": "flower_purpleA.glb", "weight": 3, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "rock_smallA.glb", "weight": 2, "scale": 1.5, "move": [0, 0.08, 0], "turn": "any" },
         { "file": "flower_redA.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
         { "file": "flower_yellowA.glb", "weight": 2, "scale": 2.6, "move": [0, 0.13, 0], "turn": "any" },
         { "file": "mushroom_redGroup.glb", "weight": 1, "scale": 2.2, "move": [0, 0.11, 0], "turn": "any" }

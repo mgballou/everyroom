@@ -1,10 +1,10 @@
 #!/bin/sh
 # films/build.sh WORK-FOLDER [export] [wide] [tall] [pair] [stills]   Makes the website's films and stills in WORK-FOLDER/web.
-# With no part named it makes them all, one after the other, in about twenty minutes.
+# With no part named it makes them all, one after the other, in about ten minutes.
 set -e
 here=$(dirname "$0") work=$(realpath -m "$1"); shift
 [ $# -gt 0 ] || set -- export wide tall pair stills
-kits=kaykit-dungeon,kenney-cave,kenney-nature,kenney-holiday,kaykit-restaurant,kenney-space
+kits=kaykit-dungeon,kenney-town,kenney-nature,kenney-holiday,kaykit-restaurant,kenney-space
 mkdir -p "$work/web"
 for part; do case $part in
   export) "$here/export.sh" "$work" ;;
