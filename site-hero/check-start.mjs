@@ -40,7 +40,7 @@ const time = (v) => (v === undefined || v === Infinity ? "never" : `${v.toFixed(
 const CASES = {
   async slow() {
     const page = await open({ cpu: 4, light: false }), { first, took, frames, gl, full } = await page.done(20), gaps = frames.slice(1).map((at, i) => at - frames[i]);
-    check(took < IDEAL * 1.25, `4 times slower, the drawing takes ${time(took)} of ${IDEAL} (first ink at ${time(first)}, ${frames.length} frames, longest wait ${Math.round(Math.max(...gaps) * 1000)} ms)`);
+    check(took < IDEAL * 1.25, `${args.engine === "chromium" ? "4 times slower" : "at this PC's own speed"}, the drawing takes ${time(took)} of ${IDEAL} (first ink at ${time(first)}, ${frames.length} frames, longest wait ${Math.round(Math.max(...gaps) * 1000)} ms)`);
     check(gl === undefined || gl > full, `no 3D starts while the pen moves (${gl === undefined ? "none yet" : `at ${time(gl)}`}, drawn at ${time(full)})`);
     await page.waitForFunction(() => document.querySelector('[data-look="2"]').getAttribute("aria-pressed") === "true", null, { timeout: 25000, polling: 200 }).catch(() => {});
     check(await page.locator('[data-look="2"][aria-pressed="true"]').count() === 1, `and the map then stands up in 3D (${time(await page.evaluate(() => performance.now() / 1000))})`);
