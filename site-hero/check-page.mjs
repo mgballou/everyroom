@@ -110,6 +110,10 @@ check(crossed.length === 0, `the way runs through no words ${JSON.stringify(cros
 check(end.all === end.heads, `the way reaches every heading (${end.all} of ${end.heads})`);
 check(end.shifts.reduce((sum, [value]) => sum + value, 0) < 0.05, `little moves as it loads: ${JSON.stringify(end.shifts)}`);
 check(end.small.length === 0, `every button is tall enough ${JSON.stringify(end.small)}`);
+const get = await page.evaluate(() => ({ first: document.querySelector("#get a, #get code")?.href ?? "", lines: [...document.querySelectorAll("#get .steps-list code")].map((each) => each.textContent) }));
+check(get.first.endsWith("/everyroom-linux-x86_64.tar.gz") && !get.lines.some((line) => /bazel/.test(line)), `"Get it" leads with the download, and its commands need no compiler (${get.first})`);
+const names = await page.evaluate(() => [...document.querySelectorAll('a[rel="author"]')].map((each) => { const { left, right, top, bottom } = each.getBoundingClientRect(); return { text: each.textContent, href: each.href, end: bottom + scrollY, shown: right - left > 60 && bottom - top > 14 }; }));
+check(names.length === 1 && /^Matthew Ballou$/.test(names[0].text) && names[0].href === "https://github.com/mgballou" && names[0].shown && await page.evaluate(() => document.documentElement.outerHTML.split("Matthew Ballou").length === 2), `the maker's name is in one place, at the end (${Math.round(names[0]?.end)} px down)`);
 const missing = sent.filter(([, , status]) => status >= 400);
 check(missing.length === 0, `every file is there ${JSON.stringify(missing)}`);
 console.log(`weight: ${weight()} MB in all. First screen ${(sent.slice(0, first).reduce((sum, [, size]) => sum + size, 0) / 1e6).toFixed(2)} MB. Films ${(sent.filter(([path]) => path.endsWith(".mp4")).reduce((sum, [, size]) => sum + size, 0) / 1e6).toFixed(2)} MB.`);

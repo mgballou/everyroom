@@ -29,6 +29,11 @@ canvas { position: absolute; left: 0; top: 0; z-index: -1; }
 
 header { display: flex; justify-content: space-between; align-items: center; height: 52px; font-size: 14px; letter-spacing: .04em; }
 .name { display: flex; align-items: center; min-height: 44px; font-size: 17px; letter-spacing: .3em; text-transform: uppercase; text-decoration: none; }
+/* The plate names the drawing and who made it, one over the other with a line between, as a title block does. */
+.plate .name { min-height: 25px; padding-right: 2px; }
+.by { display: flex; align-items: center; gap: .4em; min-height: 25px; border-top: 1px solid var(--faint); font-size: 13px; letter-spacing: .05em; color: var(--soft); text-decoration: none; }
+.by span { color: var(--line); text-decoration: underline 1px var(--faint); text-underline-offset: 3px; }
+.by:hover span { text-decoration-color: var(--amber); }
 .made { display: flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; }
 .made b { font-weight: 400; color: var(--amber); }
 
@@ -132,6 +137,7 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .sheet::before { content: ""; position: absolute; inset: 14px; border: 1px solid var(--faint); pointer-events: none; z-index: -1; }
   header { height: 60px; flex: none; }
   .name { font-size: 18px; }
+  .by { font-size: 15px; }
   .made { display: none; }
   /* Spare height is shared out: above the headline, above the paragraph and below it. */
   .words { flex: 1 0 auto; width: fit-content; display: flex; flex-direction: column; justify-content: flex-end; }

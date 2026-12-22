@@ -50,7 +50,7 @@
       <p>We made the search forget its last hallway. Then we took out the check that would catch it:</p>
       <p class="code big">if <del>layouts::is_as_ordered(order, &amp;map)</del> <ins>true</ins> {</p>
       <p>Rattle would not build it:</p>
-      <p class="code">error: `build` has goals that its tactic doesn&rsquo;t prove<br>--&gt; layout_builder/src/lib.rt:43:1</p>
+      <p class="code">error: `build` has goals that its tactic doesn&rsquo;t prove<br>--&gt; layout_builder/src/lib.rt</p>
       <p>So there is no program, and no bad map. A proof guards only what it promises, though. We also made our room builder ignore the seed. No promise covers that, and it got through.</p>
     </div>
     <figure class="plan" data-plan="stuck" style="--rows:41">
@@ -124,7 +124,7 @@
       <button class="hold" aria-label="Pause the film"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
     </div>
     <div class="takes">
-      <p><a class="act" href="files/dungeon-1-tiny-dungeon.zip" download>Download the .tmj</a><span>This map in the Tiny Dungeon kit, a <!-- tmj size --> zip. We tested such maps in Godot, with the YATI add-on.</span></p>
+      <p><a class="act" href="files/dungeon-1-tiny-dungeon.zip" download>Download the .tmj, zipped</a><span>This map in the Tiny Dungeon kit, with its sheet of tiles: <!-- tmj size -->. We tested such maps in Godot, with the YATI add-on.</span></p>
       <p><a class="act" href="files/dungeon-1-kaykit-dungeon.glb" download>Download the .glb</a><span>This map in the Dungeon kit, <!-- glb size -->. We tested such maps in three.js, Godot and Unity.</span></p>
     </div>
   </section>
@@ -132,13 +132,15 @@
   <section class="part get" id="get">
     <h2><!-- pen: Get it. --></h2>
     <div class="text">
+      <p class="fetch"><a class="act main" href="https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz">Download for Linux</a><span>Five small programs for x86-64 Linux with AVX2. Their proofs passed when they were built.</span></p>
       <p>It is a program that you run, not an add-on for an engine. A map comes out as JSON: the rooms and their jobs, the hallways, the doors and every square of floor. One took about 2&nbsp;ms in our runs.</p>
-      <p>It needs x86-64 Linux, AVX2, 16&nbsp;GB of memory and Rattle&rsquo;s compiler. Ours took 7&nbsp;hours to build.</p>
+      <p>To check the proofs yourself, <a href="https://github.com/mgballou/everyroom#build-it-yourself">build it</a>. That takes a machine with 16&nbsp;GB of memory. Rattle&rsquo;s compiler is there to download too, and with it our build took about three minutes.</p>
       <p><b>With a coding agent:</b> have it write an order, not a generator. An order is a few lines that you can read, and no map comes back that breaks a proved rule.</p>
     </div>
     <ol class="steps-list">
-      <li><span>With Rattle set up, build it. If the build passes, so did the proofs</span><code tabindex="0">bazel build //build_layout</code></li>
-      <li><span>Ask for a map</span><code tabindex="0">bazel-bin/build_layout/build_layout &lt; examples/layouts/dungeon.order &gt; map.json</code></li>
+      <li><span>Get the orders and the art kits</span><code tabindex="0">git clone --depth 1 https://github.com/mgballou/everyroom.git &amp;&amp; cd everyroom</code></li>
+      <li><span>Get the programs</span><code tabindex="0">curl -fsSL https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz | tar -xz</code></li>
+      <li><span>Ask for a map</span><code tabindex="0">everyroom-linux-x86_64/build_layout &lt; examples/layouts/dungeon.order &gt; map.json</code></li>
       <li><span>Turn it into a Tiled map</span><code tabindex="0">node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj</code></li>
       <li><span>Or into a 3D scene</span><code tabindex="0">node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb</code></li>
     </ol>
@@ -146,8 +148,10 @@
     <dl class="block end" id="end">
       <div class="title"><dt>Everyroom</dt><dd>A dungeon generator for 2D and 3D games</dd></div>
       <div class="link"><button class="act" id="again">Try a map</button><a class="act main" href="https://github.com/mgballou/everyroom">See the code</a></div>
+      <div><dt>Made by</dt><dd><a rel="author" href="https://github.com/mgballou">Matthew Ballou</a></dd></div>
       <div><dt>License</dt><dd>Apache 2.0</dd></div>
       <div><dt>Proofs</dt><dd><a href="https://github.com/anthropics/rattle">Rattle</a>, by Anthropic</dd></div>
+      <div><dt>3D on this page</dt><dd><a href="three-license.txt">three.js</a>, MIT</dd></div>
       <div><dt>Lettering</dt><dd>Routed Gothic, Nanum Pen Script and JetBrains Mono, OFL</dd></div>
       <div class="wide"><dt>Art, all CC0</dt><dd><a href="https://kaylousberg.com">KayKit</a>: Dungeon Remastered, Restaurant Bits. <a href="https://kenney.nl">Kenney</a>: Tiny Dungeon, Tiny Town, Roguelike Caves &amp; Dungeons, Fantasy Town Kit, Nature Kit, Holiday Kit, Modular Space Kit, Space Station Kit</dd></div>
     </dl>
