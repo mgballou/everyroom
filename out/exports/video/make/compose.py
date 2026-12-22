@@ -1,8 +1,9 @@
 import json, math, os, sys
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 src, dst = sys.argv[1], sys.argv[2]
 os.makedirs(dst, exist_ok=True)
-both = Image.open('out/exports/pictures/mine-4-both.png').convert('RGB')
+both = Image.open(Path(__file__).resolve().parents[2] / 'pictures' / 'mine-4-both.png').convert('RGB')
 SC = 720 / (40 * 32)
 flat = both.crop((40, 114, 40 + 37*32, 114 + 40*32)).resize((round(37*32*SC), 720), Image.LANCZOS).convert('RGBA')
 F = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'

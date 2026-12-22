@@ -1,6 +1,8 @@
-import math, sys
+import math
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-both = Image.open('out/exports/pictures/mine-4-both.png').convert('RGB')
+pictures = Path(__file__).resolve().parents[2] / 'pictures'
+both = Image.open(pictures / 'mine-4-both.png').convert('RGB')
 flat = both.crop((40, 114, 40 + 37*32, 114 + 40*32))
 F = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 big, small = ImageFont.truetype(F, 34), ImageFont.truetype(F, 24)
@@ -27,5 +29,5 @@ for name, (cx, cy, head, cap) in shots.items():
     od.text((40, 76), 'The yellow wedge is where the camera stands', fill=(190, 185, 200), font=small)
     od.text((40 + m.width + 24, 30), '3D: the same map, as a glTF file', fill='white', font=big)
     od.text((40 + m.width + 24, 76), cap, fill=(190, 185, 200), font=small)
-    out.save(f'out/exports/pictures/mine-4-pair-{name}.png')
+    out.save(pictures / f'mine-4-pair-{name}.png')
     print(name, out.size)
