@@ -42,10 +42,10 @@ export function factsOf(json) {
 }
 
 /**
- * The way from the start to any square, for a finger to ask for: the fewest steps, drawn as few straight lines.
- * `begin` is the point where the start is drawn. Undefined if the square can't be reached.
+ * The way from the start to any square, for a finger to ask for: the fewest steps, with few turns.
+ * Undefined if the square can't be reached.
  */
-export function wayTo({ map, steps }, begin, x, y) {
+export function wayTo({ steps }, x, y) {
   const count = steps.get(`${x},${y}`);
   if (count === undefined) return undefined;
   const squares = [[x, y]];
@@ -54,20 +54,9 @@ export function wayTo({ map, steps }, begin, x, y) {
     squares.unshift([i + WAYS[to][0], j + WAYS[to][1]]);
     last = to;
   }
-  const all = [begin, ...squares.slice(1).map(([i, j]) => [i + 0.5, j + 0.5])];
-  const isClear = ([a, b], [c, d]) => {
-    const n = Math.ceil(Math.hypot(c - a, d - b) * 3);
-    for (let k = 0; k <= n; k++) for (const [i, j] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]])
-      if (!map.isFloor(Math.floor(a + ((c - a) * k) / n + i), Math.floor(b + ((d - b) * k) / n + j))) return false;
-    return true;
-  };
-  const points = [all[0]];
-  for (let i = 0; i < all.length - 1;) {
-    let j = all.length - 1;
-    while (j > i + 1 && !isClear(all[i], all[j])) j--;
-    points.push(all[j]);
-    i = j;
-  }
+  // Square by square, as the steps are counted, but with a point only where it turns.
+  const all = squares.map(([i, j]) => [i + 0.5, j + 0.5]);
+  const points = all.filter(([i, j], n) => n === 0 || n === all.length - 1 || !((all[n - 1][0] === i && all[n + 1][0] === i) || (all[n - 1][1] === j && all[n + 1][1] === j)));
   return { points, steps: count };
 }
 

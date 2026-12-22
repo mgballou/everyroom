@@ -78,11 +78,11 @@ function tellNotes() {
   const ruler = Math.round(Math.hypot(farthest.spot.x - from.x, farthest.spot.y - from.y));
   const begin = route.ends.get(order[0].room.id).point, start = { x: begin[0] - 0.4, y: begin[1] - 0.4, width: 0.8, height: 0.8 };
   told = [
-    { when: 3.7, takes: 1.6, bend: -0.16, tilt: -4, choices: (phone
+    { when: 3.1, takes: 1.6, bend: -0.16, tilt: -4, choices: (phone
       ? [["farthest!", ["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]], [["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]]]
       : [["the farthest room!", ["cross", `${ruler} squares by ruler`], ["under", `${farthest.steps} on foot`]], ["farthest", "room!", ["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]]]
     ).map((lines) => ({ lines, ring: farthest.room, round: true })) },
-    cuts.length > 0 && { when: 3.2, takes: 1.5, bend: 0.13, tilt: 3, choices: cuts.flatMap(({ hall, lost }) => {
+    cuts.length > 0 && { when: phone ? 3.2 : 3.8, takes: 1.5, bend: 0.13, tilt: 3, choices: cuts.flatMap(({ hall, lost }) => {
       const ring = hall.parts[Math.floor(hall.parts.length / 2)], gone = lost.length === 1 ? "a room" : `${lost.length} rooms`;
       // Walls hide the floor of a hall that runs across, once the map is tipped.
       const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 50) + (ring.width > ring.height ? (phone ? 80 : 90) : 0);
@@ -97,7 +97,7 @@ function tellNotes() {
   notes.textContent = "";
   told.forEach((note, n) => {
     note.n = n;
-    note.element = notes.appendChild(Object.assign(document.createElement("p"), { className: "note" }));
+    note.element = notes.appendChild(Object.assign(document.createElement("p"), { className: note.choices[0].spot ? "note hint" : "note" }));
   });
 }
 
@@ -187,14 +187,14 @@ function placeNotes(views, keep, room) {
   for (const note of told) {
     note.element.hidden = false;
     // Try each thing that it may say, and keep the one that lands nearest. Earlier ones are worth a little more.
-    let least = phone ? (note.n === 0 ? 260 : 170) : 330, chosen;
+    let least = phone ? (note.n === 0 ? 260 : 170) : note.n === 0 ? 520 : 330, chosen;
     note.at = undefined;
     note.only = undefined;
     note.choices.forEach((choice, i) => {
       word(note, choice);
       const both = find(note, [0, 1]), each = [find(note, [0]), find(note, [1])], late = choice.late ?? i * 8;
       // So is staying put.
-      if (both && both.cost - 60 + late < least) [least, note.at, chosen] = [both.cost - 60 + late, [both, both], choice];
+      if (both && both.cost - 150 + late < least) [least, note.at, chosen] = [both.cost - 150 + late, [both, both], choice];
       if (each[0] && each[1] && each[0].cost + each[1].cost + late < least) [least, note.at, chosen] = [each[0].cost + each[1].cost + late, each, choice];
     });
     // With no good place in one of the two views, a note may still stand in the other.
@@ -475,7 +475,7 @@ function askAt(px, py) {
   if (!best) { asking.wanted = 0; return wake(); }
   const key = `${best.i},${best.j}`;
   if (asking.key !== key || !asking.way) {
-    const way = wayTo(facts, route.ends.get(facts.order[0].room.id).point, best.i, best.j), old = asking.ink > 0.05 && asking.way ? asking.way.points : [];
+    const way = wayTo(facts, best.i, best.j), old = asking.ink > 0.05 && asking.way ? asking.way.points : [];
     // Keep what the old way and the new one share, and draw on from there.
     const same = way.points.findIndex((at, i) => String(at) !== String(old[i])), parts = partOf(way.points);
     const kept = parts.slice(0, Math.max(0, (same < 0 ? way.points.length : same) - 1)).reduce((sum, long) => sum + long, 0);
@@ -501,12 +501,17 @@ function showSteps(view) {
   steps.style.opacity = way && drawn > long * 0.75 ? ink : 0;
   if (!way || ink === 0) return;
   const [x, y] = view.at(...way.points.at(-1)), w = steps.offsetWidth, h = steps.offsetHeight, left = x + w + 24 > size.width;
-  steps.style.transform = `translate(${left ? x - w - 14 : x + 14}px, ${Math.max(4, y - h - 8)}px) rotate(-3deg)`;
+  steps.style.transform = `translate(${left ? x - w - 16 : x + 16}px, ${Math.max(4, y - h - 14)}px) rotate(-3deg)`;
 }
 
 let tapped, rest;
-sheet.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse" && held === undefined) ask(event); });
-sheet.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") { asking.wanted = 0; wake(); } });
+sheet.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "mouse" || held !== undefined) return;
+  // A standing map leans a little toward the mouse.
+  if (!calm.matches && isSolid(shown)) peekTo = (0.5 - event.clientX / innerWidth) * 9;
+  ask(event);
+});
+sheet.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") { asking.wanted = peekTo = 0; wake(); } });
 sheet.addEventListener("pointerdown", (event) => { tapped = [event.clientX, event.clientY]; });
 sheet.addEventListener("pointerup", (event) => {
   if (event.pointerType === "mouse" || !tapped || Math.hypot(event.clientX - tapped[0], event.clientY - tapped[1]) > 9) return;

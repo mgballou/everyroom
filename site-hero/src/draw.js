@@ -77,7 +77,7 @@ const tickSize = (small, s) => (small ? 6.4 : Math.max(8, s * 0.5));
 
 /** Puts each room's tag in the corner where the way, the tick and the cut corners leave most room. */
 export function placeTags(plan, s) {
-  const size = plan.small ? Math.max(8.4 / s, 0.6) : Math.max(11 / s, 0.6), z = tickSize(plan.small, s) / s;
+  const size = plan.small ? Math.max(8.4 / s, 0.6) : Math.max(13.5 / s, 0.6), z = tickSize(plan.small, s) / s;
   plan.tagSize = size;
   for (const tag of plan.tags) {
     const { room } = tag, end = plan.route.ends.get(room.id).point, used = [];
@@ -88,7 +88,9 @@ export function placeTags(plan, s) {
     ];
     const spot = (text, high) => {
       const wide = text.length * high * 0.6, spots = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([right, low], i) => {
-        const x = right ? room.x + room.width - 0.45 - wide : room.x + 0.45, y = low ? room.y + room.height - 0.3 - high : room.y + 0.3;
+        // The farthest room gets a loop round it, so its tag stands farther in.
+        const inset = room === plan.farthest.room && !plan.small ? 0.8 : 0;
+        const x = right ? room.x + room.width - 0.45 - inset - wide : room.x + 0.45 + inset, y = low ? room.y + room.height - 0.3 - inset - high : room.y + 0.3 + inset;
         const over = [...busy, ...used].reduce((sum, [a, b, c, d, weight]) =>
           sum + weight * Math.max(0, Math.min(c, x + wide) - Math.max(a, x)) * Math.max(0, Math.min(d, y + high) - Math.max(b, y)), 0);
         return { x, y: y + high / 2, wide, high, over, cost: over + i * 0.01 };
@@ -192,7 +194,7 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn)
   const sized = out(part(t, 0.72, 1));
   if (sized > 0 && seen > 0) for (const { a, b, from, away, text } of plan.sizes) {
     const flat = a[1] === b[1], to = [a[0] + (b[0] - a[0]) * sized, a[1] + (b[1] - a[1]) * sized];
-    const size = Math.max(10.5 / s, 0.62), gap = text.length * size * 0.31;
+    const size = Math.max((plan.small ? 10.5 : 13) / s, 0.62), gap = text.length * size * 0.31;
     const middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     pen.strokeStyle = `rgba(${LINE}, ${0.62 * seen})`;
     pen.lineWidth = 0.9;
@@ -214,10 +216,10 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn)
 
   // A tag in each room: its job, or the order in which one comes to it.
   const tagged = part(t, 0.62, 1);
-  if (tagged > 0) for (const { room, n, word, at: spot } of plan.tags) {
+  if (tagged > 0 && seen > 0) for (const { room, n, word, at: spot } of plan.tags) {
     const mine = clamp(tagged * 2 - n / plan.tags.length);
     if (mine <= 0) continue;
-    if (spot.over < 0.6) lettering(pen, ratio, view, word, spot.x, spot.y, spot.high, { alpha: 0.95 * mine });
+    if (spot.over < 0.6) lettering(pen, ratio, view, word, spot.x, spot.y, spot.high, { alpha: 0.95 * mine * seen });
   }
 }
 
@@ -287,7 +289,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
     runs();
   }
   if (hidden > 0) {
-    pen.globalAlpha = hidden * 0.75 * way;
+    pen.globalAlpha = hidden * 0.4 * way;
     pen.setLineDash([wide * 1.4, wide * 2]);
     pen.strokeStyle = `rgb(${ink})`;
     pen.lineWidth = Math.max(1.4, wide * 0.6);
@@ -381,7 +383,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
     }
     for (const { mark, t, at: on, wide } of marks) {
       if (t <= 0) continue;
-      const past = Math.min(0.3, 26 / wide), rough = plan.small ? 0.5 : 0.9;
+      const past = Math.min(0.24, 17 / wide), rough = plan.small ? 0.5 : 0.9;
       // Two quick passes through a wrong thought. One long line under the right one, back again, and past the end.
       const strokes = mark === "cross" ? [[[-0.04, 0.62], [1.05, 0.4], 0.03], [[1.03, 0.66], [0.0, 0.42], -0.02]]
         : [[[-0.03, 1.0], [1 + past, 0.9], -0.018], [[1 + past, 0.91], [0.2, 1.07], 0.012], [[0.2, 1.07], [0.78, 1.05], 0.01]];

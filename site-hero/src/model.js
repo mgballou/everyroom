@@ -29,7 +29,7 @@ const WAVES = `
 const LIGHTS = [
   { sun: 0xffd9a6, bright: 3.3, sky: 0x9dbcf5, ground: 0x3a3550, soft: 1.55, from: 222, up: 47, lamp: 0xff9b38, glow: 2.3 },
   { sun: 0xfff0d6, bright: 3.5, sky: 0xd4e4ff, ground: 0x6a5a58, soft: 1.5, from: 205, up: 50, lamp: 0xffffff, glow: 0 },
-  { sun: 0xffe0b4, bright: 3.1, sky: 0xb9d0ff, ground: 0x5a4a6a, soft: 1.5, from: 238, up: 42, lamp: 0xffb057, glow: 0.7 },
+  { sun: 0xffd9a8, bright: 2.5, sky: 0xa9c4ff, ground: 0x5a4a6a, soft: 1.2, from: 238, up: 42, lamp: 0xffb057, glow: 0.45 },
 ];
 
 const image = (url) => new Promise((done, fail) => {
@@ -185,7 +185,7 @@ export async function createModel(canvas) {
       }
     const data = new Uint8Array(wide * tall * 4);
     for (let n = 0; n < wide * tall; n++) {
-      data[n * 4] = 255 * (1 - 0.82 * Math.min(1, rock[n] * 1.15));
+      data[n * 4] = 255 * (1 - 0.9 * Math.min(1, rock[n] * 1.25));
       data[n * 4 + 1] = 255 * Math.min(1, glow[n]);
       data[n * 4 + 3] = 255;
     }
@@ -221,9 +221,9 @@ export async function createModel(canvas) {
         shader.vertexShader = `attribute float far; uniform float p, side, top; varying vec3 vSpot, vFace; varying float vLevel;${WAVES}\n${shader.vertexShader}`
           .replace("#include <begin_vertex>", `#include <begin_vertex>
             float k = waveOf(p, far, ${WAVE.toFixed(2)});
-            vLevel = k <= 0. ? -9. : k >= 1. ? 99. : top * k;
+            vLevel = k <= .16 ? -9. : k >= 1. ? 99. : top * (k - .16) / .84;
             #ifdef GROUND
-              transformed.xz *= side > 0. ? min(1., 1.02 * smoothstep(.0, .4, k)) : 1. - smoothstep(0., .22, k);
+              transformed.xz *= side > 0. ? min(1., 1.02 * smoothstep(.0, .18, k)) : 1. - smoothstep(0., .14, k);
             #endif
             vSpot = (instanceMatrix * vec4(transformed, 1.)).xyz;
             ${lit ? "vFace = normalize(mat3(instanceMatrix) * objectNormal);" : ""}`);
@@ -237,7 +237,9 @@ export async function createModel(canvas) {
             outgoingLight *= mix(painted.r, 1., smoothstep(0., 1.9, vSpot.y));
             outgoingLight += diffuseColor.rgb * lamp * painted.g * (1. - smoothstep(1.3, 2.4, vSpot.y));
             #ifndef GROUND
-              if (vLevel < 50.) outgoingLight = mix(outgoingLight, vec3(1., .78, .42), .9 * smoothstep(.13, .02, abs(vSpot.y - vLevel)));
+              // The pieces are hollow: what shows inside a cut one is painted as the cut itself.
+              if (vLevel < 50. && side > 0. && !gl_FrontFacing) outgoingLight = vec3(.93, .66, .33);
+              else if (vLevel < 50.) outgoingLight = mix(outgoingLight, vec3(1., .78, .42), .9 * smoothstep(.13, .02, abs(vSpot.y - vLevel)));
             #endif
             #include <opaque_fragment>`);
       };
@@ -313,8 +315,10 @@ export async function createModel(canvas) {
     const uniforms = { rise: { value: 0 }, fill: { value: 0 }, top: { value: 3 }, light: { value: [0, 1, 0] } };
     const RISE = `attribute float far, high; uniform float rise, fill, top; varying float vLevel, vUp;${WAVES}
       float heightOf() { return ${TALL.toFixed(1)} * max(0., settle(waveOf(rise, far, .75))) * step(.0001, rise); }
-      float levelOf() { float k = waveOf(fill, far, ${WAVE.toFixed(2)}); return k <= 0. ? -9. : k >= 1. ? 99. : top * k; }`;
+      float levelOf() { float k = waveOf(fill, far, ${WAVE.toFixed(2)}); return k <= .16 ? -9. : k >= 1. ? 99. : top * (k - .16) / .84; }`;
     const paint = new ShaderMaterial({
+      // A hair in front of the stone, so that the two don't flicker where they share a face.
+      polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6,
       side: DoubleSide, transparent: true, uniforms,
       vertexShader: `attribute vec2 rim; varying vec2 vRim; varying vec3 vFace, vSpot; varying float vTall;${RISE}
         void main() {
