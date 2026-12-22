@@ -1,4 +1,5 @@
 @font-face { font-family: "Routed Gothic"; src: url("fonts/routed-gothic.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Everyroom One"; src: url("fonts/everyroom-one.woff2") format("woff2"); font-display: swap; unicode-range: U+31; }
 @font-face { font-family: "Everyroom Hand"; src: url("fonts/everyroom-hand.woff2") format("woff2"); font-display: swap; }
 :root { --blue: #123a6e; --deep: #0b2850; --line: #eaf3ff; --soft: #bcd3f2; --faint: rgba(234, 243, 255, .34); --amber: #ffc24d; --edge: 20px; }
 *, *::before, *::after { box-sizing: border-box; }

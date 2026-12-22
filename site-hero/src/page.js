@@ -118,8 +118,16 @@ for (const figure of page.querySelectorAll(".plan")) once(figure, "900px", async
   figure.classList.add("ready");
   layWay();
   if (figure.dataset.plan === "made") tellOrder(plan);
-  once(figure, "0px", () => plan.start(), isPhone() ? 0.3 : 0.4);
+  if (figure.dataset.plan === "stuck") cutOff(plan);
+  once(figure, "0px", () => { plan.start(); figure.classList.add("on"); }, isPhone() ? 0.3 : 0.4);
 });
+
+/** Hatches each room that the bug cut off, one after another. */
+function cutOff({ facts: { map } }) {
+  const lost = map.rooms.filter((room) => room.id !== map.start).sort((a, b) => b.y - a.y);
+  const floor = ({ x, y, width, height }) => Array.from({ length: width * height }, (_, i) => [x + (i % width), y + Math.floor(i / width)]).filter(([a, b]) => map.floor[b][a] !== "#").map(([a, b]) => `M${a} ${b}h1v1h-1z`).join("");
+  $("cutoff").innerHTML = `<defs><pattern id="hatch" width="1.1" height="1.1" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V1.1"/></pattern></defs>` + lost.map((room, i) => `<path class="off" style="--i:${i}" fill="url(#hatch)" d="${floor(room)}"/>`).join("");
+}
 
 // --- Thirty-six maps, small ---
 
@@ -174,8 +182,8 @@ once($("crowd"), "700px", async () => {
 
 /** For each line: what it means, whether the proof covers it, and what to light. */
 const MEANS = {
-  path: ["five rooms from the start to the boss", "proved only for the total, 9 rooms"], sides: ["four more rooms off that path, with the items", "proved only for the total, 9 rooms"],
-  room_width: ["each room is 7 to 11 squares wide", false], room_height: ["and 7 to 9 high", false],
+  path: ["five rooms from the start to the boss", "Proved: 9 rooms in all. How they are split is tested"], sides: ["four more rooms off that path, with the items", "Proved: 9 rooms in all. How they are split is tested"],
+  room_width: ["each room is 7 to 11 squares wide", false], room_height: ["each room is 7 to 9 squares high", false],
   hallway: ["hallways are 1 square wide", false], gap: ["3 to 5 squares from one room to the next", "not proved"],
   wall: ["no wall thinner than 2 squares across, 3 down", true], loops: ["two more hallways, so that there is a way round", false],
   corners: ["15 rooms of 100 lose a corner. Here, none did", "not proved"], heading: ["the path goes north", "not proved"],
@@ -211,6 +219,7 @@ const PLAY = { "one-walk": { wide: "one-walk-wide", tall: "one-walk-tall" }, "2d
 for (const film of page.querySelectorAll(".film")) {
   const video = film.querySelector("video"), hold = film.querySelector(".hold"), name = film.dataset.film;
   let wanted = !still, seen = false;
+  film.stop = () => { wanted = false; go(); };
   const shape = () => PLAY[name][isPhone() ? "tall" : "wide"], button = () => { hold.classList.toggle("off", video.paused); hold.setAttribute("aria-label", video.paused ? "Play the film" : "Pause the film"); };
   const go = () => { if (wanted && seen) video.play().catch(() => {}); else video.pause(); };
   button();
@@ -219,25 +228,57 @@ for (const film of page.querySelectorAll(".film")) {
   once(film, "1200px", () => { video.poster = `media/${shape()}.jpg`; });
   once(film, "500px", () => { video.src = `media/${shape()}.mp4`; video.preload = still ? "metadata" : "auto"; });
   new IntersectionObserver(([{ isIntersecting }]) => { seen = isIntersecting; go(); }, { threshold: 0.25 }).observe(film);
-  if (name === "one-walk") once(film, "900px", () => walkAlong(video, () => { wanted = true; go(); }));
+  if (name === "one-walk") once(film, "900px", () => walkAlong(video, film));
+  else once(film, "900px", () => pairNames(video));
 }
 
-/** Sets each kit's name in step with the film, and moves a dot along the plan. A name takes the film to its kit. */
-async function walkAlong(video, play) {
+/** Names the kits of both halves in step with the film. */
+async function pairNames(video) {
+  const { two_and_three_d: { kits } } = await jsonOf("media/kits.json"), each = ({ name, maker }) => `${name}<small>${maker}</small>`;
+  $("pair").innerHTML = ["flat", "solid"].map((half) => `<p>${half === "flat" ? "2D" : "3D"} ${kits.map((kit) => `<span>${each(kit[half])}</span>`).join("")}</p>`).join("");
+  let up = -1;
+  const show = () => {
+    const at = Math.max(0, kits.findIndex(({ fade_out_middle: middle }) => video.currentTime < middle));
+    if (at !== up) { up = at; for (const half of $("pair").children) [...half.querySelectorAll("span")].forEach((name, i) => name.classList.toggle("on", i === at)); }
+    if (!video.paused) requestAnimationFrame(show);
+  };
+  for (const event of ["play", "seeked"]) video.addEventListener(event, show);
+  show();
+}
+
+/** Where in the walk the six pictures of one spot were taken, in seconds. */
+const SPOT = 268 / 30;
+
+/** Sets each kit's name in step with the film, and moves a dot along the plan. A name stops the film and shows one spot in that kit. */
+async function walkAlong(video, film) {
   const [{ one_walk: { kits, fade_seconds: fade, seconds } }, { step, at }] = await Promise.all([jsonOf("media/kits.json"), jsonOf("media/walk.json")]);
   const now = $("now"), list = $("kitlist"), walker = $("walker");
   now.innerHTML = kits.map(({ name, maker }) => `<span>${name}<small>${maker}</small></span>`).join("");
   list.innerHTML = kits.map(({ name }) => `<button>${name.replace(/ Kit$/, "")}</button>`).join("") + `<i class="mark"></i>`;
   walker.innerHTML = `<path class="past" d="M${at.map((spot) => spot.join(" ")).join("L")}Z"/><path class="came" pathLength="1" d="M${at.map((spot) => spot.join(" ")).join("L")}Z"/><circle r="1.5"/>`;
   const names = [...now.children], buttons = [...list.querySelectorAll("button")], [, came, dot] = walker.children, mark = list.querySelector(".mark");
-  let up = -1;
+  let up = -1, picked = -1, asked = 0;
+  const pick = async (i) => {
+    const turn = ++asked, picture = new Image();
+    film.stop();
+    picked = i;
+    show();
+    picture.alt = `The spot marked on the plan, in ${kits[i].name}.`;
+    picture.src = `media/spot-${kits[i].id}.jpg`;
+    await picture.decode().catch(() => {});
+    if (turn !== asked) return;
+    $("spot").append(picture);
+    if (!still) picture.animate([{ opacity: 0 }, { opacity: 1 }], 220);
+    setTimeout(() => { while ($("spot").children.length > 1 && $("spot").lastChild !== $("spot").firstChild) $("spot").firstChild.remove(); }, 260);
+  };
+  video.addEventListener("play", () => { asked++; picked = -1; $("spot").replaceChildren(); });
   const show = () => {
-    const t = video.currentTime % seconds, n = Math.min(at.length - 1, Math.floor(t / step)), k = clamp(t / step - n), [a, b] = [at[n], at[(n + 1) % at.length]];
+    const t = picked < 0 ? video.currentTime % seconds : SPOT, n = Math.min(at.length - 1, Math.floor(t / step)), k = clamp(t / step - n), [a, b] = [at[n], at[(n + 1) % at.length]];
     dot.setAttribute("transform", `translate(${a[0] + (b[0] - a[0]) * k} ${a[1] + (b[1] - a[1]) * k})`);
     came.style.strokeDashoffset = 1 - t / seconds;
     // Each name fades as its kit does.
-    const which = kits.findIndex(({ fade_out_middle: middle }) => t < middle), one = which < 0 ? 0 : which;
-    kits.forEach(({ start, end }, i) => { const last = i === 0 && t > seconds - fade ? clamp((t - seconds + fade) / fade) : 0; names[i].style.opacity = Math.max(last, Math.min(i ? clamp((t - start) / fade) : 1, clamp((end - t) / fade))); });
+    const which = kits.findIndex(({ fade_out_middle: middle }) => t < middle), one = picked >= 0 ? picked : which < 0 ? 0 : which;
+    kits.forEach(({ start, end }, i) => { const last = i === 0 && t > seconds - fade ? clamp((t - seconds + fade) / fade) : 0; names[i].style.opacity = picked >= 0 ? +(i === picked) : Math.max(last, Math.min(i ? clamp((t - start) / fade) : 1, clamp((end - t) / fade))); });
     if (one === up) return;
     up = one;
     buttons.forEach((each, i) => each.setAttribute("aria-pressed", String(i === one)));
@@ -245,12 +286,14 @@ async function walkAlong(video, play) {
     mark.style.transform = isPhone() ? `translate(${x + w / 2}px, 0)` : `translate(0, ${y + h / 2}px)`;
     if (list.scrollWidth > list.clientWidth) list.scrollTo({ left: x + w / 2 - list.clientWidth / 2, behavior: still ? "instant" : "smooth" });
   };
-  buttons.forEach((each, i) => each.addEventListener("click", () => { video.currentTime = kits[i].start + (i ? fade : 0); if (!still) play(); show(); }));
+  buttons.forEach((each, i) => each.addEventListener("click", () => pick(i)));
   const run = () => { show(); if (!video.paused) requestAnimationFrame(run); };
   for (const event of ["play", "seeked", "loadedmetadata"]) video.addEventListener(event, run);
   layouts.push(() => { up = -1; show(); });
   show();
 }
+
+$("again").addEventListener("click", () => { scrollTo({ top: 0, behavior: still ? "instant" : "smooth" }); $("next").focus({ preventScroll: true }); $("next").click(); });
 
 $("copy").addEventListener("click", async () => {
   const text = [...page.querySelectorAll(".steps-list code")].map((line) => line.textContent).join("\n");
@@ -304,7 +347,10 @@ function move(now) {
 }
 addEventListener("scroll", () => { raf ||= requestAnimationFrame(move); }, { passive: true });
 
-for (const head of page.querySelectorAll("h2, .code.big, .flow")) once(head, "0px 0px -12% 0px", () => head.classList.add("on"), 0.2);
+for (const head of page.querySelectorAll("h2, .code.big")) once(head, "0px 0px -12% 0px", () => head.classList.add("on"), 0.2);
+
+// WebKit does not say when a drawing on its own comes into sight, so the words under it do.
+once(page.querySelector(".order .lead"), "0px", () => { for (const flow of page.querySelectorAll(".flow")) flow.classList.add("on"); }, 0.5);
 
 let width = innerWidth;
 new ResizeObserver(() => {

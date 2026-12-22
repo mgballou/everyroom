@@ -34,25 +34,29 @@ await page.waitForTimeout(2500);
 check(String(await playing()) === "true,false", `only the film in sight plays (${await playing()})`);
 const step = await page.evaluate(async () => {
   const { one_walk: { kits, seconds } } = await (await fetch("media/kits.json")).json(), video = document.querySelector("video"), bad = [], seen = new Set();
-  // Every kit, by its button, and then the middle of each fade.
+  // Each button stops the film and shows the one spot in its kit.
   const buttons = [...document.querySelectorAll("#kitlist button")];
   for (const [i, kit] of kits.entries()) {
     buttons[i].click();
     await new Promise((done) => setTimeout(done, 450));
-    const t = video.currentTime, on = kits.findIndex(({ fade_out_middle }) => t < fade_out_middle), pressed = buttons.findIndex((each) => each.getAttribute("aria-pressed") === "true");
+    const picture = document.querySelector("#spot img:last-child")?.src ?? "", on = picture.includes(kit.id) && video.paused ? i : -1, pressed = buttons.findIndex((each) => each.getAttribute("aria-pressed") === "true");
     const strong = [...document.querySelectorAll("#now span")].findIndex((each) => +each.style.opacity > 0.5);
     seen.add(strong);
-    if (pressed !== i || strong !== i || on !== i) bad.push([kit.id, t, pressed, strong]);
+    if (pressed !== i || strong !== i || on !== i) bad.push([kit.id, picture, pressed, strong]);
   }
   return { bad, seen: seen.size };
 });
-check(step.bad.length === 0 && step.seen === 6, `each kit's button shows its part of the film and its name ${JSON.stringify(step.bad)}`);
+check(step.bad.length === 0 && step.seen === 6, `each kit's button shows the spot in that kit, and its name ${JSON.stringify(step.bad)}`);
+await page.locator(".film .hold").first().click();
+await page.waitForTimeout(500);
+check(String(await playing()) === "true,false" && await page.locator("#spot img").count() === 0, "its play button goes on with the walk");
 await page.locator(".film .hold").first().click();
 await page.waitForTimeout(300);
 check(String(await playing()) === "false,false", "its pause button stops it");
 await page.locator(".film .hold").first().click();
 await to(`[data-film="2d-and-3d"]`);
 await page.waitForTimeout(1200);
+check(await page.locator("#pair .on").count() === 2, "both halves name their kit");
 check((await playing())[1], `the second film plays in sight (${await playing()})`);
 await to("#get h2", 0.05);
 await page.waitForTimeout(900);
