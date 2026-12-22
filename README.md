@@ -291,6 +291,10 @@ Most failed tries got stuck. `is_as_ordered` turned away 169, 153, 398 and 0, ea
 
 Everyroom can turn a map's JSON into a file that game tools open: a **Tiled map** for 2D, or a **glTF file** (`.glb`) for 3D. Both pictures come from the same JSON.
 
+[![Walk through Mine 4 at eye level, with the 2D map beside it](out/exports/video/mine-4-walk-still.jpg)](out/exports/video/mine-4-walk.mp4)
+
+A 17-second walk from the start of Mine 4 to its exit ([MP4](out/exports/video/mine-4-walk.mp4)), at eye level in 3D with a moving marker on the 2D map beside it.
+
 The code is in `export/`.
 
 **The exporters are unproved.** The proofs are about the map, not about these files. Tests compare the floor and walls of each file with the JSON, on 12 maps.
@@ -535,7 +539,7 @@ To build from source, use a fresh Colab High-RAM CPU machine or any throwaway x8
 
 You need a Rattle compiler, and there are two:
 
-- **The official one, the default.** Rattle's own `bootstrap.sh` built it from Anthropic's source at commit `3237c149`. `rattle`, `checked.tar.gz`, and `notices.tar.gz` are available on the `compiler-3237c149` release (and kept in `~/opt/rattle-official/3237c149/`), and `tools/setup_official.sh` checks their fixed SHA-256s.
+- **The official one, the default.** Rattle's own `bootstrap.sh` built it from Anthropic's source at commit `3237c149`; its last two self-builds matched byte for byte. Download `rattle`, `checked.tar.gz` and `notices.tar.gz` from the `compiler-3237c149` release, and `tools/setup_official.sh` checks each file against a fixed SHA-256.
 - **[rattleup](https://github.com/mikamika06/rattleup), the quick one.** A stranger built it, and `tools/setup_colab.sh` downloads it in seconds. Use it if you don't want to download or keep the official compiler artifacts, but run it only on a machine that you will throw away.
 
 Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
@@ -546,7 +550,7 @@ Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
    git archive --prefix=rooms-src/ -o rooms.tgz HEAD
    ```
 
-2. Put `rattle`, `checked.tar.gz` and `notices.tar.gz` from the `compiler-3237c149` release (or the kept folder) into `/content/kept/`.
+2. Put `rattle`, `checked.tar.gz` and `notices.tar.gz` from the `compiler-3237c149` release into `/content/kept/`.
 
 3. Run this on the machine. The setup checks each file against a fixed SHA-256, and puts Rattle's source beside this folder.
 
