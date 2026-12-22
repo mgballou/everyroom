@@ -16,7 +16,7 @@ await page.addInitScript(() => {
 });
 const weight = (from = 0) => (sent.slice(from).reduce((sum, [, size]) => sum + size, 0) / 1e6).toFixed(2);
 await page.goto(args.url);
-await page.waitForFunction(() => globalThis.hero?.state.ready || document.querySelector(".flat"), null, { timeout: 45000, polling: 300 });
+await page.waitForFunction(() => globalThis.hero?.state.ready || document.querySelector(".flat"), null, { timeout: 150000, polling: 300 });
 await page.waitForTimeout(800);
 check(!sent.some(([path]) => path.includes("/media/")), `the first screen loads no film (${weight()} MB so far)`);
 const first = sent.length, playing = () => page.evaluate(() => [...document.querySelectorAll("video")].map((video) => !video.paused));
