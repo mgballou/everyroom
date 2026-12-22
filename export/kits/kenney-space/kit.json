@@ -1,0 +1,27 @@
+{
+  "kind": "pieces",
+  "name": "Modular Space Kit and Space Station Kit",
+  "by": "Kenney",
+  "license": "CC0 1.0",
+  "source": "https://opengameart.org/content/modular-space-kit and https://opengameart.org/content/space-station-kit",
+  "square": 2,
+  "floor": [
+    { "file": "template-floor.glb", "weight": 20, "scale": 0.5 },
+    { "file": "template-floor-detail.glb", "weight": 1, "scale": 0.5, "turn": "any" },
+    { "file": "template-floor-detail-a.glb", "weight": 2, "scale": 0.5, "turn": "any" }
+  ],
+  "wall": [
+    { "file": "template-wall.glb", "squares": 2, "weight": 5 },
+    { "file": "template-wall-detail-a.glb", "squares": 2, "weight": 1 },
+    { "file": "template-wall-half.glb", "squares": 1 }
+  ],
+  "corner_in": { "file": "template-wall-corner.glb" },
+  "corner_out": { "file": "template-detail.glb", "move": [-0.5, 0, -0.5] },
+  "door": { "file": "gate.glb", "squares": 1.2, "stretch": true, "move": [0, 0, -0.5] },
+  "things": {
+    "start": { "file": "props/bed-single.glb", "scale": 2.5 },
+    "item": { "file": "props/container.glb", "scale": 2.2 },
+    "fight": { "file": "props/computer-system.glb", "scale": 2.5 },
+    "boss": { "file": "props/table-display.glb", "scale": 2.5, "move": [0, 0.75, 0] }
+  }
+}

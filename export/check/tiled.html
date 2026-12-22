@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Tiled picture</title>
+<style>body { margin: 0 } canvas { display: block }</style>
+<script type="module">
+// Draws a .tmj. This is our own small drawing, not the Tiled app.
+window.draw = async (url, scale, labels) => {
+  const map = await (await fetch(url)).json(), [set] = map.tilesets, size = map.tilewidth;
+  const image = new Image();
+  image.src = new URL(set.image, new URL(url, location)).href;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = map.width * size * scale;
+  canvas.height = map.height * size * scale;
+  const g = canvas.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  for (const layer of map.layers) {
+    if (layer.type !== "tilelayer") continue;
+    layer.data.forEach((number, i) => {
+      if (!number) return;
+      const id = (number & 0x1fffffff) - set.firstgid, [h, v, d] = [0x80000000, 0x40000000, 0x20000000].map((bit) => (number & bit) !== 0);
+      const step = size + set.spacing;
+      g.setTransform(scale, 0, 0, scale, ((i % map.width) + 0.5) * size * scale, (Math.floor(i / map.width) + 0.5) * size * scale);
+      g.scale(h ? -1 : 1, v ? -1 : 1);
+      if (d) g.transform(0, 1, 1, 0, 0, 0);
+      g.drawImage(image, set.margin + (id % set.columns) * step, set.margin + Math.floor(id / set.columns) * step, size, size, -size / 2, -size / 2, size, size);
+    });
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (labels) for (const layer of map.layers) if (layer.type === "objectgroup") for (const o of layer.objects) {
+    g.strokeStyle = g.fillStyle = { room: "#7df", door: "#fd5" }[o.type] ?? "#f6a";
+    g.lineWidth = 2;
+    g.font = `bold ${size * scale * 0.4}px sans-serif`;
+    if (o.point) { g.beginPath(); g.arc(o.x * scale, o.y * scale, 5, 0, 7); g.fill(); }
+    else g.strokeRect(o.x * scale, o.y * scale, o.width * scale, o.height * scale);
+    g.fillText(o.name, o.x * scale + 4, (o.y + (o.type === "room" ? size : 0)) * scale - 5);
+  }
+  document.body.replaceChildren(canvas);
+  return [canvas.width, canvas.height];
+};
+window.ready = true;
+</script>

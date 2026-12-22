@@ -1,0 +1,22 @@
+{
+  "name": "everyroom",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turns a map's JSON and a kit file into a Tiled map or a glTF file.",
+  "type": "module",
+  "exports": "./src/index.js",
+  "bin": {
+    "everyroom": "./cli.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "gltf-validator": "2.0.0-dev.3.10",
+    "playwright-core": "1.64.0",
+    "three": "0.187.0"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "kind": "pieces",
+  "name": "Dungeon Remastered",
+  "by": "Kay Lousberg (KayKit)",
+  "license": "CC0 1.0",
+  "source": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
+  "square": 2,
+  "floor": [
+    { "file": "floor_dirt_small_D.gltf.glb", "weight": 24, "turn": "any" },
+    { "file": "floor_dirt_small_A.gltf.glb", "weight": 5, "turn": "any" },
+    { "file": "floor_dirt_small_B.gltf.glb", "weight": 3, "turn": "any" },
+    { "file": "floor_dirt_small_C.gltf.glb", "weight": 3, "turn": "any" },
+    { "file": "floor_dirt_small_weeds.gltf.glb", "weight": 1, "turn": "any" }
+  ],
+  "wall": [
+    { "file": "wall.gltf.glb", "squares": 2, "move": [0, 0, -0.5], "weight": 7 },
+    { "file": "wall_cracked.gltf.glb", "squares": 2, "move": [0, 0, -0.5], "weight": 1 },
+    { "file": "wall_half.gltf.glb", "squares": 1, "move": [-1, 0, -0.5] }
+  ],
+  "corner_in": { "file": "pillar.gltf.glb", "move": [-0.5, 0, -0.5] },
+  "corner_out": { "file": "pillar.gltf.glb", "move": [-0.5, 0, -0.5] },
+  "door": { "file": "wall_open_scaffold.gltf.glb", "squares": 2, "stretch": true, "move": [0, 0, -0.5] },
+  "things": {
+    "start": { "file": "bed_floor.gltf.glb" },
+    "item": { "file": "chest.glb" },
+    "fight": { "file": "sword_shield.gltf.glb", "tip": -90, "move": [0, 0.25, 0], "scale": 1.5 },
+    "boss": { "file": "sword_shield_gold.gltf.glb", "tip": -90, "move": [0, 0.25, 0], "scale": 2 }
+  }
+}
