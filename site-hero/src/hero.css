@@ -21,10 +21,10 @@ canvas { position: absolute; left: 0; top: 0; z-index: -1; }
 #model { z-index: -2; }
 #ink { pointer-events: none; }
 
-header { display: flex; justify-content: space-between; align-items: center; height: 52px; font-size: 13px; letter-spacing: .06em; }
+header { display: flex; justify-content: space-between; align-items: center; height: 52px; font-size: 14px; letter-spacing: .04em; }
 .name { display: flex; align-items: center; min-height: 44px; font-size: 17px; letter-spacing: .3em; text-transform: uppercase; text-decoration: none; }
 .made { display: flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; }
-.made:hover { color: var(--line); }
+.made b { font-weight: 400; color: var(--amber); }
 
 .kicker { color: var(--soft); font-size: 14px; letter-spacing: .05em; }
 h1 { position: relative; font-size: inherit; font-weight: 400; }
@@ -79,14 +79,14 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 @media (max-width: 859px) {
   .kicker { margin-top: 2px; }
   .pen { width: auto; stroke-width: 52px; }
-  h1 .l1 { height: calc(var(--big) * 1); margin-top: 4px; }
+  h1 .l1 { height: calc(var(--big) * 1); margin-top: 8px; }
   h1 .l2 { height: calc(var(--big) * 1); margin-top: calc(var(--big) * -.12); }
   h1 .l3 { height: calc(var(--big) * .6); margin-top: calc(var(--big) * .02); stroke-width: 62px; }
   h1 { --big: min(11.9vw, 62px); }
   .scrawl { left: 0; top: calc(var(--big) * 2.42); width: calc(var(--big) * 1.62); height: 9px; }
-  .stage { flex: none; margin: 6px calc(var(--edge) * -1) 0; height: clamp(320px, calc(100svh - 372px), 470px); }
+  .stage { flex: none; margin: 12px calc(var(--edge) * -1) 4px; height: clamp(310px, calc(100svh - 390px), 460px); }
   .rule { margin-bottom: 26px; }
-  .rule-title { font-size: 18px; }
+  .rule-title { font-size: 21.5px; line-height: 1.35; }
   .stops { justify-content: space-between; }
   .plan { display: none; }
   .group { flex: 1 1 auto; }
@@ -103,6 +103,7 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 @media (max-width: 379px) {
   .group button { padding: 0 5px 8px; font-size: 14px; }
   .kicker { font-size: 13px; }
+  .rule-title { font-size: 19px; }
 }
 
 /* The laptop: one sheet, with the words in the empty corner of the map. */
@@ -116,18 +117,18 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .kicker { font-size: clamp(15.5px, 1.2vw, 21px); }
   .pen { width: auto; stroke-width: 38px; }
   h1 { width: max-content; margin-left: -2px; }
-  h1 .l1 { height: var(--big); margin-top: 6px; }
+  h1 .l1 { height: var(--big); margin-top: clamp(10px, 1.6vh, 20px); }
   h1 .l2 { height: var(--big); margin-top: calc(var(--big) * -.12); }
   h1 .l3 { height: calc(var(--big) * .56); stroke-width: 48px; margin-top: calc(var(--big) * .04); }
-  .scrawl { left: 0; top: calc(var(--big) * 2.42 + 6px); width: calc(var(--big) * 1.52); height: 11px; }
+  .scrawl { left: 0; top: calc(var(--big) * 2.42 + 4px); width: calc(var(--big) * 1.52); height: 11px; }
   .stage { display: none; }
   .say { order: 1; width: fit-content; margin-top: clamp(10px, 2.2vh, 30px); }
   .say p { width: calc(var(--wide) - 10px); max-width: none; font-size: clamp(15.5px, 1.18vw, 21px); }
   .act { min-height: clamp(48px, 5.4vh, 62px); padding: 0 clamp(22px, 1.75vw, 36px); font-size: clamp(17px, 1.2vw, 22px); }
   .acts { width: fit-content; margin-top: clamp(14px, 2.2vh, 28px); }
   .rule { order: 2; width: fit-content; margin-top: auto; margin-bottom: 26px; }
-  .rule-title { font-size: clamp(18px, 1.5vw, 26px); margin-bottom: 5px; }
-  .hold { position: absolute; right: -2px; top: -9px; }
+  .rule-title { font-size: clamp(24px, 2vw, 36px); margin-bottom: 7px; padding-right: 54px; line-height: 1.3; }
+  .hold { position: absolute; right: -14px; top: calc(clamp(24px, 2vw, 36px) * .65 - 22px); }
   .group button { font-size: clamp(14.5px, 1.08vw, 18.5px); padding: 0 clamp(8px, .75vw, 15px) 8px; }
   .kind { left: clamp(8px, .75vw, 15px); font-size: clamp(12px, .92vw, 15px); }
   .block { position: absolute; right: var(--edge); bottom: 38px; width: clamp(330px, 26vw, 480px); font-size: clamp(14px, 1.05vw, 18px); }

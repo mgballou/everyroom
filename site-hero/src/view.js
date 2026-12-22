@@ -2,7 +2,7 @@
 // a line and the wall that rises from it stay in the same place.
 
 /** How the page looks at a map: `tip` in degrees above the ground (90 is straight down) and `turn` about the upright. */
-export const FLAT = { tip: 90, turn: 0 }, TIPPED = { tip: 55, turn: -14 };
+export const FLAT = { tip: 90, turn: 0 }, TIPPED = { tip: 61, turn: -14 };
 
 const RADIANS = Math.PI / 180;
 

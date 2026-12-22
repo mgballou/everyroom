@@ -7,7 +7,9 @@ export const smooth = (t) => t * t * (3 - 2 * t);
 const part = (t, a, b) => clamp((t - a) / (b - a));
 const out = (t) => 1 - (1 - t) ** 3;
 
-const LINE = "234, 243, 255", AMBER = "#ffc24d", NAVY = "rgba(8, 28, 60, .82)";
+/** The pencil. It is paler over tiles that have its own color. */
+let ink = "255, 194, 77", casing = 3;
+const LINE = "234, 243, 255", NAVY = "rgba(8, 28, 60, .82)";
 export const WALL = 0.5, TALL = 2;
 
 /** The same small shake for the same place each time, so that a hand line doesn't crawl. */
@@ -38,17 +40,24 @@ export function drawingOf(facts, route, small) {
   const rim = [];
   for (let y = -2; y <= map.height; y++) for (let x = -1; x <= map.width; x++)
     if (!map.isFloor(x, y) && [-1, 0, 1].some((i) => [-1, 0, 1, 2].some((j) => map.isFloor(x + i, y + j)))) rim.push([x, y, 0], [x + 1, y, 0], [x, y + 1, 0], [x + 1, y + 1, 0]);
-  const [w, h] = [map.width, map.height];
-  // The phone has room for both sizes. On a laptop the title block stands where the height would go, and says it.
-  const across = `${w} squares`, sizes = small
-    ? [{ a: [0, h + 1.5], b: [w, h + 1.5], from: [[0, h], [w, h]], away: 1, text: across },
-      { a: [w + 1.5, h], b: [w + 1.5, 0], from: [[w, h], [w, 0]], away: 1, text: `${h} squares` }]
-    : [{ a: [0, -1.5], b: [w, -1.5], from: [[0, 0], [w, 0]], away: -1, text: across }];
+  // Sizes, in squares of floor from wall to wall. A laptop has room to size each room on a side with nothing beside it.
+  // A phone has room for the height of the whole map.
+  const floorAt = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (map.isFloor(x, y)) return true; return false; };
+  const [top, low] = [Math.min(...map.rooms.map((room) => room.y)), Math.max(...map.rooms.map((room) => room.y + room.height))];
+  const right = Math.max(...map.rooms.map((room) => room.x + room.width)), OFF = 1.5;
+  const sizes = small ? [{ a: [right + OFF, low], b: [right + OFF, top], from: [[right, low], [right, top]], away: 1, text: `${low - top} squares` }]
+    : map.rooms.flatMap(({ x, y, width, height }) => [
+      [[y - 3, y], y - OFF, y, -1], [[y + height, y + height + 3], y + height + OFF, y + height, 1],
+    ].filter(([[from, to]]) => !floorAt(x - 1, from, x + width + 1, to)).slice(0, 1)
+      .map(([, at, wall, away]) => ({ a: [x, at], b: [x + width, at], from: [[x, wall], [x + width, wall]], away, text: String(width) }))
+      .concat([[[x + width, x + width + 3], x + width + OFF, x + width, 1], [[x - 3, x], x - OFF, x, -1]]
+        .filter(([[from, to]]) => !floorAt(from, y - 1, to, y + height + 1)).slice(0, 1)
+        .map(([, at, wall, away]) => ({ a: [at, y + height], b: [at, y], from: [[wall, y + height], [wall, y]], away, text: String(height) }))));
   return {
     ...facts, edges: [...edges(loops, true), ...edges(walls, false)], hatch: hatching(map, WALL, small ? 0.62 : 0.4), sizes, small, rim,
     tags: order.map(({ room }, i) => ({ room, n: i + 1, word: room.jobs.length ? room.jobs.join(" ").toUpperCase() : `ROOM ${i + 1}` })),
     solid: [...tall, ...along, ...along.map(([x, y]) => [x, y, TALL]), ...floor],
-    ends: small ? [[-0.2, h + 2.1, 0], [w + 2.1, h + 2.1, 0], [w + 2.1, -0.2, 0]] : [[-0.2, -2.1, 0], [w + 0.2, -2.1, 0]],
+    ends: sizes.flatMap(({ a, b }) => [a, b].map(([x, y]) => [x, y, 0])),
     route,
   };
 }
@@ -64,7 +73,7 @@ const TICK = { over: 0.75, up: 1.05 };
 /** How large a tick is, in pixels, when a square is `s` pixels wide. */
 const tickSize = (small, s) => (small ? 6.4 : Math.max(8, s * 0.5));
 
-/** Puts each room's tag, and its size, in the corners where the way, the tick and the cut corners leave most room. */
+/** Puts each room's tag in the corner where the way, the tick and the cut corners leave most room. */
 export function placeTags(plan, s) {
   const size = plan.small ? Math.max(8.4 / s, 0.6) : Math.max(11 / s, 0.6), z = tickSize(plan.small, s) / s;
   plan.tagSize = size;
@@ -86,7 +95,6 @@ export function placeTags(plan, s) {
       return spots[0];
     };
     tag.at = spot(tag.word, size);
-    tag.sizeAt = plan.small ? undefined : spot(`${room.width} × ${room.height}`, size * 0.92);
   }
 }
 
@@ -104,8 +112,8 @@ function lettering(pen, ratio, view, text, x, y, size, { align = "left", up = fa
   pen.restore();
 }
 
-/** t runs from 0 to 1 while the plan is drawn. */
-export function drawSheet(pen, ratio, width, height, view, plan, t, tip) {
+/** t runs from 0 to 1 while the plan is drawn. seen is how strong the sizes are: they belong to the bare plan. */
+export function drawSheet(pen, ratio, width, height, view, plan, t, seen) {
   clear(pen, ratio, width, height);
   const { map } = plan, { at, under, place: { s } } = view;
   // The grid is the map's own: one light square is one square of the map, and every tenth line is heavier.
@@ -176,8 +184,8 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, tip) {
     line(pen, at(...p), at(p[0] + (q[0] - p[0]) * mine, p[1] + (q[1] - p[1]) * mine));
   }
 
-  // Sizes of the whole map, with slashes for ends.
-  const sized = out(part(t, 0.72, 1)), seen = plan.small ? clamp(1 - tip * 2.5) : 1;
+  // Sizes, with slashes for ends.
+  const sized = out(part(t, 0.72, 1));
   if (sized > 0 && seen > 0) for (const { a, b, from, away, text } of plan.sizes) {
     const flat = a[1] === b[1], to = [a[0] + (b[0] - a[0]) * sized, a[1] + (b[1] - a[1]) * sized];
     const size = Math.max(10.5 / s, 0.62), gap = text.length * size * 0.31;
@@ -200,18 +208,17 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, tip) {
     if (sized > 0.5) lettering(pen, ratio, view, text, ...middle, size, { align: "center", up: !flat, alpha: 0.9 * seen * part(sized, 0.5, 1) });
   }
 
-  // A tag in each room: the order in which one comes to it, its job, and its size.
+  // A tag in each room: its job, or the order in which one comes to it.
   const tagged = part(t, 0.62, 1);
-  if (tagged > 0) for (const { room, n, word, at: spot, sizeAt } of plan.tags) {
+  if (tagged > 0) for (const { room, n, word, at: spot } of plan.tags) {
     const mine = clamp(tagged * 2 - n / plan.tags.length);
     if (mine <= 0) continue;
     if (spot.over < 0.6) lettering(pen, ratio, view, word, spot.x, spot.y, spot.high, { alpha: 0.95 * mine });
-    if (sizeAt && sizeAt.over < 0.15) lettering(pen, ratio, view, `${room.width} × ${room.height}`, sizeAt.x, sizeAt.y, sizeAt.high, { alpha: 0.62 * mine });
   }
 }
 
 /** A line as a hand draws it: bent, and a little off. `t` is how much of it is drawn. */
-function handLine(pen, points, t, width, casing = true) {
+function handLine(pen, points, t, width, cased = true) {
   const total = points.length - 1, last = total * t;
   const trace = () => {
     pen.beginPath();
@@ -223,8 +230,8 @@ function handLine(pen, points, t, width, casing = true) {
     pen.stroke();
   };
   pen.lineCap = pen.lineJoin = "round";
-  if (casing) { pen.strokeStyle = NAVY; pen.lineWidth = width + 3; trace(); }
-  pen.strokeStyle = AMBER;
+  if (cased) { pen.strokeStyle = NAVY; pen.lineWidth = width + casing; trace(); }
+  pen.strokeStyle = `rgb(${ink})`;
   pen.lineWidth = width;
   trace();
 }
@@ -233,7 +240,9 @@ function handLine(pen, points, t, width, casing = true) {
  * front: how far along the way the line has come. tipped: 0 flat, 1 tipped. art: how much of the map is filled.
  * pointers: { from, to, bend, t, ring } for each note, in pixels but for `ring`, a box of the map to draw round.
  */
-export function drawInk(pen, ratio, width, height, view, route, plan, { front, hidden, art }, pointers) {
+export function drawInk(pen, ratio, width, height, view, route, plan, { front, hidden, art, pale }, pointers) {
+  ink = `255, ${194 + 47 * pale}, ${77 + 124 * pale}`;
+  casing = 3 + 1.5 * pale;
   clear(pen, ratio, width, height);
   const { at, place: { s } } = view;
   pen.lineCap = pen.lineJoin = "round";
@@ -250,15 +259,15 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
   };
   if (hidden < 1) {
     pen.globalAlpha = 1 - hidden;
-    if (art > 0) { pen.strokeStyle = NAVY; pen.lineWidth = wide + 3; runs(); }
-    pen.strokeStyle = AMBER;
+    if (art > 0) { pen.strokeStyle = NAVY; pen.lineWidth = wide + casing; runs(); }
+    pen.strokeStyle = `rgb(${ink})`;
     pen.lineWidth = wide;
     runs();
   }
   if (hidden > 0) {
     pen.globalAlpha = hidden * 0.75;
     pen.setLineDash([wide * 1.4, wide * 2]);
-    pen.strokeStyle = AMBER;
+    pen.strokeStyle = `rgb(${ink})`;
     pen.lineWidth = Math.max(1.4, wide * 0.6);
     runs();
     pen.setLineDash([]);
@@ -281,9 +290,17 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
   const [sx, sy] = at(...first.point);
   pen.fillStyle = NAVY;
   if (front > 0) {
+    // Once there is art, a ring, so that the hero who stands there shows.
+    const wideRing = wide * (1.9 + 1.3 * art);
+    if (art > 0) for (const [color, width] of [[NAVY, wide + casing], [`rgb(${ink})`, wide * 0.9]]) {
+      pen.strokeStyle = color;
+      pen.lineWidth = width;
+      pen.beginPath(); pen.arc(sx, sy, wideRing, 0, 7); pen.stroke();
+    } else {
     pen.beginPath(); pen.arc(sx, sy, wide * 1.9 + 1.5, 0, 7); pen.fill();
-    pen.fillStyle = AMBER;
+    pen.fillStyle = `rgb(${ink})`;
     pen.beginPath(); pen.arc(sx, sy, wide * 1.9, 0, 7); pen.fill();
+    }
   }
   const unit = tickSize(plan.small, s);
   for (const [n, { room }] of plan.order.entries()) {
@@ -311,7 +328,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
     }
     pen.globalAlpha = 1;
     if (ring && t > 0.5) {
-      const [cx, cy, rx, ry] = [ring.x + ring.width / 2, ring.y + ring.height / 2, ring.width / 2 + 1.25, ring.height / 2 + 1.05], loop = [];
+      const [cx, cy, rx, ry] = [ring.x + ring.width / 2, ring.y + ring.height / 2, ring.width / 2 + 0.85, ring.height / 2 + 0.75], loop = [];
       for (let i = 0; i <= 46; i++) {
         const turn = ring.turn + (i / 46) * Math.PI * 2.28, grow = 0.94 + (i / 46) * 0.13 + shake(n * 7 + i) * 0.012;
         loop.push(at(cx + Math.cos(turn) * rx * grow, cy + Math.sin(turn) * ry * grow));

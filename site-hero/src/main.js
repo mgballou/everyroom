@@ -12,7 +12,9 @@ const pens = { paper: canvases.paper.getContext("2d"), ink: canvases.ink.getCont
 const asked = new URLSearchParams(location.search), calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // Seconds. The plan is drawn, then the way is walked, and then comes one kit each beat.
-const DRAWN = 2.3, WALK = [2.0, 5.0], FIRST = 5.6, BEAT = 2.6, CHANGE = 1.3, LOOKS = 4;
+const DRAWN = 1.9, WALK = [1.4, 3.4], FIRST = 3.7, BEAT = 2.4, CHANGE = 1.2;
+// The kits in the order that they come: 2D, then 3D at once, so that both are seen early.
+const ROUND = [0, 2, 3, 1], LOOKS = ROUND.length;
 const SHELF = [7, 4, 8, 1, 3, 11, 12, 10, 2, 9, 5, 6];
 
 const isPhone = () => innerWidth < 860;
@@ -36,7 +38,7 @@ async function load(next) {
   route = routeOf(facts);
   $("title").textContent = `Mine, seed ${seed}`;
   $("size").textContent = `${facts.map.width} × ${facts.map.height} squares`;
-  $("rooms").textContent = facts.map.rooms.length;
+  $("rooms").textContent = $("tallied").textContent = facts.map.rooms.length;
   canvases.ink.setAttribute("aria-label", `A map of ${facts.map.rooms.length} rooms, with a line from the start to every one of them.`);
   tellNotes();
   layout();
@@ -61,12 +63,13 @@ function tellNotes() {
   const item = order.filter(({ room }) => room.jobs.includes("item") && room !== farthest.room).at(-1);
   told = [
     cuts.length > 0 && { when: 0.5, bend: 0.12, choices: cuts.flatMap(({ hall, lost }) => {
-      const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 60);
       const ring = hall.parts[Math.floor(hall.parts.length / 2)];
+      // Walls hide the floor of a hall that runs across, once the map is tipped.
+      const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 50) + (ring.width > ring.height ? (phone ? 80 : 90) : 0);
       return (lost.length === 1 ? ["wall up this hall and\na room is lost", "wall up this\nhall and a\nroom is lost"]
         : [`wall up this hall and\n${lost.length} rooms are lost`, `wall up this\nhall and ${lost.length}\nrooms are lost`]).map((text) => ({ text, ring, late }));
     }) },
-    { when: 1, bend: -0.14, choices: phone
+    { when: 0.85, bend: -0.14, choices: phone
       ? [...[`farthest room:\n${farthest.steps} steps`, `farthest\nroom:\n${farthest.steps} steps`].map((text) => ({ text, room: farthest.room })),
         ...order.slice(1, -1).reverse().map(({ room, steps }) => ({ text: `${steps} steps\nfrom the start`, room }))]
       : [`the farthest room: ${farthest.steps} steps,\nand the line gets there`, `the farthest room:\n${farthest.steps} steps, and the\nline gets there`].map((text) => ({ text, room: farthest.room })) },
@@ -83,7 +86,7 @@ function tellNotes() {
 /** Where a note's line ends: inside the room, on the side of the note, or on the ring round a hallway. */
 function targetOf(note, view, [x, y]) {
   const box = note.ring ?? note.room, [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2], [gx, gy] = view.under(x, y);
-  const [hw, hh] = note.ring ? [box.width / 2 + 1.2, box.height / 2 + 1] : [box.width / 2 - 0.9, box.height / 2 - 0.9];
+  const [hw, hh] = note.ring ? [box.width / 2 + 0.85, box.height / 2 + 0.75] : [box.width / 2 - 0.9, box.height / 2 - 0.9];
   const [dx, dy] = [gx - cx, gy - cy], k = Math.min(1, hw / Math.max(0.001, Math.abs(dx)), hh / Math.max(0.001, Math.abs(dy))) * (note.ring ? 1 : 0.8);
   return view.at(cx + dx * k, cy + dy * k);
 }
@@ -99,7 +102,7 @@ function edgeOf({ left, top, right, bottom }, [x, y]) {
 function placeNotes(views, keep, room) {
   const dots = views.map((view, i) => [
     ...[...plan.solid, ...(i === 0 ? plan.rim : [])].map(([x, y, h]) => view.at(x, y, h)),
-    ...(plan.small && i === 1 ? [] : plan.sizes.flatMap(({ a, b }) => Array.from({ length: 60 }, (_, k) => view.at(a[0] + ((b[0] - a[0]) * k) / 59, a[1] + ((b[1] - a[1]) * k) / 59)))),
+    ...(i === 1 || !plan.small ? [] : plan.sizes.flatMap(({ a, b }) => Array.from({ length: 60 }, (_, k) => view.at(a[0] + ((b[0] - a[0]) * k) / 59, a[1] + ((b[1] - a[1]) * k) / 59)))),
   ]);
   // How many of the dots lie above and left of each 4-pixel cell, so that counting those in a box takes four looks.
   const CELL = 4, across = Math.ceil(size.width / CELL) + 2, down = Math.ceil(size.height / CELL) + 2;
@@ -130,11 +133,16 @@ function placeNotes(views, keep, room) {
         const view = views[i], to = targetOf(note, view, [x + w / 2, y + h / 2]), from = edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to);
         const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
         cost += Math.abs(long - (phone ? 30 : 62)) + (long < (phone ? 13 : 24) ? 300 : 0);
+        // An arrow keeps off the tick in the room.
+        if (note.room) {
+          const [ex, ey] = view.at(...route.ends.get(note.room.id).point);
+          if (Math.hypot(to[0] - ex - 5, to[1] - ey + 7) < (phone ? 16 : 24)) cost += 70;
+        }
         for (let k = 1; k < 12; k++) {
           const [px, py] = [from[0] + ((to[0] - from[0]) * k) / 12, from[1] + ((to[1] - from[1]) * k) / 12], [gx, gy] = view.under(px, py);
           if (taken[i].some((b) => px > b.left && px < b.right && py > b.top && py < b.bottom)) cost += 150;
           const inOwn = gx > own.x - 1 && gx < own.x + own.width + 1 && gy > own.y - 1 && gy < own.y + own.height + 1;
-          if (!inOwn && facts.map.isFloor(Math.floor(gx), Math.floor(gy))) cost += 45;
+          if (!inOwn && facts.map.isFloor(Math.floor(gx), Math.floor(gy))) cost += phone ? 45 : 80;
         }
         if (best && cost >= best.cost) break;
       }
@@ -148,7 +156,7 @@ function placeNotes(views, keep, room) {
     // Try each thing that it may say, and keep the one that lands nearest. Earlier ones are worth a little more.
     let least = phone ? (note.n === 0 ? 200 : 130) : 420, chosen;
     note.at = undefined;
-    note.flatOnly = false;
+    note.only = undefined;
     note.choices.forEach((choice, i) => {
       Object.assign(note, { ring: undefined, room: undefined }, choice);
       note.element.textContent = choice.text;
@@ -157,19 +165,21 @@ function placeNotes(views, keep, room) {
       if (both && both.cost - 60 + late < least) [least, note.at, chosen] = [both.cost - 60 + late, [both, both], choice];
       if (each[0] && each[1] && each[0].cost + each[1].cost + late < least) [least, note.at, chosen] = [each[0].cost + each[1].cost + late, each, choice];
     });
-    // With no good place on the tipped map, a note may still stand by the flat one.
-    if (!chosen) note.choices.forEach((choice, i) => {
+    // With no good place in one of the two views, a note may still stand in the other.
+    if (!chosen) for (const only of [0, 1]) note.choices.forEach((choice, i) => {
       Object.assign(note, { ring: undefined, room: undefined }, choice);
       note.element.textContent = choice.text;
-      const spot = find(note, [0]), cost = spot && spot.cost + i * 8 + (choice.late ?? 0);
-      if (spot && cost < least / 2) [least, note.at, chosen, note.flatOnly] = [cost * 2, [spot, spot], choice, true];
+      const spot = find(note, [only]), cost = spot && spot.cost + i * 8 + (choice.late ?? 0);
+      if (spot && cost < least / 2) [least, note.at, chosen, note.only] = [cost * 2, [spot, spot], choice, only];
     });
     if (chosen) note.element.textContent = Object.assign(note, { ring: undefined, room: undefined }, chosen).text;
     note.element.hidden = !note.at;
     // Later notes keep off this one, its line, and the ring that it draws.
     note.at?.forEach((spot, i) => {
+      if (note.only === 1 - i) return;
       const { x, y, w, h } = spot, to = targetOf(note, views[i], [x + w / 2, y + h / 2]), from = edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to);
-      taken[i].push({ left: x - 8, top: y - 6, right: x + w + 8, bottom: y + h + 6 });
+      const apart = phone ? 6 : 26;
+      taken[i].push({ left: x - apart, top: y - apart, right: x + w + apart, bottom: y + h + apart });
       for (let k = 0; k <= 6; k++) {
         const [px, py] = [from[0] + ((to[0] - from[0]) * k) / 6, from[1] + ((to[1] - from[1]) * k) / 6];
         taken[i].push({ left: px - 9, top: py - 9, right: px + 9, bottom: py + 9 });
@@ -180,6 +190,10 @@ function placeNotes(views, keep, room) {
       taken[i].push({ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) });
     });
   }
+  // Where a note stands, the plan leaves the size out.
+  const noted = taken[0].slice(keep.length);
+  if (!phone) plan.sizes = plan.sizes.filter(({ a, b }) => !Array.from({ length: 13 }, (_, k) => views[0].at(a[0] + ((b[0] - a[0]) * k) / 12, a[1] + ((b[1] - a[1]) * k) / 12))
+    .some(([x, y]) => noted.some((box) => x > box.left - 8 && x < box.right + 8 && y > box.top - 8 && y < box.bottom + 8)));
 }
 
 // --- Where everything goes ---
@@ -192,7 +206,7 @@ function layout() {
   const box = phone ? boxOf(stage) : { left: 30, top: 34, right: width - 34, bottom: height - 30 };
   const room = phone ? { left: 12, right: width - 12, top: box.top, bottom: box.bottom } : box;
   const keep = phone ? [] : [boxOf(document.querySelector(".words"), 16), boxOf(document.querySelector(".say p"), 18), boxOf(document.querySelector(".acts"), 20), boxOf($("rule"), 22), boxOf($("block"), 18), boxOf(document.querySelector(".name"), 4)];
-  const points = [...plan.solid, ...plan.rim, ...plan.ends], onTip = phone ? plan.solid : [...plan.solid, ...plan.ends];
+  const points = [...plan.solid, ...plan.rim, ...plan.ends], onTip = plan.solid;
   // Turn the tipped map to whichever side lets it be larger.
   const turns = [TIPPED.turn, -TIPPED.turn].map((turn) => ({ turn, ...fit(facts.map, onTip, { ...TIPPED, turn }, room, keep, [0.55, 0.5]) }));
   const { turn, ...tipped } = turns[0].s >= turns[1].s * 0.97 ? turns[0] : turns[1];
@@ -222,7 +236,7 @@ function changeAt(t) {
   if (pick) return { from: pick.from, to: pick.to, p: clamp(pick.t / CHANGE) };
   if (t < FIRST) return { from: -1, to: -1, p: 1 };
   const beat = Math.floor((t - FIRST) / BEAT), into = t - FIRST - beat * BEAT;
-  return { from: beat === 0 ? -1 : (beat - 1) % LOOKS, to: beat % LOOKS, p: clamp(into / CHANGE) };
+  return { from: beat === 0 ? -1 : ROUND[(beat - 1) % LOOKS], to: ROUND[beat % LOOKS], p: clamp(into / CHANGE) };
 }
 
 let shown = -1;
@@ -246,12 +260,13 @@ function draw() {
   const walked = clamp((clock - WALK[0]) / (WALK[1] - WALK[0]));
   const front = (walked < 0.5 ? walked * 0.8 + walked * walked * 0.4 : walked) * route.length;
   const art = to >= 0 || (from >= 0 && p < 1) ? 1 : 0;
-  drawSheet(pens.paper, ratio, width, height, view, plan, clamp(clock / DRAWN), tip);
+  const bare = (from < 0 ? 1 - clamp(p * 2.5) : 0) + (to < 0 ? clamp(p * 2.5 - 1.5) : 0);
+  drawSheet(pens.paper, ratio, width, height, view, plan, clamp(clock / DRAWN), Math.min(1, bare));
   if (model && filled === seed) model.draw(view, size.model, Math.min(ratio, 2), from, to, p);
   // The map turns under the notes, so they lift off while it does.
   const calmly = 1 - smooth(clamp(Math.min(tip, 1 - tip) * 12));
   const pointers = told.filter((note) => note.at).map((note) => {
-    const ink = note.flatOnly && tip > 0.5 ? 0 : calmly;
+    const ink = note.only !== undefined && note.only !== Math.round(tip) ? 0 : calmly;
     const begun = note.art ? FIRST + 0.7 : WALK[0] + (WALK[1] - WALK[0]) * note.when, t = clamp((clock - begun) / 0.55);
     const [flat, tipped] = note.at, { w, h } = flat, x = flat.x + (tipped.x - flat.x) * tip, y = flat.y + (tipped.y - flat.y) * tip, box = { left: x, top: y, right: x + w, bottom: y + h };
     const target = targetOf(note, view, [x + w / 2, y + h / 2]);
@@ -262,12 +277,14 @@ function draw() {
     return { from: edgeOf(box, target), to: target, bend: note.bend, ink, t: note.art && shown < 0 ? 0 : t, n: note.n + 1, ring: note.ring && { ...note.ring, turn: Math.atan2(y - target[1], x - target[0]) } };
   });
   const solid = Math.max(from >= 2 ? 1 - p : 0, to >= 2 ? p : 0);
-  drawInk(pens.ink, ratio, width, height, view, route, plan, { front, hidden: filled === seed ? clamp(solid * 1.6) : 0, art }, pointers);
+  drawInk(pens.ink, ratio, width, height, view, route, plan, { front, hidden: filled === seed ? clamp(solid * 1.6) : 0, art: art * (from < 0 ? p : 1), pale: (from === 0 ? 1 - p : 0) + (to === 0 ? p : 0) }, pointers);
   const reached = facts.order.filter(({ room }) => front >= route.ends.get(room.id).at - 0.01 && front > 0).length;
-  if ($("count").textContent !== String(reached)) $("count").textContent = reached;
-  if (shown !== to) {
-    shown = to;
-    for (const button of document.querySelectorAll("[data-look]")) button.setAttribute("aria-pressed", String(+button.dataset.look === to));
+  if ($("count").textContent !== String(reached)) $("count").textContent = $("tally").textContent = reached;
+  // The mark moves when the art lands, or at once if one picked it.
+  const up = pick || p > 0.3 ? to : from;
+  if (shown !== up) {
+    shown = up;
+    for (const button of document.querySelectorAll("[data-look]")) button.setAttribute("aria-pressed", String(+button.dataset.look === up));
     moveMark(calm.matches);
   }
 }
@@ -328,7 +345,7 @@ $("hold").addEventListener("click", () => {
     setPlaying(false);
   } else {
     // Go on from the look that is up, at the start of its rest.
-    if (pick) clock = FIRST + (pick.to < 0 ? 0 : (pick.to + LOOKS) * BEAT + CHANGE);
+    if (pick) clock = FIRST + (pick.to < 0 ? 0 : (ROUND.indexOf(pick.to) + LOOKS) * BEAT + CHANGE);
     pick = undefined;
     setPlaying(true);
   }

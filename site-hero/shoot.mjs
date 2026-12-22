@@ -8,10 +8,10 @@ import { parseArgs } from "node:util";
 const { values: args } = parseArgs({ options: {
   playwright: { type: "string" }, out: { type: "string" }, url: { type: "string", default: "http://localhost:8788/" },
   sizes: { type: "string", default: "phone,laptop,wide" }, times: { type: "string", default: "1,3.8,5.5,7,9.500,10.8,12.200,14.800" },
-  mine: { type: "string" }, calm: { type: "boolean" }, no3d: { type: "boolean" }, engine: { type: "string", default: "chromium" }, full: { type: "boolean" },
+  mine: { type: "string" }, calm: { type: "boolean" }, no3d: { type: "boolean" }, engine: { type: "string", default: "chromium" }, browser: { type: "string" }, full: { type: "boolean" },
 } });
 const SIZES = { phone: [390, 760, 2], laptop: [1366, 850, 1], wide: [1920, 1080, 1], short: [390, 664, 2], tablet: [820, 1180, 1], small: [360, 640, 2], squat: [1280, 720, 1] };
-const engines = await import(args.playwright), browser = await engines[args.engine].launch();
+const engines = await import(args.playwright), browser = await engines[args.engine].launch(args.browser ? { executablePath: args.browser } : {});
 mkdirSync(args.out, { recursive: true });
 for (const name of args.sizes.split(",")) {
   const [width, height, deviceScaleFactor] = SIZES[name];
