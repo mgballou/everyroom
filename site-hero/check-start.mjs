@@ -1,5 +1,5 @@
 // Checks that the opening drawing keeps going, from a cold load on a real clock, whatever befalls it: a slow phone, late
-// frames, a frame that fails, observer entries out of order, 3D that is late, broken or taken away, and reduced motion.
+// frames, a frame that fails, observer entries out of order, a pause, 3D that is late, broken or taken away, and reduced motion.
 //   node site-hero/check-start.mjs --playwright <playwright-core/index.mjs> --url <page> [--size 393x852] [--only slow,late,...]
 //     [--engine webkit --browser <its launcher>]
 import { parseArgs } from "node:util";
@@ -66,6 +66,30 @@ const CASES = {
       check(took < IDEAL * 1.35, `after ${what}, the drawing still ends (${time(took)})`);
       await page.shut();
     }
+  },
+  async hold() {
+    // Held twice: while the walls are drawn, and again while the way is walked.
+    const page = await open(), button = page.locator("#hold"), press = () => (phone ? button.tap() : button.click());
+    const look = () => page.evaluate(() => ({ picture: ["paper", "ink"].map((id) => document.getElementById(id).toDataURL()).join(), rooms: document.getElementById("tally").textContent, frames: seen.frames.length, at: performance.now() / 1000 }));
+    let held = 0;
+    for (const [until, what] of [[1.5, "while the walls are drawn"], [4, "while the way is walked"]]) {
+      await page.waitForFunction((until) => seen.first && performance.now() / 1000 - seen.first > until, until + held, { timeout: 9000, polling: 20 });
+      await press();
+      const from = await page.evaluate(() => performance.now() / 1000);
+      await page.waitForTimeout(250);
+      const one = await look(), label = await button.getAttribute("aria-label");
+      await page.waitForTimeout(2200);
+      const two = await look();
+      check(one.picture === two.picture && one.rooms === two.rooms && two.frames - one.frames < 2 && label === "Play", `Pause ${what} holds the drawing (${one.rooms} rooms, then ${two.rooms}, ${one.picture === two.picture ? "same picture" : "the picture changed"}, ${two.frames - one.frames} frames in 2 s, button says ${label})`);
+      await press();
+      held += (await page.evaluate(() => performance.now() / 1000)) - from;
+      await page.waitForTimeout(250);
+      const three = await look();
+      check(three.picture !== two.picture && +three.rooms - +two.rooms < 3 && await button.getAttribute("aria-label") === "Pause", `Play goes on from there (${three.rooms} rooms, ${three.frames - two.frames} frames)`);
+    }
+    const { took } = await page.done(9);
+    check(Math.abs(took - held - IDEAL) < 0.6, `less the ${time(held)} that it was held, the drawing takes ${time(took - held)} of ${IDEAL}`);
+    await page.shut();
   },
   async waiting() {
     const page = await open({ light: false, hold: true }), { took } = await page.done(10);

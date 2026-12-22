@@ -595,11 +595,14 @@ function draw(alone = false) {
 /** When the plan is finished: the last tick is made and the last note is written. */
 const quietAt = () => Math.max(WALK[1] + TICK, ...told.map((note) => note.when + note.takes)) + 0.1;
 
+/** Whether a pause holds what is up. Without 3D there is no button to go on with, so the drawing always runs to its end. */
+const isHeld = () => !playing && !flat && !pick && !undo;
+
 /** Whether the page moves at this time. Between two changes nothing does, and nothing is drawn. */
 function moves() {
   if (Math.abs(peekTo - peek) > 0.05 || undo) return true;
   if (pick) return isBuilt(pick.to) && pick.t < lengthOf(pick.from, pick.to);
-  if (clock < FIRST) return clock < quietAt();
+  if (clock < FIRST) return clock < quietAt() && !isHeld();
   const { from, to, into } = changeAt(clock);
   return into < lengthOf(from, to) + (to < 0 ? 0.3 + WALK[1] - WALK[0] + TICK : 0.1);
 }
@@ -645,14 +648,14 @@ function advance(now) {
     // Hold at what is up until the next kit is built.
     clock = Math.min(limitAt(clock), clock + step);
     if (clock >= limitAt(clock) - 0.001) tellWait();
-  } else if (clock < FIRST - 0.01) clock = Math.min(FIRST - 0.01, clock + step);
+  } else if (!isHeld() && clock < FIRST - 0.01) clock = Math.min(FIRST - 0.01, clock + step);
   // The first tag is written at 2 seconds, and by then every note must have its place.
   if (placing) placeOn(clock > 1.7 || pick || undo ? Infinity : 5);
   peek += (peekTo - peek) * Math.min(1, step * 9);
   const inking = askOn(step), began = performance.now();
   if (stale || before || moves()) { draw(); stale = false; } else if (inking) draw(true);
   watcher?.spent(performance.now() - began);
-  const waiting = !playing && !pick && !undo && clock >= FIRST - 0.01;
+  const waiting = isHeld() || (!playing && !pick && !undo && clock >= FIRST - 0.01);
   return moves() || inking || (playing && !pick) || (!waiting && !pick);
 }
 
