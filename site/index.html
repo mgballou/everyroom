@@ -93,11 +93,13 @@
         <div class="annotated-stage">
           <!-- Margin Note 1: Hero Right Gutter -->
           <aside class="margin-note note-hero chalk" aria-label="Drafting margin note">
-            <svg class="scribble scribble-oval" viewBox="0 0 184 96" aria-hidden="true">
-              <path d="M16 49 C12 16, 72 7, 134 13 C172 18, 178 58, 148 77 C106 92, 30 87, 15 58 C10 49, 17 29, 40 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-              <path d="M22 44 C28 19, 88 12, 139 18 C168 23, 171 59, 140 73" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.6" stroke-linecap="round"/>
-            </svg>
-            <p class="hand-text">one layout JSON<br>&rarr; 2D Tiled &amp;<br>3D glTF</p>
+            <div class="oval-wrap">
+              <svg class="scribble scribble-oval" viewBox="0 0 200 112" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M12 54 C9 16, 62 6, 138 9 C186 12, 194 60, 174 88 C144 106, 36 105, 15 84 C6 73, 10 34, 28 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M18 48 C22 19, 80 11, 144 15 C182 19, 186 62, 164 83" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.58" stroke-linecap="round"/>
+              </svg>
+              <p class="hand-text">one layout JSON<br>&rarr; 2D Tiled &amp;<br>3D glTF</p>
+            </div>
             <svg class="scribble scribble-arrow-hero" viewBox="0 0 96 64" aria-hidden="true">
               <path d="M84 10 C64 20, 48 44, 10 47" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               <path d="M82 13 C62 23, 47 45, 13 48" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.6" stroke-linecap="round"/>
@@ -117,7 +119,7 @@
             </div>
 
             <div class="media-stage">
-              <video id="hero-video-film" class="hero-media active" autoplay loop muted playsinline controls poster="media/mine-4-both.png" preload="metadata">
+              <video id="hero-video-film" class="hero-media active" autoplay loop muted playsinline poster="media/mine-4-both.png" preload="metadata">
                 <source src="media/from-2d-to-3d-16x9.mp4" type="video/mp4">
               </video>
               <video id="hero-video-walk" class="hero-media" loop muted playsinline controls poster="media/mine-4-walk-still.jpg" preload="none">

@@ -4,9 +4,13 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WORKTREE = resolve(HERE, "..");
-const REPO_OUT = resolve(WORKTREE, "..", "..");
+const REPO_OUT = existsSync(join(WORKTREE, "out", "site-seeds"))
+  ? join(WORKTREE, "out")
+  : resolve(WORKTREE, "..", "..");
 const DIST = join(WORKTREE, "out", "site-dist");
-const THREE_ROOT = "export/node_modules/three";
+const THREE_ROOT = existsSync(join(WORKTREE, "export", "node_modules", "three"))
+  ? join(WORKTREE, "export", "node_modules", "three")
+  : "export/node_modules/three";
 
 function ensureExists(path) {
   if (!existsSync(path)) throw new Error(`Missing required source path: ${path}`);

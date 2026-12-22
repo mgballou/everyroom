@@ -36,7 +36,23 @@ const server = createServer((req, res) => {
     res.writeHead(404).end("Not found");
     return;
   }
-  res.setHeader("content-type", MIME[extname(file).toLowerCase()] ?? "application/octet-stream");
+  const size = statSync(file).size;
+  const type = MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
+  const range = req.headers.range;
+  if (range && range.startsWith("bytes=")) {
+    const [s, e] = range.slice(6).split("-");
+    const start = Number(s) || 0;
+    const end = e ? Math.min(Number(e), size - 1) : size - 1;
+    res.writeHead(206, {
+      "content-type": type,
+      "accept-ranges": "bytes",
+      "content-range": `bytes ${start}-${end}/${size}`,
+      "content-length": end - start + 1,
+    });
+    createReadStream(file, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { "content-type": type, "accept-ranges": "bytes", "content-length": size });
   createReadStream(file).pipe(res);
 });
 
@@ -60,12 +76,23 @@ try {
     if (res.status() >= 400) errors.push(`http ${res.status()}: ${res.url()}`);
   });
 
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(baseUrl, { waitUntil: "load" });
   await page.waitForFunction(() => window.siteReady === true && window.lastMeshCount > 0);
   const initialMeshes = await page.evaluate(() => window.lastMeshCount);
   console.log(`Initial mine-north-4 (kaykit-dungeon) lastMeshCount=${initialMeshes}`);
 
-  // Let OrbitControls damping settle one frame
+  // Seek hero film to mid-3D-tilt frame (t=5.5s) if video codec is active, with 1.5s timeout guard
+  await page.evaluate(async () => {
+    const v = document.getElementById("hero-video-film");
+    if (v && v.readyState >= 1) {
+      v.pause();
+      v.currentTime = 5.5;
+      await Promise.race([
+        new Promise((r) => v.addEventListener("seeked", r, { once: true })),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
+  });
   await page.waitForTimeout(200);
 
   await page.screenshot({ path: join(PREVIEW_DIR, "blueprint-elevated-desktop-top.png") });
@@ -89,6 +116,7 @@ try {
   await seedSection.scrollIntoViewIfNeeded();
   await page.waitForTimeout(150);
   await seedSection.screenshot({ path: join(PREVIEW_DIR, "blueprint-elevated-seed-space.png") });
+  await page.close();
 
   // Phone viewport check
   const phonePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -101,8 +129,19 @@ try {
     if (res.status() >= 400) errors.push(`phone http ${res.status()}: ${res.url()}`);
   });
 
-  await phonePage.goto(baseUrl, { waitUntil: "networkidle" });
+  await phonePage.goto(baseUrl, { waitUntil: "load" });
   await phonePage.waitForFunction(() => window.siteReady === true && window.lastMeshCount > 0);
+  await phonePage.evaluate(async () => {
+    const v = document.getElementById("hero-video-film");
+    if (v && v.readyState >= 1) {
+      v.pause();
+      v.currentTime = 5.5;
+      await Promise.race([
+        new Promise((r) => v.addEventListener("seeked", r, { once: true })),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
+  });
   await phonePage.waitForTimeout(200);
   const phoneOverflow = await phonePage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   console.log(`Phone horizontal overflow: ${phoneOverflow}`);
