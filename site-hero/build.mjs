@@ -1,8 +1,9 @@
 // Builds the page into out/hero-dist: the page, its fonts, the headings' pen lines, and each mine as the builder printed
 // it beside the 3D scenes that export/ makes of it, with the films and the files to download. It writes over its last output and deletes nothing.
 //
-//   node site-hero/build.mjs --modules <folder with three> --esbuild <path to esbuild> [--seeds <folder of maps>]
-//     [--out <folder>]
+//   node site-hero/build.mjs [--url <the page's public address>] [--out <folder>] [--seeds <folder of maps>]
+//     [--modules <folder with three>] [--esbuild <path to esbuild>]
+// With --url, the page names its picture for links that people share. Sites that show one want its full address.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -15,8 +16,8 @@ import { zip } from "../export/src/zip.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), TREE = resolve(HERE, "..");
 const { values: args } = parseArgs({ options: {
-  modules: { type: "string" }, esbuild: { type: "string" },
-  seeds: { type: "string", default: resolve(TREE, "..", "..", "site-seeds") },
+  modules: { type: "string", default: join(HERE, "node_modules") }, esbuild: { type: "string", default: join(HERE, "node_modules", ".bin", "esbuild") },
+  seeds: { type: "string", default: join(HERE, "maps") }, url: { type: "string" },
   out: { type: "string", default: join(TREE, "out", "hero-dist") },
 } });
 const DIST = args.out, SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -70,6 +71,11 @@ const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
   .replace("<!-- line 1 -->", lettering("Every room", -46, "l1"))
   .replace("<!-- line 2 -->", lettering("can be reached.", -46, "l2"))
   .replace("<!-- line 3 -->", lettering("Proved, not just tested.", -10, "l3"))
+  .replace("<!-- the address -->", () => {
+    if (!args.url) return "";
+    const url = new URL(args.url.replace(/\/?$/, "/"));
+    return `<link rel="canonical" href="${url}">\n<meta property="og:url" content="${url}">\n<meta property="og:image" content="${new URL("media/preview.jpg", url)}">\n<meta name="twitter:image" content="${new URL("media/preview.jpg", url)}">`;
+  })
   .replace("<!-- the rest of the page -->", () => lower);
 
 // --- The 3D scenes: the exporter's own .glb of each mine, taken apart into pieces and places ---
@@ -188,6 +194,7 @@ for (const name of TILES) {
   cpSync(join(KITS, name, kit.image), join(DIST, "kit", `${name}.png`));
   writeFileSync(join(DIST, "kit", `${name}.json`), JSON.stringify(kit));
 }
+cpSync(join(args.modules, "three", "LICENSE"), join(DIST, "three-license.txt"));
 for (const name of [...SOLID, ...TILES]) cpSync(join(KITS, name, "License.txt"), join(DIST, "kit", `${name}-license.txt`));
 
 // --- What the rest of the page shows and gives ---

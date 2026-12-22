@@ -1,0 +1,19 @@
+{
+  "name": "everyroom-site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The website of Everyroom.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node serve.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.64.0",
+    "three": "0.187.0"
+  }
+}
