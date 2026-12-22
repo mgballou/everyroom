@@ -10,7 +10,7 @@ Each promise is [a plain sentence](#what-it-promises) that you can read and judg
 
 **Get it:** [download the programs](#get-it) for x86-64 Linux, or [build it yourself](#build-it-yourself) and check the proofs.
 
-**Why prove it?** A builder that makes a new level from each seed goes wrong only now and then, so tests miss it. A room that nobody can reach turns up on some seed after the game ships, and the player can't finish the level. Tests cover the seeds that were run. A proof covers every seed.
+**Why prove it?** A builder that makes a new level from each seed goes wrong only now and then, so tests can miss it. A room that nobody can reach turns up on some seed after the game ships, and the player can't finish the level. Tests cover the seeds that were run. A proof covers every seed.
 
 ![12 maps](examples/layouts/maps.png)
 
@@ -404,7 +404,12 @@ The JSON says only which room has the chest or the fight, so the exporter picks 
 - **Unity, 3D:** in Window > Package Manager, choose "Install package by name". Unity flips x, so with squares of 2 m, square (x, y) is at `-(x + 0.5) * 2, 0, (y + 0.5) * 2`. The names come through, except that the top node takes the file's name. The other details don't. Walls have no collider until you add one.
 - **Unity, 2D:** copy SuperTiled2Unity's package folder, `com.seanba.super-tiled2unity`, into your project's `Packages` folder. Walls collide, and rooms and doors are triggers.
 
-We opened three maps in 3D and three in 2D, both in Godot 4.8 with YATI 2.2.7 and in Unity 6000.3.26f1 with glTFast 6.7.1 and SuperTiled2Unity 2.4.0. In three.js r187 we opened all 12. In each tool, a script read back which squares are floor and which are solid, and every square matched the JSON. **Nobody has opened the maps in the Tiled app itself.** [`export/check/`](export/check/README.md) has the scripts.
+**What we have opened.** In each tool, a script read back which squares are floor and which are solid, and every square matched the JSON. [`export/check/`](export/check/README.md) has the scripts.
+
+- **Godot 4.8:** two maps in 3D with the KayKit dungeon kit, as it is today. Three maps in 2D with Tiny Dungeon and the caves kit, through YATI 2.2.7.
+- **Unity 6000.3.26f1:** three maps in 3D with the KayKit dungeon and Kenney space kits, through glTFast 6.7.1. That was before the 3D kits had furniture, and we have not opened one there since. Three maps in 2D with Tiny Dungeon and the caves kit, through SuperTiled2Unity 2.4.0.
+- **three.js r187:** twelve maps, and then one map in each of the six 3D kits as they are today.
+- **The Tiled app:** nobody has opened a map in it.
 
 ## Bring your own art
 
