@@ -23,20 +23,21 @@
     "beside_walls": {
       "share": 0.55,
       "parts": [
-        { "file": "tree_default.glb", "weight": 3, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
-        { "file": "tree_pineTallB.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
-        { "file": "tree_oak.glb", "weight": 2, "scale": 2.8, "move": [0, 0.14, 0], "turn": "any" },
-        { "file": "rock_largeD.glb", "weight": 2, "scale": 1.8, "move": [0, 0.09, 0], "turn": "any" },
-        { "file": "tent_smallOpen.glb", "weight": 1, "scale": 3, "move": [0, 0.15, 0] },
-        { "file": "log_stackLarge.glb", "weight": 1, "scale": 2.4, "move": [0, 0.12, 0], "turn": 90 }
+        { "file": "tree_default.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "tree_pineTallB.glb", "weight": 1, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "tree_oak.glb", "weight": 1, "scale": 2.8, "move": [0, 0.14, 0], "turn": "any" },
+        { "file": "tent_smallOpen.glb", "weight": 2, "scale": 3, "move": [0, 0.15, 0] },
+        { "file": "rock_largeD.glb", "weight": 1, "scale": 1.8, "move": [0, 0.09, 0], "turn": "any" },
+        { "file": "log_stackLarge.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": 90 },
+        { "file": "rock_largeD.glb", "weight": 1, "scale": 1.2, "move": [0, 0.06, 0], "turn": "any" }
       ]
     },
     "on_walls": {
-      "share": 0.6,
+      "share": 0.5,
       "parts": [
-        { "file": "plant_bushDetailed.glb", "weight": 3, "scale": [2.6, 3.2, 1.6], "move": [0, 0.15, 0.3], "rooms_only": true },
-        { "file": "plant_bushLarge.glb", "weight": 2, "scale": [3.4, 3.6, 1.4], "move": [0, 0.18, 0.08] },
-        { "file": "tree_pineSmallC.glb", "weight": 2, "scale": [2.6, 2.8, 1.8], "move": [0, 0.14, 0.2], "rooms_only": true }
+        { "file": "tree_pineSmallC.glb", "weight": 2, "scale": [2.6, 2.8, 1.8], "move": [0, 0.14, 0.2], "rooms_only": true },
+        { "file": "plant_bushDetailed.glb", "weight": 2, "scale": [2.6, 3.2, 1.6], "move": [0, 0.15, 0.3], "rooms_only": true },
+        { "file": "plant_bushLarge.glb", "weight": 3, "scale": [3.4, 3.6, 1.4], "move": [0, 0.18, 0.08] }
       ]
     },
     "underfoot": {

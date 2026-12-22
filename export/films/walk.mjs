@@ -1,35 +1,32 @@
-// node films/walk.mjs GLB-FOLDER KITS OUT-FOLDER [wide|tall|quick] [first] [end]
-// Renders the walk, one JPEG a frame. KITS is six ids, one for each room of the ring, in walking order.
-// Each room and the hallway out of it show their own kit's export, so the next kit stands beyond each opening.
-import { mkdir, writeFile } from "node:fs/promises";
+// node films/walk.mjs GLB-FOLDER KIT OUT.mp4 [wide|tall]
+// Films the whole walk with the whole map in one kit. Every kit's walk has the same path, speed, lens, light and number of
+// frames, so frame N of each stands on the same spot. films/cut-walk.mjs edits between them.
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { basename } from "node:path";
 import { open } from "./browser.mjs";
-import { RING, loadMap, route } from "./path.mjs";
-import { territory } from "./territory.mjs";
+import { FPS, loadMap, route } from "./path.mjs";
 
-export const CUTS = {
-  wide: { width: 1280, height: 720, lens: 62 },
-  tall: { width: 720, height: 1280, lens: 82 },
-  quick: { width: 640, height: 360, lens: 62 },
-};
+export const CUTS = { wide: { width: 1280, height: 720, lens: 62 }, tall: { width: 720, height: 1280, lens: 82 } };
 if (basename(process.argv[1]) === "walk.mjs") {
-  const [glbs, list, out, cut = "wide", first = "0", end] = process.argv.slice(2);
-  const kits = list.split(","), { width, height, lens } = CUTS[cut];
-  if (kits.length !== RING.length) throw new Error(`Name ${RING.length} kits, one for each room of the ring.`);
-  await mkdir(out, { recursive: true });
-  const map = await loadMap(), { frames } = route(map), step = cut === "quick" ? 2 : 1;
+  const [glbs, kit, out, cut = "wide"] = process.argv.slice(2), { width, height, lens } = CUTS[cut];
+  const map = await loadMap(), { frames } = route(map);
   const { page, close } = await open("film.html", glbs, { width, height });
+  // Nearly lossless: this is the edit's source, not the web's film.
+  const film = spawn("nice", ["-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-",
+    "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-g", "15", "-pix_fmt", "yuv420p", out], { stdio: ["pipe", "inherit", "inherit"] });
+  const ended = once(film, "close");
   try {
     await page.evaluate((m) => setUp(m), map);
-    for (const id of new Set(kits)) await page.evaluate((k) => loadKit(k, `/files/${k}.glb`), id);
+    await page.evaluate((k) => loadKit(k, `/files/${k}.glb`), kit);
     await page.evaluate(([w, h]) => { size(w, h); light(); }, [width, height]);
-    await page.evaluate((o) => dress(o), territory(map).map((row) => row.map((beat) => kits[beat])));
-    console.log("drawn by", await page.evaluate(() => gpu()));
-    const t0 = Date.now(), last = Math.min(frames.length, +(end ?? frames.length));
-    for (let f = +first; f < last; f += step) {
-      const jpeg = await page.evaluate(([p, v]) => { eye(p, v); return shot(0.93); }, [frames[f], { lens }]);
-      await writeFile(`${out}/f${String(f / step).padStart(4, "0")}.jpg`, Buffer.from(jpeg, "base64"));
-      if ((f / step) % 60 === 0) console.log(f, "of", last, `${((Date.now() - t0) / ((f - first) / step + 1)).toFixed(0)} ms a frame`);
+    const t0 = Date.now();
+    for (let f = 0; f < frames.length; f += 12) {
+      // toBlob copies the picture before it returns, so a dozen frames can be packed at once.
+      const jpegs = await page.evaluate(([poses, v]) => Promise.all(poses.map((p) => { eye(p, v); return shot(0.95); })), [frames.slice(f, f + 12), { lens }]);
+      for (const jpeg of jpegs) if (!film.stdin.write(Buffer.from(jpeg, "base64"))) await once(film.stdin, "drain");
     }
-  } finally { await close(); }
+    console.log(kit, cut, frames.length, "frames,", ((Date.now() - t0) / frames.length).toFixed(0), "ms each, drawn by", await page.evaluate(() => gpu()));
+  } finally { film.stdin.end(); await close(); }
+  if ((await ended)[0]) throw new Error("ffmpeg failed");
 }

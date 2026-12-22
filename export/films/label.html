@@ -10,9 +10,9 @@
 <div id="tag"></div>
 <script>
 // One label: "Same map" and its place in the row of kits, and the kit's own name.
-window.label = ({ line, name, by, at, of, unit, left, bottom, top }) => {
+window.label = ({ line, name, by, at, of, unit, left, bottom, top, width }) => {
   const t = document.getElementById("tag"), u = (n) => `${n * unit}px`;
-  Object.assign(t.style, { left: `${left}px`, padding: `${u(0.55)} ${u(0.85)} ${u(0.65)}`, gap: u(0.18), borderRadius: u(0.25), ...(top === undefined ? { bottom: `${bottom}px`, top: "" } : { top: `${top}px`, bottom: "" }) });
+  Object.assign(t.style, { left: `${left}px`, padding: `${u(0.55)} ${u(0.85)} ${u(0.65)}`, gap: u(0.18), width: width ? u(width) : "", borderRadius: u(0.25), ...(top === undefined ? { bottom: `${bottom}px`, top: "" } : { top: `${top}px`, bottom: "" }) });
   t.innerHTML = "";
   const add = (tag, text, size) => { const e = document.createElement(tag); e.textContent = text; e.style.fontSize = u(size); e.style.lineHeight = 1.25; t.append(e); };
   if (line) add("span", line, 0.72);

@@ -4,15 +4,14 @@
 <style>body { margin: 0; overflow: hidden; background: #000 }</style>
 <script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
 <script type="module">
-// Shows exported maps (.glb) under one light. Each kit is the whole map, exported on its own; `dress` says which
-// squares show which kit. Nothing is built here: a piece is either shown, hidden, or cut off at an opening.
+// Shows exported maps (.glb) under one light. Each kit is the whole map, exported on its own, and one shows at a time.
+// Nothing is built or changed here.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.localClippingEnabled = true;
 renderer.toneMapping = THREE.NeutralToneMapping; // keeps the kits' own colors, and keeps snow from burning out
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), kits = new Map();
@@ -37,54 +36,15 @@ window.loadKit = async (id, url) => {
   const root = (await new GLTFLoader().loadAsync(url)).scene;
   root.updateMatrixWorld(true);
   square = root.getObjectByName("map").userData.square;
-  const parts = [];
-  for (const group of ["floor", "walls", "corners", "doorways", "jobs", "props"]) for (const node of root.getObjectByName(group)?.children ?? []) {
+  for (const group of ["floor", "walls", "corners", "doorways", "jobs", "props"]) for (const node of root.getObjectByName(group)?.children ?? [])
     node.traverse((o) => { if (o.isMesh) { o.castShadow = group !== "floor" && !node.name.startsWith("under"); o.receiveShadow = true; } });
-    parts.push({ group, node, box: new THREE.Box3().setFromObject(node) });
-  }
-  kits.set(id, { root, parts });
+  kits.set(id, root);
   scene.add(root);
-  return parts.length;
 };
 
-const isFloor = (x, y) => map.floor[y]?.[x] === ".";
-// The squares that a part belongs to: the floor it lies on, or the floor that it borders.
-function squaresOf({ group, node, box }) {
-  const n = node.name.match(/\d+/g)?.map(Number) ?? [];
-  if (group === "floor" || group === "props") return [n];
-  if (group === "jobs") return [[node.userData.x, node.userData.y]];
-  if (group === "doorways") { const d = map.doors[n[0]]; return [[d.x, d.y]]; }
-  if (group === "walls") {
-    const along = /north|south/.test(node.name) ? 0 : 1, size = box.getSize(new THREE.Vector3());
-    const long = Math.max(1, Math.round((along ? size.z : size.x) / square - 0.15));
-    return Array.from({ length: long }, (_, i) => (along ? [n[0], n[1] + i] : [n[0] + i, n[1]])).filter(([x, y]) => isFloor(x, y));
-  }
-  return [[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([i, j]) => [n[0] + i, n[1] + j]).filter(([x, y]) => isFloor(x, y));
-}
-
-/** owner: rows of kit ids, one for each square; or one id for the whole map. */
-window.dress = (owner) => {
-  const at = ([x, y]) => (typeof owner === "string" ? owner : owner[y][x]);
-  const inRoom = ([x, y]) => map.rooms.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
-  for (const [id, kit] of kits) for (const part of kit.parts) {
-    const { node, group } = part, squares = (part.squares ??= squaresOf(part));
-    if (part.copy) { part.copy.removeFromParent(); part.copy = undefined; }
-    let mine = squares.filter((s) => at(s) === id);
-    // The corners of an opening belong to the room that it opens into.
-    if (group === "corners") { const s = squares.find(inRoom) ?? squares[0]; mine = s && at(s) === id ? squares : []; }
-    node.visible = mine.length > 0;
-    if (group !== "walls" || !mine.length || mine.length === squares.length) continue;
-    // A long piece of wall runs past the opening: cut it there.
-    const axis = squares[0][0] === squares.at(-1)[0] ? 1 : 0, vector = axis ? [0, 0, 1] : [1, 0, 0];
-    const low = Math.min(...mine.map((s) => s[axis])), high = Math.max(...mine.map((s) => s[axis])) + 1;
-    const planes = [];
-    if (low > squares[0][axis]) planes.push(new THREE.Plane(new THREE.Vector3(...vector), -low * square));
-    if (high < squares.at(-1)[axis] + 1) planes.push(new THREE.Plane(new THREE.Vector3(...vector).negate(), high * square));
-    part.copy = node.clone();
-    part.copy.traverse((o) => { if (o.isMesh) o.material = Object.assign(o.material.clone(), { clippingPlanes: planes, clipShadows: true }); });
-    node.parent.add(part.copy);
-    node.visible = false;
-  }
+/** Shows the whole map in this one kit. */
+window.dress = (id) => {
+  for (const [other, root] of kits) root.visible = other === id;
   renderer.shadowMap.needsUpdate = true;
 };
 

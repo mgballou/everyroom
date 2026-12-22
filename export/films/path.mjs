@@ -3,21 +3,27 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dressingSpots } from "../src/dressing.js";
-import { jobSpots, readMap } from "../src/map.js";
+import { jobSpots, readMap, squaresOf } from "../src/map.js";
 
 export const FPS = 30;
 export const SPEED = 2.7; // squares a second
-export const RING = [2, 3, 5, 6, 0, 1]; // the rooms, in the order the walk enters them
+export const RING = [3, 5, 6, 0, 1, 2]; // the rooms, in the order the walk enters them
 const SIGHT = 9; // the camera looks along the path as far as nothing stands in the way, up to this far
-const EASE = 20; // and turns by a running mean over this many frames each way
+export const FADE = 16; // frames in a crossfade
+// Each fade starts this many frames after the walk enters the room, while most of the room is still ahead. They differ a
+// little, so that the beats come out nearly even.
+const AFTER = { 3: 16, 5: 18, 6: 22, 0: 15, 1: 20, 2: 20 };
+// Until a fade is half over the camera looks into the room, at this spot, and only then turns to the way out.
+const LOOK = { 5: [19, 38], 0: [51, 33], 1: [45.5, 18], 2: [27, 19] };
+const EASE = 28; // and turns by a running mean over this many frames each way
 
 // Two or three spots inside each room, from the opening the walk comes in by to the one it leaves by.
 const INSIDE = {
   2: [[34, 22.4], [31.6, 20], [29, 21.3]],
   3: [[22, 21.3], [19.6, 20.6], [18.6, 23]],
-  5: [[18.4, 30], [17.6, 32.6], [19.4, 32.6]],
+  5: [[18.1, 30.4], [17.2, 33.2], [19.2, 32.4]],
   6: [[27, 31.5], [30.4, 31.7], [34, 31.5]],
-  0: [[41, 31.9], [43.6, 32.9], [45.4, 32.8], [44.7, 31.6]],
+  0: [[41, 31.9], [43.2, 33], [45.6, 33], [44.9, 31.9]],
   1: [[44.4, 26], [43.2, 23.4], [41, 22.6]],
 };
 
@@ -35,7 +41,11 @@ function mouth(map, from, into) {
   return [cx, p.y];
 }
 
-/** Gives { frames: [{ x, y, heading, room, beat }], cuts }. cuts[i] is the frame on which the walk enters RING[i]. */
+/**
+ * Gives { frames: [{ x, y, heading }], fades }. The walk is a ring, and has one beat for each
+ * room: from the middle of that room, through its opening, to the middle of the next. fades[i] is the frame
+ * after the last one of beat i's crossfade, which takes the FADE frames before it. The last fade ends where the walk began.
+ */
 export function route(json) {
   const map = readMap(json), corners = [], doors = [];
   RING.forEach((room, i) => {
@@ -69,8 +79,9 @@ export function route(json) {
     const d = Math.hypot(p[0] - x, p[1] - y);
     return d < best[0] ? [d, i] : best;
   }, [Infinity, 0])[1]];
-  const start = nearest(doors[0]), count = Math.round((total / SPEED) * FPS);
-  const cuts = doors.map((d) => Math.ceil(((((nearest(d) - start) % total) + total) % total / total) * count));
+  const count = Math.round((total / SPEED) * FPS), start = nearest(doors[0]) + ((AFTER[RING[0]] + FADE) * total) / count;
+  const frameOf = (d) => Math.round(((((nearest(d) - start) % total) + total) % total / total) * count);
+  const fades = [...RING.slice(1).map((room, i) => frameOf(doors[i + 1]) + AFTER[room] + FADE), count];
   const spots = Array.from({ length: count }, (_, f) => at(start + (f / count) * total));
   // It looks at the farthest spot of the path that it can see, so it faces open floor and the next opening, not a wall.
   const clear = ([x, y], [u, v]) => {
@@ -81,32 +92,37 @@ export function route(json) {
   };
   const way = spots.map(([x, y], f) => {
     let q;
+    const i = fades.findIndex((end) => f >= end - FADE - 24 && f < end - 8), look = LOOK[RING[(i + 1) % RING.length]];
+    if (i >= 0 && look) { const far = Math.hypot(look[0] - x, look[1] - y); return [(look[0] - x) / far, (look[1] - y) / far]; }
     for (let ahead = 1.5; ahead <= SIGHT; ahead += 0.1) { const p = at(start + (f / count) * total + ahead); if (!clear([x, y], p)) break; q = p; }
     const far = Math.hypot(q[0] - x, q[1] - y);
     return [(q[0] - x) / far, (q[1] - y) / far];
   });
   const facing = smooth(smooth(way, EASE), EASE);
-  const frames = spots.map(([x, y], f) => {
-    const beat = cuts.findLastIndex((c) => c <= f);
-    return { x, y, heading: (Math.atan2(facing[f][0], -facing[f][1]) * 180) / Math.PI, room: RING[beat], beat };
-  });
+  const frames = spots.map(([x, y], f) => ({ x, y, heading: (Math.atan2(facing[f][0], -facing[f][1]) * 180) / Math.PI }));
   // The walk must stay on floor, clear of the walls and of the things that stand in the rooms.
   let wall = Infinity, thing = Infinity;
-  const props = dressingSpots(map, { beside_walls: { share: 0.6 } }).beside; // no kit has a greater share
+  const props = dressingSpots(map, { beside_walls: { share: 0.55 } }).beside; // the share that every kit has
   for (const { x, y } of frames) {
     for (let j = Math.floor(y) - 1; j <= y + 1; j++) for (let i = Math.floor(x) - 1; i <= x + 1; i++)
       if (!map.isFloor(i, j)) wall = Math.min(wall, Math.hypot(Math.max(i - x, 0, x - i - 1), Math.max(j - y, 0, y - j - 1)));
     for (const s of [...jobSpots(map), ...props]) thing = Math.min(thing, Math.hypot(s.x + 0.5 - x, s.y + 0.5 - y));
   }
   if (wall < 0.3 || thing < 1) throw new Error(`The walk comes ${wall.toFixed(2)} from a wall and ${thing.toFixed(2)} from a thing.`);
-  return { frames, cuts, total, wall, thing };
+  // Each fade must run its whole length inside a room, clear of hallways and doors.
+  const inRoom = (x, y) => map.rooms.some((r) => squaresOf(r).some(([i, j]) => i === x && j === y));
+  const openings = map.floor.flatMap((row, y) => [...row].flatMap((c, x) => (c === "." && !inRoom(x, y) ? [[x, y]] : [])));
+  const clearOf = ({ x, y }) => Math.min(...openings.map(([i, j]) => Math.hypot(Math.max(i - x, 0, x - i - 1), Math.max(j - y, 0, y - j - 1))));
+  const opening = fades.map((end) => Math.min(...frames.slice(end - FADE, end).map(clearOf)));
+  if (Math.min(...opening) < 1) throw new Error(`A fade comes ${Math.min(...opening).toFixed(2)} squares from an opening.`);
+  return { frames, fades, total, wall, thing, opening };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { frames, cuts, total, wall, thing } = route(await loadMap());
-  const beats = cuts.map((c, i) => (((cuts[i + 1] ?? frames.length) - c) / FPS).toFixed(2));
+  const { frames, fades, total, wall, thing, opening } = route(await loadMap());
   console.log(`${total.toFixed(1)} squares, ${frames.length} frames, ${(frames.length / FPS).toFixed(1)} s`);
-  console.log(`cuts at frames ${cuts.join(", ")}; beats of ${beats.join(", ")} s`);
+  console.log(`crossfades of ${FADE} frames end at ${fades.join(", ")}, and come no nearer an opening than ${opening.map((d) => d.toFixed(1)).join(", ")} squares`);
+  console.log(`beats of ${fades.map((end, i) => ((end - (fades[i - 1] ?? 0)) / FPS).toFixed(2)).join(", ")} s`);
   console.log(`nearest wall ${wall.toFixed(2)}, nearest thing ${thing.toFixed(2)} squares`);
   const turns = frames.map((f, i) => { const g = frames[(i + 1) % frames.length]; return Math.abs(((g.heading - f.heading + 540) % 360) - 180); });
   console.log(`fastest turn ${(Math.max(...turns) * FPS).toFixed(0)} degrees a second, at frame ${turns.indexOf(Math.max(...turns))}`);

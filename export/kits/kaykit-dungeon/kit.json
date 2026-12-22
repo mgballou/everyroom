@@ -28,12 +28,12 @@
   },
   "dressing": {
     "beside_walls": {
-      "share": 0.5,
+      "share": 0.55,
       "parts": [
-        { "file": "barrel_large_decorated.gltf.glb", "weight": 2, "turn": "any", "scale": 0.8 },
         { "file": "barrel_small_stack.gltf.glb", "weight": 2, "move": [0, 0, -0.3] },
         { "file": "crates_stacked.gltf.glb", "weight": 2, "scale": 0.85 },
         { "file": "table_medium_decorated_A.gltf.glb", "weight": 2, "scale": 0.9 },
+        { "file": "barrel_large_decorated.gltf.glb", "weight": 1, "turn": "any", "scale": 0.8 },
         { "file": "keg.gltf.glb", "weight": 1, "scale": 0.9 },
         { "file": "box_small_decorated.gltf.glb", "weight": 1 },
         { "file": "trunk_large_A.gltf.glb", "weight": 1 }
