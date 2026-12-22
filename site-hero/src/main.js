@@ -141,7 +141,7 @@ function placeNotes(views, keep, room) {
           const [px, py] = [from[0] + ((to[0] - from[0]) * k) / 12, from[1] + ((to[1] - from[1]) * k) / 12], [gx, gy] = view.under(px, py);
           if (taken[i].some((b) => px > b.left && px < b.right && py > b.top && py < b.bottom)) cost += 150;
           const inOwn = gx > own.x - 1 && gx < own.x + own.width + 1 && gy > own.y - 1 && gy < own.y + own.height + 1;
-          if (!inOwn && facts.map.isFloor(Math.floor(gx), Math.floor(gy))) cost += phone ? 45 : 80;
+          if (!inOwn && facts.map.isFloor(Math.floor(gx), Math.floor(gy))) cost += phone ? 45 : 140;
         }
         if (best && cost >= best.cost) break;
       }
@@ -153,7 +153,7 @@ function placeNotes(views, keep, room) {
   for (const note of told) {
     note.element.hidden = false;
     // Try each thing that it may say, and keep the one that lands nearest. Earlier ones are worth a little more.
-    let least = phone ? (note.n === 0 ? 200 : 130) : 420, chosen;
+    let least = phone ? (note.n === 0 ? 200 : 130) : 330, chosen;
     note.at = undefined;
     note.only = undefined;
     note.choices.forEach((choice, i) => {
