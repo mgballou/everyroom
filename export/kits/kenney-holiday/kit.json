@@ -1,0 +1,50 @@
+{
+  "kind": "pieces",
+  "name": "Holiday Kit",
+  "by": "Kenney",
+  "license": "CC0 1.0",
+  "source": "https://opengameart.org/content/holiday-kit",
+  "square": 2,
+  "floor": { "file": "floor-wood-snow.glb", "scale": [2, 0.6, 2], "move": [0, -0.05, 0] },
+  "wall": [
+    { "file": "cabin-wall.glb", "squares": 2, "scale": 4, "move": [0, 0, -2.5] },
+    { "file": "cabin-wall.glb", "squares": 1, "scale": [2, 4, 4], "move": [0, 0, -2.5] }
+  ],
+  "corner_in": { "file": "cabin-corner-logs.glb", "scale": [3.4, 4.1, 3.4], "move": [1.3, 0, -2.3] },
+  "corner_out": { "file": "cabin-corner-logs.glb", "scale": [3.6, 4.1, 3.6], "move": [1.42, 0, -2.36] },
+  "door": { "file": "cabin-doorway.glb", "squares": 1.2, "stretch": true, "scale": [2.4, 4, 4], "move": [0, 0, -2.5] },
+  "things": {
+    "start": { "file": "sled.glb", "scale": 2.4 },
+    "item": { "file": "present-a-cube.glb", "scale": 2.6 },
+    "fight": { "file": "nutcracker.glb", "scale": 2.2 },
+    "boss": { "file": "tree-decorated-snow.glb", "scale": 1.9 }
+  },
+  "dressing": {
+    "beside_walls": {
+      "share": 0.55,
+      "parts": [
+        { "file": "tree-decorated-snow.glb", "weight": 3, "scale": 1.5, "turn": "any" },
+        { "file": "tree-snow-a.glb", "weight": 2, "scale": 1.5, "turn": "any" },
+        { "file": "snowman-hat.glb", "weight": 2, "scale": 1.4 },
+        { "file": "present-a-cube.glb", "weight": 2, "scale": 2.2 },
+        { "file": "present-b-rectangle.glb", "weight": 1, "scale": 2.2 },
+        { "file": "reindeer.glb", "weight": 1, "scale": 1.4 },
+        { "file": "nutcracker.glb", "weight": 1, "scale": 1.9 }
+      ]
+    },
+    "on_walls": {
+      "share": 0.5,
+      "parts": [
+        { "file": "lights-colored.glb", "weight": 3, "scale": 2, "move": [0, 2.9, 0.05] },
+        { "file": "wreath-decorated.glb", "weight": 2, "scale": 1.8, "move": [-0.19, 1.5, 0.1], "rooms_only": true }
+      ]
+    },
+    "underfoot": {
+      "share": 0.75,
+      "parts": [
+        { "file": "snow-flat.glb", "weight": 3, "scale": [1.7, 0.5, 2.2], "turn": "any" },
+        { "file": "snow-flat-large.glb", "weight": 2, "scale": [1.3, 0.6, 1.6], "turn": "any" }
+      ]
+    }
+  }
+}

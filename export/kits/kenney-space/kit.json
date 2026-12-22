@@ -16,12 +16,32 @@
     { "file": "template-wall-half.glb", "squares": 1 }
   ],
   "corner_in": { "file": "template-wall-corner.glb" },
-  "corner_out": { "file": "template-detail.glb", "move": [-0.5, 0, -0.5] },
+  "corner_out": { "file": "template-detail.glb", "move": [-0.35, 0, -0.35] },
   "door": { "file": "gate.glb", "squares": 1.2, "stretch": true, "move": [0, 0, -0.5] },
   "things": {
     "start": { "file": "props/bed-single.glb", "scale": 2.5 },
     "item": { "file": "props/container.glb", "scale": 2.2 },
     "fight": { "file": "props/computer-system.glb", "scale": 2.5 },
     "boss": { "file": "props/table-display.glb", "scale": 2.5, "move": [0, 0.75, 0] }
+  },
+  "dressing": {
+    "beside_walls": {
+      "share": 0.5,
+      "parts": [
+        { "file": "props/computer-system.glb", "weight": 2, "scale": 2.1 },
+        { "file": "props/computer-wide.glb", "weight": 2, "scale": 2.3 },
+        { "file": "props/container-tall.glb", "weight": 2, "scale": 2.2 },
+        { "file": "props/container-flat.glb", "weight": 1, "scale": 1.7 },
+        { "file": "props/structure-barrier-high.glb", "weight": 1, "scale": 1.5 },
+        { "file": "props/skip-rocks.glb", "weight": 1, "scale": 1.5, "turn": 90 }
+      ]
+    },
+    "on_walls": {
+      "share": 0.5,
+      "parts": [
+        { "file": "props/display-wall-wide.glb", "weight": 3, "scale": 2.2, "move": [0, 1.3, 0.2], "rooms_only": true },
+        { "file": "props/display-wall.glb", "weight": 2, "scale": 1.5, "move": [0, 1.5, 0.1] }
+      ]
+    }
   }
 }

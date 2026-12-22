@@ -30,6 +30,6 @@ const chain = kits.map((_, i) => {
 const run = (args) => execFileSync("nice", ["-n", "10", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "inherit" });
 const crf = process.env.CRF ?? "25";
 run(["-framerate", String(FPS), "-i", join(src, "f%04d.jpg"), ...kits.flatMap((_, i) => ["-i", join(work, `${i}.png`)]),
-  "-filter_complex", chain, "-map", `[v${kits.length}]`, "-an", "-c:v", "libx264", "-preset", "slow", "-crf", crf, "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]);
+  "-filter_complex", chain, "-map", `[v${kits.length}]`, "-an", "-c:v", "libx264", "-preset", process.env.PRESET ?? "slow", "-crf", crf, "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]);
 await rm(work, { recursive: true });
 console.log(out, (frames.length / FPS).toFixed(1), "s");

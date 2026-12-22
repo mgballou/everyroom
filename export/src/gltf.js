@@ -4,6 +4,7 @@
 // south, so square (x, y) has its middle at ((x + 0.5) * square, 0, (y + 0.5) * square).
 
 import { CORNERS, SIDES, chance, jobSpots, pick } from "./map.js";
+import { dressingSpots } from "./dressing.js";
 import { Glb, readPiece } from "./glb.js";
 
 const RADIANS = Math.PI / 180;
@@ -18,13 +19,13 @@ function rotation(turn, tip = 0) {
 /** Where a part goes: first its own scale, turn and move from the kit, then the turn and place on the map. */
 function placed(part, at, turn, random, stretch = 1) {
   const own = part.turn === "any" ? Math.floor(random * 4) * 90 : part.turn ?? 0;
-  const [mx, my, mz] = part.move ?? [0, 0, 0], scale = part.scale ?? 1;
+  const [mx, my, mz] = part.move ?? [0, 0, 0], [sx, sy, sz] = Array.isArray(part.scale) ? part.scale : Array(3).fill(part.scale ?? 1);
   const cos = Math.round(Math.cos(turn * RADIANS)), sin = Math.round(Math.sin(turn * RADIANS));
   const q = rotation(own + turn, part.tip);
   return {
     translation: [at[0] + mx * cos - mz * sin, (at[1] ?? 0) + my, at[2] + mx * sin + mz * cos].map((n) => +n.toFixed(5)),
     ...(q[3] < 1 && { rotation: q }),
-    ...((scale !== 1 || stretch !== 1) && { scale: [scale * stretch, scale, scale] }),
+    ...((sx * stretch !== 1 || sy !== 1 || sz !== 1) && { scale: [sx * stretch, sy, sz] }),
   };
 }
 
@@ -32,11 +33,12 @@ const partsOf = (choices) => (choices === undefined ? [] : [choices].flat());
 
 /** map: from readMap. kit: a kit file of kind "pieces". read(path): the bytes of a file that the kit names. */
 export async function toGlb(map, kit, read) {
-  const files = new Set([kit.floor, kit.wall, kit.corner_in, kit.corner_out, kit.door, ...Object.values(kit.things ?? {})]
+  const files = new Set([kit.floor, kit.wall, kit.corner_in, kit.corner_out, kit.door, ...Object.values(kit.things ?? {}),
+    ...Object.values(kit.dressing ?? {}).map((d) => d.parts)]
     .flatMap(partsOf).map((part) => part.file));
   const pieces = new Map(await Promise.all([...files].map(async (file) => [file, await readPiece(file, read)])));
 
-  const glb = new Glb(), size = kit.square;
+  const glb = new Glb({ matte: kit.matte }), size = kit.square;
   const put = (part, name, at, turn, parent, random, stretch) =>
     glb.place(pieces.get(part.file), { name, ...placed(part, at, turn, random, stretch) }, parent, part.leave_out);
   const root = glb.node({
@@ -137,6 +139,24 @@ export async function toGlb(map, kit, read) {
     const spot = glb.node({ name: `${job}_in_room_${room}`, translation: middle(x, y), extras: { job, room, x, y } }, jobs);
     const part = kit.things?.[job] && pick(kit.things[job], chance(map.seed, x, y, "things"));
     if (part) put(part, `${job}_thing_${room}`, [0, 0, 0], 0, spot, chance(map.seed, x, y, "turn"));
+  }
+
+  // The kit's own props. They are only for looks: no job of a room depends on them.
+  if (kit.dressing) {
+    const { beside_walls, on_walls, underfoot } = kit.dressing, props = group("props");
+    const { beside, onWalls, under } = dressingSpots(map, kit.dressing);
+    const roll = (x, y, use) => chance(map.seed, x, y, use);
+    for (const { x, y, side } of beside)
+      put(pick(beside_walls.parts, roll(x, y, "prop")), `beside_${x}_${y}`, middle(x, y), side * 90, props, roll(x, y, "turn"));
+    for (const { x, y, side, room } of onWalls) {
+      const parts = partsOf(on_walls.parts).filter((part) => room || !part.rooms_only), [mx, , my] = middle(x, y);
+      if (parts.length) put(pick(parts, roll(x, y, `hang ${side}`)), `on_${SIDES[side].name}_of_${x}_${y}`,
+        [mx + (SIDES[side].dx * size) / 2, 0, my + (SIDES[side].dy * size) / 2], side * 90, props, 0);
+    }
+    for (const { x, y } of under) {
+      const off = (use) => (roll(x, y, use) - 0.5) * 0.6 * size, [mx, , my] = middle(x, y);
+      put(pick(underfoot.parts, roll(x, y, "foot")), `under_${x}_${y}`, [mx + off("across"), 0, my + off("down")], 0, props, roll(x, y, "turn"));
+    }
   }
   return glb.bytes();
 }

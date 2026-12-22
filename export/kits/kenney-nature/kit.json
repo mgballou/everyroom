@@ -1,0 +1,53 @@
+{
+  "kind": "pieces",
+  "name": "Nature Kit",
+  "by": "Kenney",
+  "license": "CC0 1.0",
+  "source": "https://opengameart.org/content/nature-kit",
+  "square": 2,
+  "floor": { "file": "ground_grass.glb", "scale": 2, "move": [0, 0.1, 0] },
+  "wall": [
+    { "file": "cliff_top_stone.glb", "squares": 2, "weight": 6, "scale": 4, "move": [0, 0.2, -2] },
+    { "file": "cliff_waterfallTop_stone.glb", "squares": 2, "weight": 1, "scale": 4, "move": [0, 0.2, -2] },
+    { "file": "cliff_top_stone.glb", "squares": 1, "scale": [2, 4, 4], "move": [0, 0.2, -2] }
+  ],
+  "corner_in": { "file": "cliff_block_stone.glb", "scale": [1.08, 4, 1.08], "move": [-0.54, 0.2, -0.54] },
+  "corner_out": { "file": "cliff_block_stone.glb", "scale": [1.08, 4.1, 1.08], "move": [-0.54, 0.2, -0.54] },
+  "things": {
+    "start": { "file": "tent_detailedOpen.glb", "scale": 2.6, "move": [0, 0.13, 0] },
+    "item": { "file": "campfire_logs.glb", "scale": 4, "move": [0, 0.2, 0] },
+    "fight": { "file": "statue_ring.glb", "scale": 2.6, "move": [0, 0.13, 0] },
+    "boss": { "file": "statue_obelisk.glb", "scale": 3.6, "move": [0, 0.18, 0] }
+  },
+  "dressing": {
+    "beside_walls": {
+      "share": 0.55,
+      "parts": [
+        { "file": "tree_default.glb", "weight": 3, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "tree_pineTallB.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "tree_oak.glb", "weight": 2, "scale": 2.8, "move": [0, 0.14, 0], "turn": "any" },
+        { "file": "rock_largeD.glb", "weight": 2, "scale": 1.8, "move": [0, 0.09, 0], "turn": "any" },
+        { "file": "tent_smallOpen.glb", "weight": 1, "scale": 3, "move": [0, 0.15, 0] },
+        { "file": "log_stackLarge.glb", "weight": 1, "scale": 2.4, "move": [0, 0.12, 0], "turn": 90 }
+      ]
+    },
+    "on_walls": {
+      "share": 0.6,
+      "parts": [
+        { "file": "plant_bushDetailed.glb", "weight": 3, "scale": [2.6, 3.2, 1.6], "move": [0, 0.15, 0.3], "rooms_only": true },
+        { "file": "plant_bushLarge.glb", "weight": 2, "scale": [3.4, 3.6, 1.4], "move": [0, 0.18, 0.08] },
+        { "file": "tree_pineSmallC.glb", "weight": 2, "scale": [2.6, 2.8, 1.8], "move": [0, 0.14, 0.2], "rooms_only": true }
+      ]
+    },
+    "underfoot": {
+      "share": 0.4,
+      "parts": [
+        { "file": "grass_large.glb", "weight": 5, "scale": 2.2, "move": [0, 0.11, 0], "turn": "any" },
+        { "file": "flower_redA.glb", "weight": 2, "scale": 2.4, "move": [0, 0.12, 0], "turn": "any" },
+        { "file": "flower_yellowA.glb", "weight": 2, "scale": 2.6, "move": [0, 0.13, 0], "turn": "any" },
+        { "file": "mushroom_redGroup.glb", "weight": 1, "scale": 2.2, "move": [0, 0.11, 0], "turn": "any" }
+      ]
+    }
+  },
+  "matte": true
+}

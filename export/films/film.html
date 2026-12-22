@@ -13,6 +13,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffe
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.localClippingEnabled = true;
+renderer.toneMapping = THREE.NeutralToneMapping; // keeps the kits' own colors, and keeps snow from burning out
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), kits = new Map();
 let map, square, camera;
@@ -37,8 +38,8 @@ window.loadKit = async (id, url) => {
   root.updateMatrixWorld(true);
   square = root.getObjectByName("map").userData.square;
   const parts = [];
-  for (const group of ["floor", "walls", "corners", "doorways", "jobs"]) for (const node of root.getObjectByName(group)?.children ?? []) {
-    node.traverse((o) => { if (o.isMesh) { o.castShadow = group !== "floor"; o.receiveShadow = true; } });
+  for (const group of ["floor", "walls", "corners", "doorways", "jobs", "props"]) for (const node of root.getObjectByName(group)?.children ?? []) {
+    node.traverse((o) => { if (o.isMesh) { o.castShadow = group !== "floor" && !node.name.startsWith("under"); o.receiveShadow = true; } });
     parts.push({ group, node, box: new THREE.Box3().setFromObject(node) });
   }
   kits.set(id, { root, parts });
@@ -50,7 +51,7 @@ const isFloor = (x, y) => map.floor[y]?.[x] === ".";
 // The squares that a part belongs to: the floor it lies on, or the floor that it borders.
 function squaresOf({ group, node, box }) {
   const n = node.name.match(/\d+/g)?.map(Number) ?? [];
-  if (group === "floor") return [n];
+  if (group === "floor" || group === "props") return [n];
   if (group === "jobs") return [[node.userData.x, node.userData.y]];
   if (group === "doorways") { const d = map.doors[n[0]]; return [[d.x, d.y]]; }
   if (group === "walls") {
@@ -114,6 +115,44 @@ window.eye = ({ x, y, heading }, { lens, up = 1.6, dip = 5 }) => {
   dome.position.copy(camera.position);
   renderer.render(scene, camera);
 };
+/**
+ * The whole map, tilted. "tilt": a plain camera to the south, looking down by `pitch` degrees. "shift": a camera in the
+ * same place whose picture stays level with the ground, as a view camera's shift gives, so the floor keeps the shape of the plan.
+ * box: where the map's own rectangle should come, in pixels of the picture.
+ */
+window.whole = ({ mode, pitch = 55, lens = 24, width, height, box }) => {
+  size(width, height);
+  const [w, h] = [map.width * square, map.height * square], aspect = width / height, a = THREE.MathUtils.degToRad(pitch);
+  if (mode === "shift") {
+    const up = (h / 2) / Math.tan(THREE.MathUtils.degToRad(lens / 2)), south = up / Math.tan(a), near = 1, k = near / up;
+    const unit = w / box.width; // meters of floor in one pixel
+    const left = -box.x * unit, top = -box.y * unit, cx = w / 2, cz = h / 2 + south;
+    camera = new THREE.PerspectiveCamera();
+    camera.up.set(0, 0, -1);
+    camera.position.set(cx, up, cz);
+    camera.lookAt(cx, 0, cz);
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix = () => {};
+    camera.projectionMatrix.makePerspective((left - cx) * k, (left + width * unit - cx) * k, (cz - top) * k, (cz - top - height * unit) * k, near, 4000);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  } else {
+    camera = new THREE.PerspectiveCamera(lens, aspect, 1, 4000);
+    const look = new THREE.Vector3(w / 2, 0, h / 2);
+    let far = 200;
+    for (let i = 0; i < 20; i++) {
+      camera.position.set(look.x, Math.sin(a) * far, look.z + Math.cos(a) * far);
+      camera.lookAt(look);
+      camera.updateMatrixWorld();
+      const seen = new THREE.Box2();
+      for (const x of [0, w]) for (const z of [0, h]) { const q = new THREE.Vector3(x, 0, z).project(camera); seen.expandByPoint(new THREE.Vector2(((q.x + 1) / 2) * width, ((1 - q.y) / 2) * height)); }
+      far *= Math.max((seen.max.x - seen.min.x) / box.width, (seen.max.y - seen.min.y) / box.height);
+      look.z += (((seen.max.y + seen.min.y) / 2 - (box.y + box.height / 2)) * far * Math.tan(THREE.MathUtils.degToRad(lens / 2)) * 2) / height;
+    }
+  }
+  renderer.render(scene, camera);
+};
+/** Where a spot of the map comes in the picture. x and y are in squares, and up is in meters. */
+window.where = (x, y, up = 0) => { const q = new THREE.Vector3(x * square, up, y * square).project(camera); return [((q.x + 1) / 2) * renderer.domElement.width, ((1 - q.y) / 2) * renderer.domElement.height]; };
 window.gpu = () => { const gl = renderer.getContext(), e = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER); };
 window.shot = (quality) => new Promise((done) => renderer.domElement.toBlob((b) => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(b); }, "image/jpeg", quality));
 window.info = () => ({ ...renderer.info.render });

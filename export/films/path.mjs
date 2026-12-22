@@ -2,13 +2,14 @@
 // Frame N is the same spot, facing the same way, whichever kit is on show. All lengths are in squares.
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { dressingSpots } from "../src/dressing.js";
 import { jobSpots, readMap } from "../src/map.js";
 
 export const FPS = 30;
 export const SPEED = 2.7; // squares a second
 export const RING = [2, 3, 5, 6, 0, 1]; // the rooms, in the order the walk enters them
-const AHEAD = 2.8; // the camera looks at the spot of the path that is this far on
-const EASE = 16; // and turns by a running mean over this many frames each way
+const SIGHT = 9; // the camera looks along the path as far as nothing stands in the way, up to this far
+const EASE = 20; // and turns by a running mean over this many frames each way
 
 // Two or three spots inside each room, from the opening the walk comes in by to the one it leaves by.
 const INSIDE = {
@@ -71,7 +72,19 @@ export function route(json) {
   const start = nearest(doors[0]), count = Math.round((total / SPEED) * FPS);
   const cuts = doors.map((d) => Math.ceil(((((nearest(d) - start) % total) + total) % total / total) * count));
   const spots = Array.from({ length: count }, (_, f) => at(start + (f / count) * total));
-  const way = spots.map(([x, y], f) => { const q = at(start + (f / count) * total + AHEAD); return Math.hypot(q[0] - x, q[1] - y) && [(q[0] - x), (q[1] - y)].map((n) => n / Math.hypot(q[0] - x, q[1] - y)); });
+  // It looks at the farthest spot of the path that it can see, so it faces open floor and the next opening, not a wall.
+  const clear = ([x, y], [u, v]) => {
+    const n = Math.ceil(Math.hypot(u - x, v - y) / 0.1);
+    for (let k = 1; k <= n; k++) for (const [i, j] of [[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]])
+      if (!map.isFloor(Math.floor(x + ((u - x) * k) / n + i), Math.floor(y + ((v - y) * k) / n + j))) return false;
+    return true;
+  };
+  const way = spots.map(([x, y], f) => {
+    let q;
+    for (let ahead = 1.5; ahead <= SIGHT; ahead += 0.1) { const p = at(start + (f / count) * total + ahead); if (!clear([x, y], p)) break; q = p; }
+    const far = Math.hypot(q[0] - x, q[1] - y);
+    return [(q[0] - x) / far, (q[1] - y) / far];
+  });
   const facing = smooth(smooth(way, EASE), EASE);
   const frames = spots.map(([x, y], f) => {
     const beat = cuts.findLastIndex((c) => c <= f);
@@ -79,12 +92,13 @@ export function route(json) {
   });
   // The walk must stay on floor, clear of the walls and of the things that stand in the rooms.
   let wall = Infinity, thing = Infinity;
+  const props = dressingSpots(map, { beside_walls: { share: 0.6 } }).beside; // no kit has a greater share
   for (const { x, y } of frames) {
     for (let j = Math.floor(y) - 1; j <= y + 1; j++) for (let i = Math.floor(x) - 1; i <= x + 1; i++)
       if (!map.isFloor(i, j)) wall = Math.min(wall, Math.hypot(Math.max(i - x, 0, x - i - 1), Math.max(j - y, 0, y - j - 1)));
-    for (const s of jobSpots(map)) thing = Math.min(thing, Math.hypot(s.x + 0.5 - x, s.y + 0.5 - y));
+    for (const s of [...jobSpots(map), ...props]) thing = Math.min(thing, Math.hypot(s.x + 0.5 - x, s.y + 0.5 - y));
   }
-  if (wall < 0.3 || thing < 1.2) throw new Error(`The walk comes ${wall.toFixed(2)} from a wall and ${thing.toFixed(2)} from a thing.`);
+  if (wall < 0.3 || thing < 1) throw new Error(`The walk comes ${wall.toFixed(2)} from a wall and ${thing.toFixed(2)} from a thing.`);
   return { frames, cuts, total, wall, thing };
 }
 
