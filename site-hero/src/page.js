@@ -254,12 +254,10 @@ async function pairNames(video) {
   show();
 }
 
-/** Where in the walk the six pictures of one spot were taken, in seconds. */
-const SPOT = 268 / 30;
 
 /** Sets each kit's name in step with the film, and moves a dot along the plan. A name stops the film and shows one spot in that kit. */
 async function walkAlong(video, film) {
-  const [{ one_walk: { kits, fade_seconds: fade, seconds } }, { step, at }] = await Promise.all([jsonOf("media/kits.json"), jsonOf("media/walk.json")]);
+  const [{ one_walk: { kits, fade_seconds: fade, seconds, stills_at: spot } }, { step, at }] = await Promise.all([jsonOf("media/kits.json"), jsonOf("media/walk.json")]);
   const now = $("now"), list = $("kitlist"), walker = $("walker");
   now.innerHTML = kits.map(({ id, maker }) => `<span>${NAMES[id]}<small>${maker}</small></span>`).join("");
   list.innerHTML = kits.map(({ id }) => `<button>${NAMES[id]}</button>`).join("") + `<i class="mark"></i>`;
@@ -287,7 +285,7 @@ async function walkAlong(video, film) {
   });
   if (video.paused && video.currentTime === 0) { const first = new Image(); first.alt = ""; first.src = "media/spot-kaykit-dungeon.jpg"; $("spot").append(first); picked = 0; }
   const show = () => {
-    const t = picked < 0 ? video.currentTime % seconds : SPOT, n = Math.min(at.length - 1, Math.floor(t / step)), k = clamp(t / step - n), [a, b] = [at[n], at[(n + 1) % at.length]];
+    const t = picked < 0 ? video.currentTime % seconds : spot, n = Math.min(at.length - 1, Math.floor(t / step)), k = clamp(t / step - n), [a, b] = [at[n], at[(n + 1) % at.length]];
     dot.setAttribute("transform", `translate(${a[0] + (b[0] - a[0]) * k} ${a[1] + (b[1] - a[1]) * k})`);
     came.style.strokeDashoffset = 1 - t / seconds;
     // Each name fades with its kit: the old one is gone before the next comes.

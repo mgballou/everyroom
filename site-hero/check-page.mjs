@@ -69,6 +69,22 @@ const over = await page.evaluate(async () => {
   for (let t = one.kits[1].start - 0.05; t < one.kits[0].end + 0.05; t += 0.04) { videos[0].currentTime = t; await new Promise((done) => { videos[0].addEventListener("seeked", () => setTimeout(done, 30), { once: true }); setTimeout(done, 700); }); if (strong(document.querySelectorAll("#now span")) > 1) bad.push(`walk ${t.toFixed(2)}`); }
   return bad;
 });
+// The marker stands where the film is, and each name takes over in the middle of the fade.
+const astray = await page.evaluate(async () => {
+  const video = document.querySelector("video"), { one_walk: { kits, seconds } } = await (await fetch("media/kits.json")).json(), { step, at } = await (await fetch("media/walk.json")).json(), bad = [];
+  const seek = async (t) => { video.currentTime = t; await new Promise((done) => { video.addEventListener("seeked", () => requestAnimationFrame(() => setTimeout(done, 30)), { once: true }); setTimeout(done, 1500); }); };
+  if (Math.abs(video.duration - seconds) > 0.05 || Math.abs(at.length * step - seconds) > step) bad.push(`film ${video.duration}, kits ${seconds}, walk ${at.length * step}`);
+  for (const [i, { fade_out_middle: middle }] of kits.entries()) for (const [t, want] of [[middle - 0.2, i], [middle + 0.2, (i + 1) % kits.length]]) {
+    await seek(t);
+    const strong = [...document.querySelectorAll("#now span")].map((each, n) => [n, +each.style.opacity]).filter(([, v]) => v > 0.03), lit = [...document.querySelectorAll("#kitlist button")].findIndex((each) => each.getAttribute("aria-pressed") === "true");
+    if (strong.length !== 1 || strong[0][0] !== want || lit !== want) bad.push(`${t.toFixed(2)} s: names ${JSON.stringify(strong)}, lit ${lit}, not ${want}`);
+    const [x, y] = document.querySelector("#walker circle").getAttribute("transform").match(/[-\d.]+/g).map(Number), now = video.currentTime / step, n = Math.floor(now), [a, b] = [at[n % at.length], at[(n + 1) % at.length]];
+    const off = Math.hypot(x - a[0] - (b[0] - a[0]) * (now - n), y - a[1] - (b[1] - a[1]) * (now - n));
+    if (off > 0.3) bad.push(`${t.toFixed(2)} s: the marker is ${off.toFixed(1)} squares away`);
+  }
+  return bad;
+});
+check(astray.length === 0, `the marker follows the film, and each name changes in the middle of its fade ${JSON.stringify(astray.slice(0, 3))}`);
 check(over.length === 0, `no two kit names show at once ${JSON.stringify(over.slice(0, 4))}`);
 check((await playing())[1], `the second film plays in sight (${await playing()})`);
 await to("#get h2", 0.05);
