@@ -39,7 +39,7 @@
       "parts": [
         { "file": "banner-red.glb", "weight": 2, "scale": 2.6, "turn": 270, "move": [0, 0.7, 1.15], "rooms_only": true },
         { "file": "banner-green.glb", "weight": 2, "scale": 2.6, "turn": 270, "move": [0, 0.7, 1.15], "rooms_only": true },
-        { "file": "lantern.glb", "weight": 3, "scale": 1.6, "move": [0, 0, 0.28] }
+        { "file": "lantern.glb", "weight": 3, "scale": 1.6, "move": [0, 0, 0.28], "rooms_only": true }
       ]
     }
   }

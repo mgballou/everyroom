@@ -121,6 +121,68 @@ window.hiddenFrom = (spots) => {
     return ray.intersectObjects(inTheWay, true).length > 0;
   });
 };
+/**
+ * What fills the picture at each of these places: { one, near, deep }, each a share of the picture from 0 to 1.
+ * one: the largest single surface within `close` squares. A surface is one straight run of wall with all that hangs or stands
+ *   against it, or one prop. near: all that is so close, the ground left out. deep: map that is over `away` squares off.
+ * `band` is the part of the picture's height to look at, about its middle. It swaps the materials, so film nothing after it.
+ */
+let spots;
+window.fills = (poses, view, { close, away, band = 1 }) => {
+  const { width, height } = renderer.domElement, root = [...kits.values()].find((r) => r.visible);
+  if (!spots) {
+    spots = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, samples: 0 });
+    let prop = 0;
+    const paint = (kind) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { kind: { value: kind } },
+      vertexShader: "varying vec3 p; void main() { vec4 q = modelMatrix * vec4(position, 1.0); p = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }",
+      fragmentShader: "varying vec3 p; uniform float kind; void main() { gl_FragColor = vec4(p, kind); }" });
+    for (const [group, kind] of Object.entries({ floor: 1, feet: 1, walls: 2, corners: 2, doorways: 2, jobs: 3, props: 3 })) for (const node of root.getObjectByName(group)?.children ?? []) {
+      const m = paint(node.name.startsWith("under") ? 1 : kind === 3 && !node.name.startsWith("on") ? 3 + prop++ : Math.min(kind, 2));
+      node.traverse((o) => { if (o.isMesh) o.material = m; });
+    }
+    dome.visible = false;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setClearColor(0, 0);
+  }
+  const floor = (x, y) => map.floor[y]?.[x] === ".", data = new Float32Array(width * height * 4), runs = new Map();
+  /** The run of wall that this spot belongs to: the nearest edge between floor and rock, named by the square its run begins at. */
+  const wallAt = (x, y) => {
+    const key = Math.round(x * 8) + Math.round(y * 8) * 4096;
+    if (runs.has(key)) return runs.get(key);
+    let best = [1.2, "?"];
+    for (let j = Math.floor(y) - 1; j <= y + 1; j++) for (let i = Math.floor(x) - 1; i <= x + 1; i++) if (floor(i, j))
+      for (const [dx, dy, name] of [[0, -1, "n"], [1, 0, "e"], [0, 1, "s"], [-1, 0, "w"]]) if (!floor(i + dx, j + dy)) {
+        const d = dx ? Math.hypot(x - (dx > 0 ? i + 1 : i), Math.max(j - y, 0, y - j - 1)) : Math.hypot(y - (dy > 0 ? j + 1 : j), Math.max(i - x, 0, x - i - 1));
+        if (d >= best[0]) continue;
+        let [a, b] = [i, j];
+        while (dx ? floor(a, b - 1) && !floor(a + dx, b - 1) : floor(a - 1, b) && !floor(a - 1, b + dy)) dx ? b-- : a--;
+        best = [d, name + a + "," + b];
+      }
+    runs.set(key, best[1]);
+    return best[1];
+  };
+  const [top, end] = [Math.round((height * (1 - band)) / 2), Math.round((height * (1 + band)) / 2)], all = width * (end - top);
+  return poses.map((pose) => {
+    renderer.setRenderTarget(spots);
+    eye(pose, view);
+    renderer.readRenderTargetPixels(spots, 0, 0, width, height, data);
+    renderer.setRenderTarget(null);
+    const share = new Map();
+    let near = 0, deep = 0;
+    for (let i = top * width * 4; i < end * width * 4; i += 4) {
+      const kind = Math.round(data[i + 3]);
+      if (!kind) continue;
+      const x = data[i] / square, y = data[i + 2] / square, d = Math.hypot(x - pose.x, y - pose.y);
+      if (d > away) deep++;
+      if (kind === 1 || d > close) continue;
+      near++;
+      const id = kind === 2 ? wallAt(x, y) : kind;
+      share.set(id, (share.get(id) ?? 0) + 1);
+    }
+    const [id, most] = [...share].reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0]);
+    return { one: most / all, near: near / all, deep: deep / all, id };
+  });
+};
 /** Where a spot of the map comes in the picture. x and y are in squares, and up is in meters. */
 window.where = (x, y, up = 0) => { const q = new THREE.Vector3(x * square, up, y * square).project(camera); return [((q.x + 1) / 2) * renderer.domElement.width, ((1 - q.y) / 2) * renderer.domElement.height]; };
 window.gpu = () => { const gl = renderer.getContext(), e = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER); };

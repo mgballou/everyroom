@@ -5,11 +5,11 @@
 // No name is drawn on the film. kits.json, from films/kits.mjs, says which kit is on show when.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { FADE, FPS, RING, loadMap, route } from "./path.mjs";
+import { FADE, FPS, loadMap, route } from "./path.mjs";
 
 const [walks, list, out, poster, cut = "wide"] = process.argv.slice(2);
 const kits = list.split(","), { frames, fades } = route(await loadMap());
-if (kits.length !== RING.length) throw new Error(`Name ${RING.length} kits, one for each beat.`);
+if (kits.length !== fades.length) throw new Error(`Name ${fades.length} kits, one for each beat.`);
 // A walk that broke off partway still plays, and would leave the film with frozen frames.
 for (const kit of kits) {
   const found = +execFileSync("ffprobe", ["-v", "error", "-count_packets", "-select_streams", "v", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", join(walks, `${kit}-${cut}.mp4`)]);

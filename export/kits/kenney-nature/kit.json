@@ -38,7 +38,7 @@
       "parts": [
         { "file": "rock_tallB.glb", "weight": 2, "scale": [2.4, 2.5, 1.4], "move": [0, 0.12, 0.3], "rooms_only": true },
         { "file": "rock_tallH.glb", "weight": 2, "scale": [2.6, 2.6, 1.6], "move": [0, 0.13, 0.3], "rooms_only": true },
-        { "file": "hanging_moss.glb", "weight": 1.5, "turn": 180, "scale": [7, 3.6, 3], "move": [0, 1.7, 1.8] },
+        { "file": "hanging_moss.glb", "weight": 1.5, "turn": 180, "scale": [7, 3.6, 3], "move": [0, 1.7, 1.8], "rooms_only": true },
         { "file": "plant_flatTall.glb", "weight": 1.5, "scale": [4, 4.4, 2], "move": [0, 0.22, 0.3] }
       ]
     },

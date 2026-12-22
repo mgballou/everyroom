@@ -5,11 +5,11 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { basename } from "node:path";
 import { open } from "./browser.mjs";
-import { FPS, loadMap, route } from "./path.mjs";
+import { FPS, VIEW, loadMap, route } from "./path.mjs";
 
-export const CUTS = { wide: { width: 1280, height: 720, lens: 62, dip: 5 }, tall: { width: 720, height: 1280, lens: 82, dip: 14 } };
+export const CUTS = { wide: { width: 1280, height: 720, ...VIEW.wide }, tall: { width: 720, height: 1280, ...VIEW.tall } };
 if (basename(process.argv[1]) === "walk.mjs") {
-  const [glbs, kit, out, cut = "wide"] = process.argv.slice(2), { width, height, lens, dip } = CUTS[cut];
+  const [glbs, kit, out, cut = "wide"] = process.argv.slice(2), { width, height, ...view } = CUTS[cut];
   const map = await loadMap(), { frames } = route(map);
   const { page, close } = await open("film.html", glbs, { width, height });
   // Nearly lossless: this is the edit's source, not the web's film.
@@ -23,7 +23,7 @@ if (basename(process.argv[1]) === "walk.mjs") {
     const t0 = Date.now();
     for (let f = 0; f < frames.length; f += 12) {
       // toBlob copies the picture before it returns, so a dozen frames can be packed at once.
-      const jpegs = await page.evaluate(([poses, v]) => Promise.all(poses.map((p) => { eye(p, v); return shot(0.95); })), [frames.slice(f, f + 12), { lens, dip }]);
+      const jpegs = await page.evaluate(([poses, v]) => Promise.all(poses.map((p) => { eye(p, v); return shot(0.95); })), [frames.slice(f, f + 12), view]);
       for (const jpeg of jpegs) if (!film.stdin.write(Buffer.from(jpeg, "base64"))) await once(film.stdin, "drain");
     }
     console.log(kit, cut, frames.length, "frames,", ((Date.now() - t0) / frames.length).toFixed(0), "ms each, drawn by", await page.evaluate(() => gpu()));

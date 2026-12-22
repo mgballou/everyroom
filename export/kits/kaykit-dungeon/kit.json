@@ -44,7 +44,7 @@
       "parts": [
         { "file": "banner_patternA_red.gltf.glb", "weight": 2, "move": [0, 0, -0.5], "rooms_only": true },
         { "file": "banner_shield_blue.gltf.glb", "weight": 2, "move": [0, 0, -0.5], "rooms_only": true },
-        { "file": "torch_mounted.gltf.glb", "weight": 3, "move": [0, 2.3, 0] }
+        { "file": "torch_mounted.gltf.glb", "weight": 3, "move": [0, 2.3, 0], "rooms_only": true }
       ]
     }
   }
