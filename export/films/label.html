@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; box-sizing: border-box }
+  body { background: transparent; font-family: "Ubuntu Sans", Ubuntu, sans-serif; color: #fff }
+  #tag { position: absolute; display: flex; flex-direction: column; background: rgba(12, 22, 38, .86); white-space: nowrap }
+  #tag b { font-weight: 600 } #tag span { color: #b9c9de }
+  .dots { display: flex } .dots i { background: #587091 } .dots i.on { background: #ffc94d }
+</style>
+<div id="tag"></div>
+<script>
+// One label: "Same map" and its place in the row of kits, and the kit's own name.
+window.label = ({ line, name, by, at, of, unit, left, bottom, top }) => {
+  const t = document.getElementById("tag"), u = (n) => `${n * unit}px`;
+  Object.assign(t.style, { left: `${left}px`, padding: `${u(0.55)} ${u(0.85)} ${u(0.65)}`, gap: u(0.18), borderRadius: u(0.25), ...(top === undefined ? { bottom: `${bottom}px`, top: "" } : { top: `${top}px`, bottom: "" }) });
+  t.innerHTML = "";
+  const add = (tag, text, size) => { const e = document.createElement(tag); e.textContent = text; e.style.fontSize = u(size); e.style.lineHeight = 1.25; t.append(e); };
+  if (line) add("span", line, 0.72);
+  add("b", name, 1.1);
+  if (by) add("span", by, 0.72);
+  if (of) {
+    const row = document.createElement("div"); row.className = "dots"; row.style.gap = u(0.22); row.style.marginTop = u(0.3);
+    for (let i = 0; i < of; i++) { const d = document.createElement("i"); if (i === at) d.className = "on"; d.style.width = u(1.15); d.style.height = u(0.2); row.append(d); }
+    t.append(row);
+  }
+};
+window.ready = true;
+</script>
