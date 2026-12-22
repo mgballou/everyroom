@@ -7,4 +7,4 @@ Three builders for tile games, written in [Rattle](https://github.com/anthropics
 - Contracts and `specs/` are what a person reads to judge the promises. Keep them short, and say each one in plain English beside it.
 - Copy no code from another project without its license and notice.
 - Commits carry no AI attribution.
-- Run a Rattle compiler, the official one or rattleup, only on a throwaway machine such as Colab or a CI runner, as README.md says. Give that machine no key, token, Drive mount or sign-in. Everything in `export/` and `site-hero/` needs only Node, and runs anywhere.
+- Run a Rattle compiler, the official one or rattleup, only on a throwaway machine such as Colab or a CI runner, as README.md says. Give that machine no key, token, Drive mount or sign-in. Everything in `export/` and `site-hero/` needs only Node and its packages, and runs anywhere.
