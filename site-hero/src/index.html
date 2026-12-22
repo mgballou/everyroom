@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Everyroom: a dungeon generator whose rooms can all be reached</title>
+<meta name="description" content="Dungeon maps for 2D and 3D games. Every room can be reached: proved, not just tested.">
+<meta name="theme-color" content="#123a6e">
+<link rel="preload" href="fonts/routed-gothic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/everyroom-hand.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="main.js">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23123a6e' d='M0 0h16v16H0z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='1.4' d='M3 3h10v10H9v-3H7v3H3z'/%3E%3C/svg%3E">
+<style>/* css */</style>
+</head>
+<body>
+<main class="sheet" id="sheet">
+  <canvas id="grid" aria-hidden="true"></canvas>
+  <canvas id="paper" aria-hidden="true"></canvas>
+  <canvas id="model" aria-hidden="true"></canvas>
+  <canvas id="ink" role="img" aria-label="A map of eight rooms, with a line from the start to every one of them."></canvas>
+  <div id="notes"></div>
+
+  <header>
+    <a class="name" href="./">Everyroom</a>
+    <span class="made"><b id="tally">0</b>&nbsp;of&nbsp;<span id="tallied">8</span>&nbsp;rooms reached</span>
+  </header>
+
+  <div class="words">
+    <p class="kicker">A dungeon generator for 2D and 3D games</p>
+    <h1>
+      <span class="read">Every room can be reached. Proved, not just tested.</span>
+      <!-- line 1 -->
+      <!-- line 2 -->
+      <!-- line 3 -->
+      <svg class="scrawl" viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 9C38 4 92 3 142 5s44 2 53 1c-30 1-84 4-110 9 32-3 62-4 88-3"/></svg>
+    </h1>
+  </div>
+
+  <div class="stage" id="stage"></div>
+
+  <section class="rule" id="rule" aria-label="Show this map in another kit">
+    <p class="rule-title"><span id="offer">Same map. Any kit. <b>2D or 3D.</b></span><span id="wait" role="status" hidden></span></p>
+    <div class="row" id="row"><div class="stops">
+      <div class="group plan"><button data-look="-1" aria-pressed="true">Plan</button></div>
+      <div class="group"><span class="kind">2D tiles</span><button data-look="0" aria-pressed="false">Tiny Dungeon</button><button data-look="1" aria-pressed="false">Caves</button></div>
+      <div class="group"><span class="kind">3D pieces</span><button data-look="2" aria-pressed="false">Dungeon</button><button data-look="5" aria-pressed="false">Town</button><button data-look="6" aria-pressed="false">Nature</button><button data-look="4" aria-pressed="false">Holiday</button><button data-look="3" aria-pressed="false">Restaurant</button></div>
+      <i class="mark" id="mark" aria-hidden="true"></i>
+    </div></div>
+    <button class="hold" id="hold" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
+  </section>
+
+  <div class="say">
+    <p>Testing can miss the one map with a room nobody can reach. Everyroom checks each map before you get it, and the checker is proved in <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic&rsquo;s language for code with proofs.</p>
+    <div class="acts">
+      <button class="act main" id="next">Try a map</button>
+      <a class="act" href="https://github.com/mgballou/everyroom">See the code</a>
+    </div>
+  </div>
+
+  <dl class="block" id="block">
+    <div class="reached"><dt>Rooms reached</dt><dd><b id="count">0</b> of <span id="rooms">8</span></dd></div>
+    <div><dt>Drawing</dt><dd><span id="title">Mine, seed 7</span><br><span id="size">45 × 41 squares</span></dd></div>
+    <div class="wide"><dt>Proved</dt><dd>The map checker</dd></div>
+    <div class="wide"><dt>Not proved</dt><dd>Art, exporters, site</dd></div>
+    <div class="wide art"><dt>Art</dt><dd>Kenney and KayKit, all CC0</dd></div>
+  </dl>
+</main>
+<!-- the rest of the page -->
+<noscript><style>.stage,.rule,#block .reached,.page canvas,.page .hand,.side,.means,.lead{display:none}h2 .pen path{animation:none!important}.code.big ins{clip-path:none!important} .page .plan, .crowd, .film video, .film .hold, .pair, .kits .side, .order .lead, .across, .copy, #again, .trunk, .rest { display: none !important; } .doesnt li { display: list-item !important; } .film img { display: block; width: 100%; } .kits { display: block !important; } .code del { background-size: 100% 2px !important; } .code ins { clip-path: none !important; } .downward path { opacity: 1 !important; stroke-dashoffset: 0 !important; }</style></noscript>
+<script type="module" src="main.js"></script>
+<script type="module" src="page.js"></script>
+</body>
+</html>
