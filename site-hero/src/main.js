@@ -2,7 +2,7 @@
 // from one kit to the next on an even beat. Everything is a function of the time, so any moment can be drawn again.
 //
 // For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds.
-import { clamp, drawInk, drawSheet, drawingOf, placeTags, smooth } from "./draw.js";
+import { STRAY, clamp, drawInk, drawSheet, drawingOf, placeTags, smooth, wobble } from "./draw.js";
 import { factsOf, routeOf, wayTo } from "./plan.js";
 import { FLAT, TIPPED, between, fit, isSolid, stagesOf, viewOf } from "./view.js";
 
@@ -11,6 +11,8 @@ const sheet = $("sheet"), stage = $("stage"), notes = $("notes"), canvases = { p
 const pens = { paper: canvases.paper.getContext("2d"), ink: canvases.ink.getContext("2d") };
 const asked = new URLSearchParams(location.search), calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+// Degrees that a standing map turns: a little toward a mouse, and more when dragged.
+const LEAN = 4.5, SWING = 20;
 // Seconds. The plan is drawn, the way is walked to every room, and the finished drawing rests. Then comes one kit each
 // beat, and then the plan again, where the way is walked once more.
 const DRAWN = 3.3, WALK = [2.9, 5.1], TICK = 0.32, FIRST = 7.7, BEAT = 3.4, AGAIN = 6.4;
@@ -27,7 +29,7 @@ const boxOf = (element, pad = 0) => {
 };
 
 let seed = +(asked.get("mine") ?? (isPhone() ? 4 : 7));
-let plan, facts, route, model, mapFile, size, places, told = [];
+let plan, facts, route, model, mapFile, size, places, told = [], noted = true;
 let clock = 0, last, playing = !calm.matches, pick, raf = 0, stale = true, peek = 0, peekTo = 0, undo, viewNow;
 // The line that a finger or a mouse asks for: its points, how much of it is drawn, and how strong it is.
 const asking = { way: undefined, drawn: 0, long: 0, ink: 0, wanted: 0 };
@@ -56,7 +58,7 @@ async function fill() {
   if (mine !== seed) return;
   // One look at a time, between frames, while the plan is still being drawn.
   const rest = () => new Promise((done) => setTimeout(done, 50));
-  await model.setMap(facts, route, scenes, Math.max(0.17, 2 / places.flat.s), isPhone(), rest, () => mine !== seed);
+  await model.setMap(facts, route, scenes, Math.max(0.21, 2.6 / places.flat.s), isPhone(), rest, () => mine !== seed);
   if (mine !== seed) return;
   // The first drawing of a 3D look can stall a phone, so it is done while the finished plan rests and nothing moves.
   while (mine === seed && playing && !pick && !undo && !asked.has("at") && clock < quietAt() && clock < FIRST) await rest();
@@ -71,34 +73,76 @@ let filled, laidIn;
 // --- What the notes say, and where they stand ---
 
 function tellNotes() {
-  const { farthest, halls, order, from } = facts, rooms = facts.map.rooms, phone = isPhone();
+  const { farthest, halls, from } = facts, { rooms, start } = facts.map, phone = isPhone();
   // Hallways that some of the rooms, but not most, hang on. The note takes one that it can stand near.
-  const cuts = halls.filter(({ lost }) => lost.length < rooms.length - 2).sort((a, b) => b.lost.length - a.lost.length);
+  const cuts = halls.filter(({ lost }) => lost.length > 0 && lost.length < rooms.length - 2).sort((a, b) => b.lost.length - a.lost.length);
   // The first thought, crossed out: how far it is as the ruler lies, through the rock.
   const ruler = Math.round(Math.hypot(farthest.spot.x - from.x, farthest.spot.y - from.y));
-  const begin = route.ends.get(order[0].room.id).point, start = { x: begin[0] - 0.4, y: begin[1] - 0.4, width: 0.8, height: 0.8 };
   told = [
+    cuts.length > 0 && { when: phone ? 3.2 : 3.8, takes: 1.5, bend: 0.13, tilt: 3, choices: cuts.flatMap(({ hall, lost }) => {
+      const [gone, lose] = lost.length === 1 ? ["a room", "is lost"] : [`${lost.length} rooms`, "are lost"];
+      const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 30);
+      return [["wall up this hall and", ["under", `${gone} ${lose}`]], ["wall up this", "hall and", ["under", `${gone} ${lose}`]], ["wall up", "this hall", `and ${gone}`, ["under", lose]]]
+        .map((lines, i) => ({ lines, loops: loopsRound(hall), late: late + i * 8 }));
+    }) },
     { when: 3.1, takes: 1.6, bend: -0.16, tilt: -4, choices: (phone
       ? [["farthest!", ["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]], [["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]]]
       : [["the farthest room!", ["cross", `${ruler} squares by ruler`], ["under", `${farthest.steps} on foot`]], ["farthest", "room!", ["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]]]
-    ).map((lines) => ({ lines, ring: farthest.room, round: true })) },
-    cuts.length > 0 && { when: phone ? 3.2 : 3.8, takes: 1.5, bend: 0.13, tilt: 3, choices: cuts.flatMap(({ hall, lost }) => {
-      const ring = hall.parts[Math.floor(hall.parts.length / 2)], gone = lost.length === 1 ? "a room" : `${lost.length} rooms`;
-      // Walls hide the floor of a hall that runs across, once the map is tipped.
-      const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 50) + (ring.width > ring.height ? (phone ? 80 : 90) : 0);
-      const lose = `${lost.length === 1 ? "is" : "are"} lost`;
-      return (phone ? [["wall this up:", ["cross", "no harm"], ["under", `${gone} ${lose}`]], ["wall this:", ["cross", "no harm"], gone, ["under", lose]], ["wall this:", gone, ["under", lose]]]
-        : [["wall this up and", ["under", `${gone} ${lose}`]], ["wall this", "up and", gone, ["under", lose]]]).map((lines, i) => ({ lines, ring, late: late + (phone && i === 2 ? 90 : i * 8) }));
-    }) },
-    // This one points at nothing, so it may stand wherever the sheet is clear.
-    { when: 4.7, takes: 0.7, tilt: -5, choices: (phone ? [["tap any square"], ["tap any", "square"]] : [["point at any square,", "see the way there"], ["point at", "any square"]]).map((lines) => ({ lines, spot: start })) },
+    ).map((lines, i) => ({ lines, room: farthest.room, late: i * 8 })) },
+    // This one is about the page. On a laptop it points at a room that no other note names.
+    { when: 4.7, takes: 0.7, bend: 0.12, tilt: -5, hint: true, choices: (phone ? [["tap any square"], ["tap any", "square"]] : [["point at any square,", "see the way there"], ["point at", "any square"], ["point", "at any", "square"]])
+      .map((lines, i) => ({ lines, late: i * (i > 1 ? 40 : 8), rooms: phone ? undefined : rooms.filter((room) => room !== farthest.room && room.id !== start) })) },
   ].filter(Boolean);
-  if (phone && cuts.length) told.unshift(...told.splice(1, 1));
+  // A phone has room for one loop at a time, so its two notes with loops take turns: one each time the plan is up.
+  if (phone) told.filter((note) => !note.hint).forEach((note, i) => { note.turn = i; });
+  noted = !calm.matches;
   notes.textContent = "";
   told.forEach((note, n) => {
     note.n = n;
-    note.element = notes.appendChild(Object.assign(document.createElement("p"), { className: note.choices[0].spot ? "note hint" : "note" }));
+    note.element = notes.appendChild(Object.assign(document.createElement("p"), { className: note.hint ? "note hint" : "note" }));
   });
+}
+
+/** Points on the inside and the outside of the track that a loop's line keeps to. */
+const trackOf = ({ cx, cy, rx, ry }) => STRAY.flatMap((grow) => Array.from({ length: 40 }, (_, i) => [cx + Math.cos((i * Math.PI) / 20) * rx * grow, cy + Math.sin((i * Math.PI) / 20) * ry * grow]));
+const inBox = ([x, y], { x: a, y: b, width, height }, pad = 0) => x > a - pad && x < a + width + pad && y > b - pad && y < b + height + pad;
+
+/** The loops that go round a stretch of a hallway and stay out of every room, the best of each stretch. */
+function loopsRound(hall) {
+  const { rooms } = facts.map;
+  return hall.parts.flatMap(({ x, y, width, height }) => {
+    const long = Math.max(width, height), across = width > height;
+    for (let along = long / 2 + 0.6; along >= 0.9; along -= 0.15) for (const wide of [1.95, 1.75, 1.6]) {
+      const loop = { cx: x + width / 2, cy: y + height / 2, rx: across ? along : wide, ry: across ? wide : along };
+      if (!trackOf(loop).some((at) => rooms.some((room) => inBox(at, room, 0.1)))) return [loop];
+    }
+    return [];
+  });
+}
+
+/** The floor that a room's tag covers. */
+const labelOf = ({ at: { x, y, wide, high, over } }) => (over < 0.6 ? [{ x, y: y - high / 2, width: wide, height: high }] : []);
+
+/** A loop round a room that crosses no tag and no other room. The room's own tag moves if it must. */
+function loopRound(room) {
+  const { rooms } = facts.map, tag = plan.tags.find((each) => each.room === room), { x, y, width, height } = room, first = tag.at;
+  const others = [...rooms.filter((each) => each !== room), ...plan.tags.filter((each) => each !== tag).flatMap(labelOf)];
+  const busy = route.runs.map(({ from: [a, b], to: [c, d] }) => ({ x: Math.min(a, c) - 0.2, y: Math.min(b, d) - 0.2, width: Math.abs(a - c) + 0.4, height: Math.abs(b - d) + 0.4 }));
+  const [tx, ty] = route.ends.get(room.id).point, own = [...busy, ...room.cuts, { x: tx - 0.4, y: ty - 1.9, width: 2, height: 2.1 }];
+  const spots = [first];
+  for (let j = y + 0.3; j <= y + height - first.high - 0.3; j += 0.25) for (let i = x + 0.4; i <= x + width - first.wide - 0.4; i += 0.25) {
+    const spot = { x: i, y: j, width: first.wide, height: first.high };
+    if (!own.some((box) => i < box.x + box.width && i + first.wide > box.x && j < box.y + box.height && j + first.high > box.y)) spots.push({ ...first, over: 0, x: i, y: j + first.high / 2, far: Math.hypot(i - first.x, spot.y - first.y) });
+  }
+  spots.sort((a, b) => (a.far ?? 0) - (b.far ?? 0));
+  for (const spot of spots) for (const part of [0.6, 0.64, 0.68, 0.56, 0.72, 0.52]) {
+    const loop = { cx: x + width / 2, cy: y + height / 2, rx: width * part + 0.45, ry: height * part + 0.45, round: true };
+    const track = trackOf(loop), [label] = labelOf({ at: spot });
+    if (track.some((at) => others.some((box) => inBox(at, box, 0.1)) || (label && inBox(at, label, 0.15)))) continue;
+    tag.at = spot;
+    return loop;
+  }
+  return undefined;
 }
 
 /** Writes one of a note's choices into the page, and measures it as it stands, tilted, with room for its marks. */
@@ -112,19 +156,11 @@ function word(note, choice) {
     choice.high = h * Math.cos(a) + w * Math.sin(a) + (isPlan ? 3 : 10);
     choice.marks = [...note.element.children].map((span, i) => ({ span, mark: Array.isArray(choice.lines[i]) ? choice.lines[i][0] : "", x: span.offsetLeft - w / 2, y: span.offsetTop - h / 2, w: span.offsetWidth, h: span.offsetHeight }));
   }
-  Object.assign(note, { ring: undefined, round: undefined, spot: undefined }, choice);
 }
 
-/** The loop that a note draws round a hallway or a room. */
-const loopOf = ({ ring: { x, y, width, height }, round }) => ({
-  cx: x + width / 2, cy: y + height / 2, rx: width * (round ? 0.6 : 0.5) + (round ? 0.5 : 1), ry: height * (round ? 0.6 : 0.5) + (round ? 0.5 : 0.9),
-});
-
-/** Where a note's line ends: on the loop round what it names, or beside the start. */
-function targetOf(note, view, [x, y]) {
-  const [gx, gy] = view.under(x, y);
-  const { cx, cy, rx, ry } = loopOf(note.ring ? note : { ring: note.spot });
-  const [dx, dy] = [gx - cx, gy - cy], k = Math.min(1, 1 / Math.max(0.001, Math.hypot(dx / rx, dy / ry)));
+/** Where on a loop a line from a point of the page ends. */
+function targetOf({ cx, cy, rx, ry }, view, [x, y]) {
+  const [gx, gy] = view.under(x, y), [dx, dy] = [gx - cx, gy - cy], k = Math.min(1, 1 / Math.max(0.001, Math.hypot(dx / rx, dy / ry)));
   return view.at(cx + dx * k, cy + dy * k);
 }
 
@@ -135,97 +171,132 @@ function edgeOf({ left, top, right, bottom }, [x, y]) {
   return [cx + dx * Math.min(k, j, 1), cy + dy * Math.min(k, j, 1)];
 }
 
-/** Finds each note a clear place near what it names: one for both views if there is a good one, or else one for each. */
-function placeNotes(views, keep, room) {
-  const dots = views.map((view, i) => [
-    ...[...plan.solid, ...(i === 0 && !plan.small ? plan.rim : [])].map(([x, y, h]) => view.at(x, y, h)),
-    ...(i === 1 || !plan.small ? [] : plan.sizes.flatMap(({ a, b }) => Array.from({ length: 60 }, (_, k) => view.at(a[0] + ((b[0] - a[0]) * k) / 59, a[1] + ((b[1] - a[1]) * k) / 59)))),
-  ]);
+/**
+ * Finds each note a clear place on the plan near what it names. Its words keep off the walls, and its line and its loop
+ * cross no room's tag, no other note and no room that it doesn't name.
+ */
+function placeNotes(view, keep, room) {
+  const phone = plan.small, { map } = facts, pixels = (box) => {
+    const [[a, b], [c, d]] = [view.at(box.x, box.y), view.at(box.x + box.width, box.y + box.height)];
+    return { left: a, top: b, right: c, bottom: d };
+  };
+  const dots = [
+    ...plan.solid.filter(([, , h]) => !h).map(([x, y]) => view.at(x, y)),
+    ...(phone ? plan.sizes.flatMap(({ a, b }) => Array.from({ length: 60 }, (_, k) => view.at(a[0] + ((b[0] - a[0]) * k) / 59, a[1] + ((b[1] - a[1]) * k) / 59))) : []),
+  ];
   // How many of the dots lie above and left of each 4-pixel cell, so that counting those in a box takes four looks.
-  const CELL = 4, across = Math.ceil(size.width / CELL) + 2, down = Math.ceil(size.height / CELL) + 2;
-  const sums = dots.map((list) => {
-    const sum = new Uint32Array(across * down);
-    for (const [x, y] of list) {
-      const i = Math.floor(x / CELL) + 1, j = Math.floor(y / CELL) + 1;
-      if (i > 0 && j > 0 && i < across && j < down) sum[j * across + i]++;
-    }
-    for (let j = 1; j < down; j++) for (let i = 1; i < across; i++) sum[j * across + i] += sum[(j - 1) * across + i] + sum[j * across + i - 1] - sum[(j - 1) * across + i - 1];
-    return sum;
-  });
+  const CELL = 4, across = Math.ceil(size.width / CELL) + 2, down = Math.ceil(size.height / CELL) + 2, sum = new Uint32Array(across * down);
+  for (const [x, y] of dots) {
+    const i = Math.floor(x / CELL) + 1, j = Math.floor(y / CELL) + 1;
+    if (i > 0 && j > 0 && i < across && j < down) sum[j * across + i]++;
+  }
+  for (let j = 1; j < down; j++) for (let i = 1; i < across; i++) sum[j * across + i] += sum[(j - 1) * across + i] + sum[j * across + i - 1] - sum[(j - 1) * across + i - 1];
   const cell = (v, most) => Math.max(0, Math.min(most - 1, Math.round(v / CELL)));
-  const holds = (sum, { left, top, right, bottom }) => {
+  const holds = ({ left, top, right, bottom }) => {
     const [l, t, r, b] = [cell(left, across), cell(top, down) * across, cell(right, across), cell(bottom, down) * across];
     return sum[b + r] - sum[t + r] - sum[b + l] + sum[t + l] > 0;
   };
-  const taken = [[...keep], [...keep]], phone = plan.small, step = phone ? 5 : 12, pad = phone ? 2 : 10;
-  const find = (note, which) => {
-    const { wide: w, high: h } = note, own = note.ring ?? note.spot;
+  const step = phone ? 5 : size.width > 1600 ? 16 : 12, pad = phone ? 2 : 10, meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const within = ([x, y], box, more = 0) => x > box.left - more && x < box.right + more && y > box.top - more && y < box.bottom + more;
+  const labels = () => plan.tags.flatMap(labelOf).map(pixels);
+  /** The best place for the words of `note`, whose line ends at one of `aims`: { loop } or { room, at }. */
+  const find = (note, aims, taken, tags) => {
+    const { wide: w, high: h } = note.said;
     let best;
     for (let x = room.left; x <= room.right - w; x += step) for (let y = room.top; y <= room.bottom - h; y += step) {
       const box = { left: x - pad, top: y - pad, right: x + w + pad, bottom: y + h + pad };
-      if (which.some((i) => holds(sums[i], box))) continue;
-      if (which.some((i) => taken[i].some((b) => box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top))) continue;
-      let cost = 0;
-      for (const i of which) {
-        if (note.spot) { cost += Math.hypot(x + w / 2 - views[i].place.x, y + h / 2 - views[i].place.y) / 8; continue; }
-        const view = views[i], to = targetOf(note, view, [x + w / 2, y + h / 2]), from = edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to);
-        const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
-        cost += Math.abs(long - (phone ? 30 : 62)) + (long < (phone ? 13 : 24) ? 300 : 0);
-        for (let k = 1; k < 12; k++) {
-          const [px, py] = [from[0] + ((to[0] - from[0]) * k) / 12, from[1] + ((to[1] - from[1]) * k) / 12], [gx, gy] = view.under(px, py);
-          if (taken[i].some((b) => px > b.left && px < b.right && py > b.top && py < b.bottom)) cost += 150;
-          const inOwn = gx > own.x - 1 && gx < own.x + own.width + 1 && gy > own.y - 1 && gy < own.y + own.height + 1;
-          if (!inOwn && facts.map.isFloor(Math.floor(gx), Math.floor(gy))) cost += phone ? 45 : 140;
-        }
-        if (best && cost >= best.cost) break;
+      if (holds(box) || taken.some((each) => meets(box, each))) continue;
+      const middle = [x + w / 2, y + h / 2];
+      if (!aims) {
+        const cost = Math.hypot(middle[0] - view.place.x, middle[1] - view.place.y) / 8;
+        if (!best || cost < best.cost) best = { cost, x, y, w, h };
+        continue;
       }
-      if (best && cost >= best.cost) continue;
-      best = { cost, x, y, w, h };
+      for (const aim of aims) {
+        if (aim.loop && meets(box, aim.box)) continue;
+        const to = aim.at ?? targetOf(aim.loop, view, middle), from = edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to);
+        const long = Math.hypot(to[0] - from[0], to[1] - from[1]), cost = Math.abs(long - (phone ? 30 : 62)) + (long < (phone ? 13 : 24) ? 300 : 0);
+        if (best && cost >= best.cost) continue;
+        for (const bend of [note.bend, -note.bend, 0]) {
+          const clear = wobble(from, to, { bend, rough: 0, n: 28 }).every((at) => {
+            const [gx, gy] = view.under(...at), own = aim.room && inBox([gx, gy], aim.room, 0.6);
+            return (own || (!map.isFloor(Math.floor(gx), Math.floor(gy)) && !map.rooms.some((each) => inBox([gx, gy], each, 0.5)))) && !tags.some((tag) => within(at, tag, 4)) && !taken.some((each) => within(at, each));
+          });
+          if (!clear) continue;
+          best = { cost, x, y, w, h, bend, to, loop: aim.loop };
+          break;
+        }
+      }
     }
     return best;
   };
-  for (const note of told) {
-    note.element.hidden = false;
-    // Try each thing that it may say, and keep the one that lands nearest. Earlier ones are worth a little more.
-    let least = phone ? (note.n === 0 ? 260 : 170) : note.n === 0 ? 520 : 330, chosen;
-    note.at = undefined;
-    note.only = undefined;
-    note.choices.forEach((choice, i) => {
-      word(note, choice);
-      const both = find(note, [0, 1]), each = [find(note, [0]), find(note, [1])], late = choice.late ?? i * 8;
-      // So is staying put.
-      if (both && both.cost - 150 + late < least) [least, note.at, chosen] = [both.cost - 150 + late, [both, both], choice];
-      if (each[0] && each[1] && each[0].cost + each[1].cost + late < least) [least, note.at, chosen] = [each[0].cost + each[1].cost + late, each, choice];
+  const aimsOf = ({ loops, room: one, rooms }) => {
+    if (one) loops = [loopRound(one)].filter(Boolean);
+    if (loops) return loops.map((loop) => ({ loop, box: pixels({ x: loop.cx - loop.rx * STRAY[1], y: loop.cy - loop.ry * STRAY[1], width: loop.rx * 2 * STRAY[1], height: loop.ry * 2 * STRAY[1] }) }));
+    // Any square of a room will do, so take those along its sides, one square in, but none by a tick or on the way.
+    const near = (x, y) => route.runs.some(({ from: [a, b], to: [c, d] }) => x > Math.min(a, c) - 1 && x < Math.max(a, c) + 1 && y > Math.min(b, d) - 1 && y < Math.max(b, d) + 1)
+      || [...route.ends.values()].some(({ point: [a, b] }) => x > a - 1 && x < a + 2.4 && y > b - 2.4 && y < b + 1);
+    return rooms?.flatMap((each) => {
+      const list = [];
+      for (let y = each.y + 1; y < each.y + each.height - 1; y++) for (let x = each.x + 1; x < each.x + each.width - 1; x++)
+        if ((x === each.x + 1 || y === each.y + 1 || x === each.x + each.width - 2 || y === each.y + each.height - 2) && map.isFloor(x, y) && !near(x + 0.5, y + 0.5)) list.push({ room: each, at: view.at(x + 0.5, y + 0.5) });
+      return list;
     });
-    // With no good place in one of the two views, a note may still stand in the other.
-    if (!chosen) for (const only of [0, 1]) note.choices.forEach((choice, i) => {
-      word(note, choice);
-      const spot = find(note, [only]), cost = spot && spot.cost + (choice.late ?? i * 8);
-      if (spot && cost < least / 2) [least, note.at, chosen, note.only] = [cost * 2, [spot, spot], choice, only];
-    });
-    if (chosen) word(note, chosen);
-    note.element.hidden = !note.at;
-    // Later notes keep off this one, its line, and the ring that it draws.
-    note.at?.forEach((spot, i) => {
-      if (note.only === 1 - i) return;
-      const { x, y, w, h } = spot, apart = phone ? 6 : 26;
-      taken[i].push({ left: x - apart, top: y - apart, right: x + w + apart, bottom: y + h + apart });
-      if (note.spot) return;
-      const to = targetOf(note, views[i], [x + w / 2, y + h / 2]), from = edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to);
-      for (let k = 0; k <= 6; k++) {
-        const [px, py] = [from[0] + ((to[0] - from[0]) * k) / 6, from[1] + ((to[1] - from[1]) * k) / 6];
-        taken[i].push({ left: px - 9, top: py - 9, right: px + 9, bottom: py + 9 });
+  };
+  /** What a note that has its place takes up: its words, its line and its loop. */
+  const takes = (note) => {
+    const { x, y, w, h, loop, to, bend } = note.at, apart = phone ? 6 : 26, list = [{ left: x - apart, top: y - apart, right: x + w + apart, bottom: y + h + apart }];
+    if (to) for (const [px, py] of wobble(edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to), to, { bend, rough: 0, n: 12 })) list.push({ left: px - 9, top: py - 9, right: px + 9, bottom: py + 9 });
+    if (loop) list.push(...trackOf(loop).map(([a, b]) => view.at(a, b)).map(([px, py]) => ({ left: px - 7, top: py - 7, right: px + 7, bottom: py + 7 })), aimsOf({ loops: [loop] })[0].box);
+    return list;
+  };
+  /** Places the notes one after the other. Each keeps off those before it, so the order matters. */
+  const tagsAt = plan.tags.map((tag) => tag.at);
+  const place = (order) => {
+    plan.tags.forEach((tag, i) => { tag.at = tagsAt[i]; });
+    const done = [];
+    let sum = 0;
+    for (const note of order) {
+      note.at = undefined;
+      const others = done.filter((other) => note.turn === undefined || other.turn === undefined), taken = [...keep, ...others.flatMap(takes)];
+      const words = others.map(({ at: { x, y, w, h } }) => ({ left: x, top: y, right: x + w, bottom: y + h })), rings = others.filter((other) => other.at.loop).map((other) => aimsOf({ loops: [other.at.loop] })[0].box);
+      let least = Infinity, chosen;
+      for (const choice of note.choices) {
+        word(note, choice);
+        const aims = aimsOf(choice)?.filter(({ loop, box }) => !loop || (!rings.some((ring) => meets(box, ring)) && !trackOf(loop).some(([a, b]) => words.some((each) => within(view.at(a, b), each, 5)))));
+        const spot = find(note, aims, taken, labels());
+        if (spot && spot.cost + choice.late < least) [least, note.at, chosen] = [spot.cost + choice.late, spot, choice];
       }
-      if (!note.ring) return;
-      const { cx, cy, rx, ry } = loopOf(note), rim = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => views[i].at(cx + rx * a, cy + ry * b));
-      const [xs, ys] = [rim.map((p) => p[0]), rim.map((p) => p[1])];
-      taken[i].push({ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) });
-    });
+      if (!chosen) continue;
+      word(note, chosen);
+      done.push(note);
+      sum += least;
+    }
+    return { done, sum, spots: told.map((note) => [note.at, note.at && note.said]), tags: plan.tags.map((tag) => tag.at) };
+  };
+  for (const note of told) note.element.hidden = false;
+  let best = place(told);
+  if (best.done.length < told.length) {
+    // Another order may leave room for all. A note that finds no place even by itself is left out.
+    const [a, b, c] = told.filter((note) => best.done.includes(note) || place([note]).done.length), most = [a, b, c].filter(Boolean).length;
+    for (const order of [[b, a, c], [c, a, b], [c, b, a], [a, c, b], [b, c, a]]) {
+      if (best.done.length === most) break;
+      const tried = place(order.filter(Boolean));
+      if (tried.done.length > best.done.length) best = tried;
+    }
   }
-  // Where a note stands, the plan leaves the size out.
-  const noted = taken[0].slice(keep.length);
-  if (!phone) plan.sizes = plan.sizes.filter(({ a, b }) => !Array.from({ length: 13 }, (_, k) => views[0].at(a[0] + ((b[0] - a[0]) * k) / 12, a[1] + ((b[1] - a[1]) * k) / 12))
-    .some(([x, y]) => noted.some((box) => x > box.left - 8 && x < box.right + 8 && y > box.top - 8 && y < box.bottom + 8)));
+  plan.tags.forEach((tag, i) => { tag.at = best.tags[i]; });
+  told.forEach((note, i) => {
+    let said;
+    [note.at, said] = best.spots[i];
+    if (said) word(note, said);
+    note.element.hidden = !note.at;
+    if (note.at?.loop) note.at.spin = Math.atan2(note.at.y - note.at.to[1], note.at.x - note.at.to[0]);
+  });
+  const { done } = best;
+  // Where a note stands, or its line goes, the plan leaves the size out.
+  const noted = done.flatMap(takes);
+  plan.sizes = plan.sizes.filter(({ a, b }) => !Array.from({ length: 25 }, (_, k) => view.at(a[0] + ((b[0] - a[0]) * k) / 24, a[1] + ((b[1] - a[1]) * k) / 24)).some((at) => noted.some((box) => within(at, box, phone ? 1 : 6))));
 }
 
 // --- Where everything goes ---
@@ -237,12 +308,17 @@ function layout() {
   plan = drawingOf(facts, route, phone);
   const box = phone ? boxOf(stage) : { left: 30, top: 34, right: width - 34, bottom: height - 30 };
   const room = phone ? { left: 12, right: width - 12, top: box.top + 4, bottom: box.bottom - 2 } : box;
-  const keep = phone ? [] : [boxOf(document.querySelector(".words"), 30), boxOf(document.querySelector(".say p"), 18), boxOf(document.querySelector(".acts"), 20), boxOf($("rule"), 22), boxOf($("block"), 18), boxOf(document.querySelector(".name"), 4)];
-  const points = [...plan.solid, ...plan.rim, ...plan.ends], onTip = plan.solid;
-  // Turn the tipped map to whichever side lets it be larger.
-  const turns = [TIPPED.turn, -TIPPED.turn].map((turn) => ({ turn, ...fit(facts.map, onTip, { ...TIPPED, turn }, room, keep, [0.55, 0.5]) }));
+  const keep = phone ? [] : [...[...document.querySelectorAll(".kicker, .words .pen, .say p, .acts")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
+  const points = [...plan.solid, ...plan.rim, ...plan.ends], leans = phone ? [0] : [-LEAN, 0, LEAN];
+  // Turn the tipped map to whichever side lets it be larger. It leans to a mouse, and has room for that.
+  const turns = [TIPPED.turn, -TIPPED.turn].map((turn) => ({ turn, ...fit(facts.map, plan.stands, leans.map((lean) => ({ ...TIPPED, turn: turn + lean })), room, keep, [0.55, 0.5]) }));
   const { turn, ...tipped } = turns[0].s >= turns[1].s * 0.97 ? turns[0] : turns[1];
-  places = { flat: fit(facts.map, points, FLAT, room, keep, undefined, tipped), tipped, look: { ...TIPPED, turn } };
+  places = { flat: fit(facts.map, points, [FLAT], room, keep, undefined, tipped), tipped, look: { ...TIPPED, turn }, room, keep };
+  // On its way from one to the other the map keeps clear as well, so it stops by places of its own.
+  places.path = [places.flat, ...[0.25, 0.5, 0.75].map((tip) => {
+    const straight = between(places.flat, tipped, tip);
+    return fit(facts.map, plan.stands, [between(FLAT, places.look, tip)], room, keep, undefined, straight, straight.s);
+  }), tipped];
   placeTags(plan, places.flat.s);
   const ratio = Math.min(devicePixelRatio || 1, phone ? 2.5 : 2);
   size = { width, height, ratio, model: phone ? { left: 0, top: box.top - 20, width, height: Math.ceil(box.bottom - box.top + 40) } : { left: 0, top: 0, width, height } };
@@ -253,10 +329,26 @@ function layout() {
     canvas.style.height = `${height}px`;
   }
   Object.assign(canvases.model.style, { left: `${size.model.left}px`, top: `${size.model.top}px`, width: `${size.model.width}px`, height: `${size.model.height}px` });
-  placeNotes([viewOf(facts.map, FLAT, places.flat), viewOf(facts.map, places.look, places.tipped)], keep, phone ? { ...room, left: 18, right: width - 14 } : room);
+  placeNotes(viewOf(facts.map, FLAT, places.flat), keep, phone ? { ...room, left: 18, right: width - 14 } : room);
   moveMark(true);
   wake();
   laidIn = Math.round(performance.now() - began);
+}
+
+/** Where the map is when it is tipped so far, from 0 to 1: a smooth line through the places on its path. */
+function placeAt(tip) {
+  const path = [...places.path.slice(0, -1), swungTo(peek)], n = path.length - 1, i = Math.min(n - 1, Math.floor(tip * n)), t = tip * n - i;
+  const [a, b, c, d] = [path[Math.max(0, i - 1)], path[i], path[i + 1], path[Math.min(n, i + 2)]];
+  const through = (key) => b[key] + 0.5 * t * (c[key] - a[key] + t * (2 * a[key] - 5 * b[key] + 4 * c[key] - d[key] + t * (3 * (b[key] - c[key]) + d[key] - a[key])));
+  return n === 1 ? between(path[0], path[1], tip) : { s: through("s"), x: through("x"), y: through("y") };
+}
+
+/** Where the tipped map goes while it is dragged round by `lean` degrees: smaller, if it would leave its room. */
+function swungTo(lean) {
+  const side = lean < 0 ? "left" : "right";
+  if (Math.abs(lean) <= LEAN) return places.tipped;
+  places[side] ??= fit(facts.map, plan.stands, [{ ...places.look, turn: places.look.turn + Math.sign(lean) * SWING }], places.room, places.keep, undefined, places.tipped);
+  return between(places.tipped, places[side], Math.min(1, (Math.abs(lean) - LEAN) / (SWING - LEAN)));
 }
 
 // --- The clock ---
@@ -279,7 +371,15 @@ function walkAt(t, { from, to, p, into }) {
   return p < 1 ? { walked: Infinity, ink: 1 - p } : { walked: into - lengthOf(from, to) - 0.15, ink: 1 };
 }
 
-let shown = -1;
+/** Whose turn it is of two notes that take turns, and how strong it is: the turn passes as the plan comes back. */
+function turnAt(t, { from, to, p }) {
+  if (t < FIRST) return { now: 0, ink: 1 };
+  const round = Math.floor((t - FIRST) / CYCLE);
+  if (pick || to >= 0) return { now: round % 2, ink: 1 };
+  return { now: (round + (p < 0.5 ? 0 : 1)) % 2, ink: Math.abs(2 * p - 1) };
+}
+
+let shown = -1, drawnNotes = [];
 function moveMark(now) {
   const button = document.querySelector(`[data-look="${shown}"]`), mark = $("mark");
   const b = mark.parentElement.getBoundingClientRect();
@@ -296,7 +396,7 @@ function draw(alone = false) {
   const change = changeAt(clock), { from, to, p } = change, map = facts.map, back = undo ? 1 - smooth(clamp(undo.t)) : 1;
   const { tip, rise, turns } = stagesOf(from, to, p), look = between(FLAT, places.look, tip);
   look.turn += peek * tip;
-  const view = viewNow = viewOf(map, look, between(places.flat, places.tipped, tip)), { ratio, width, height } = size;
+  const view = viewNow = viewOf(map, look, placeAt(tip)), { ratio, width, height } = size;
   const walk = walkAt(clock, change), span = WALK[1] - WALK[0], front = clamp(walk.walked / span) * route.length * back;
   const ticked = (at) => (undo ? clamp((front - at) / 2) : clamp((walk.walked - (at / route.length) * span) / TICK));
   const art = to >= 0 || (from >= 0 && p < 1) ? 1 : 0;
@@ -305,19 +405,21 @@ function draw(alone = false) {
     drawSheet(pens.paper, ratio, width, height, view, plan, Math.min(back, clamp(clock / DRAWN)), Math.min(1, bare), to < 0 || p < 1 ? Math.min(1, (to < 0 ? 1 : (1 - p) * 6), (from < 0 ? 1 : p * 6)) : 0);
     if (model && filled === seed) model.draw(view, size.model, moves() ? Math.min(ratio, finest) : Math.min(ratio, 2), from, to, p);
   }
-  // The map turns under the notes, so they lift off while it does.
-  const calmly = (1 - smooth(clamp(Math.min(tip, 1 - tip) * 12))) * clamp(back * 2 - 1);
-  const pointers = told.filter((note) => note.at).map((note) => {
-    const ink = note.only !== undefined && note.only !== Math.round(tip) ? 0 : calmly, t = clamp((clock - note.when) / note.takes);
-    const [flat, tipped] = note.at, { wide: w, high: h, element, own: [ow, oh] } = note, x = flat.x + (tipped.x - flat.x) * tip, y = flat.y + (tipped.y - flat.y) * tip;
-    const box = { left: x, top: y, right: x + w, bottom: y + h }, middle = [x + w / 2, y + h / 2], target = targetOf(note, view, middle);
+  // The notes belong to the plan. What they circled stays circled on every kit.
+  const kept = clamp(back * 2 - 1), plain = kept * (from < 0 && to < 0 ? 1 : from < 0 ? 1 - clamp(p * 10) : to < 0 ? clamp(p * 5 - 4) : 0);
+  if (plain > 0 && clock >= FIRST - 0.01) noted = true;
+  const loops = told.filter((note) => note.at && note.turn !== undefined).length, turned = turnAt(clock, change);
+  drawnNotes = told.filter((note) => note.at).map((note) => {
+    const here = note.turn === undefined || loops < 2 ? 1 : note.turn === turned.now ? turned.ink : 0;
+    const ink = plain * here, t = clamp((clock - note.when) / note.takes), { x, y, bend, to: target, loop, spin } = note.at, { wide: w, high: h, own: [ow, oh] } = note.said, { element } = note;
+    const box = { left: x, top: y, right: x + w, bottom: y + h }, middle = [x + w / 2, y + h / 2];
     element.style.transform = `translate(${middle[0] - ow / 2}px, ${middle[1] - oh / 2}px) rotate(${note.tilt}deg)`;
     element.style.opacity = t > 0 ? ink : 0;
     // First the loop, then its line, and then the words, one after the other, each with its mark.
     const a = (note.tilt * Math.PI) / 180, marks = [];
-    let begin = note.ring ? 0.42 : 0;
-    const unit = (note.ring ? 0.58 : 0.8) / note.marks.reduce((sum, { mark }) => sum + (mark ? 1.5 : 1), 0);
-    for (const each of note.marks) {
+    let begin = loop ? 0.42 : 0;
+    const unit = (loop ? 0.58 : 0.8) / note.said.marks.reduce((sum, { mark }) => sum + (mark ? 1.5 : 1), 0);
+    for (const each of note.said.marks) {
       const written = clamp((t - begin) / unit), after = clamp((t - begin - unit) / (unit * 0.5));
       begin += unit * (each.mark ? 1.5 : 1);
       each.span.style.clipPath = written >= 1 ? "none" : `inset(-20% ${(1 - written) * 100}% -20% -5%)`;
@@ -326,13 +428,13 @@ function draw(alone = false) {
         marks.push({ mark: each.mark, t: after, at: (u, v) => turn(each.x + each.w * u, each.y + each.h * v), wide: each.w });
       }
     }
-    return { from: edgeOf(box, target), to: target, bend: note.bend, ink, n: note.n + 1, marks, loop: note.ring && { ...loopOf(note), round: note.round, turn: Math.atan2(y - target[1], x - target[0]) },
-      drawn: note.ring ? clamp((t - 0.26) / 0.16) : 0, looped: clamp(t / 0.3) };
+    return { from: target && edgeOf(box, target), to: target, bend, ink, held: noted ? kept * here : 0, n: note.n + 1, marks, loop: loop && { ...loop, turn: spin },
+      drawn: !target ? 0 : loop ? clamp((t - 0.26) / 0.16) : clamp((t - 0.6) / 0.4), looped: clamp(t / 0.3), box };
   });
   const hidden = filled !== seed ? 0 : turns ? clamp(rise * 4) : isSolid(to) ? 1 : 0;
   drawInk(pens.ink, ratio, width, height, view, route, plan, {
     front, ticked, hidden, art: art * (from < 0 ? p : 1), pale: (from === 0 ? 1 - p : 0) + (to === 0 ? p : 0), way: walk.ink, asking,
-  }, pointers);
+  }, drawnNotes);
   showSteps(view);
   const reached = facts.order.filter(({ room }) => walk.ink > 0.5 && front > 0 && front >= route.ends.get(room.id).at - 0.01).length;
   if ($("count").textContent !== String(reached)) $("count").textContent = $("tally").textContent = reached;
@@ -508,7 +610,7 @@ let tapped, rest;
 sheet.addEventListener("pointermove", (event) => {
   if (event.pointerType !== "mouse" || held !== undefined) return;
   // A standing map leans a little toward the mouse.
-  if (!calm.matches && isSolid(shown)) peekTo = (0.5 - event.clientX / innerWidth) * 9;
+  if (!calm.matches && isSolid(shown)) peekTo = (0.5 - event.clientX / innerWidth) * 2 * LEAN;
   ask(event);
 });
 sheet.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") { asking.wanted = peekTo = 0; wake(); } });
@@ -523,7 +625,7 @@ sheet.addEventListener("pointerup", (event) => {
 // Drag the tipped map sideways to look round it. It swings back when let go.
 let held;
 sheet.addEventListener("pointerdown", (event) => { if (!event.target.closest("a, button")) held = event.clientX; });
-addEventListener("pointermove", (event) => { if (held !== undefined) { peekTo = Math.max(-20, Math.min(20, (event.clientX - held) * 0.12)); if (isSolid(shown)) wake(); } });
+addEventListener("pointermove", (event) => { if (held !== undefined) { peekTo = Math.max(-SWING, Math.min(SWING, (event.clientX - held) * 0.12)); if (isSolid(shown)) wake(); } });
 for (const name of ["pointerup", "pointercancel"]) addEventListener(name, () => { if (held !== undefined) { held = undefined; peekTo = 0; wake(); } });
 
 let resized;
@@ -563,9 +665,10 @@ try {
 if (asked.has("at")) { frozen = true; clock = +asked.get("at"); }
 wake();
 globalThis.hero = {
-  /** Draws the page as it is `t` seconds after it opens, and stops the clock there. asked: a point that one taps. */
-  at(t, asked) {
+  /** Draws the page as it is `t` seconds after it opens, and stops the clock there. asked: a point that one taps. lean: how far it is dragged round. */
+  at(t, asked, lean = 0) {
     frozen = true;
+    peek = peekTo = lean;
     pick = undefined;
     clock = t;
     asking.ink = 0;
@@ -576,4 +679,6 @@ globalThis.hero = {
     draw(true);
   },
   get state() { return { seed, clock, shown, ready: filled === seed, laidIn, finest, places, notes: told.map(({ element, at }) => [[...element.children].map((span) => span.textContent).join(" / "), at]), asked: asking.way?.steps }; },
+  /** What was drawn last, for site-hero/check.mjs. */
+  get drawn() { return { facts, plan, size, view: viewNow, notes: drawnNotes, told }; },
 };

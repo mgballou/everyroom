@@ -2,7 +2,7 @@
 //
 // 2D tiles come from the 2D exporter, which runs here on the map's JSON. 3D pieces come from the .glb files that the 3D
 // exporter made when the page was built. Both kinds fill the map in order of the walk from the start.
-import {
+import { LessDepth,
   BufferAttribute, BufferGeometry, Camera, CanvasTexture, Color, DataTexture, DirectionalLight, DoubleSide, Group, HemisphereLight,
   InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshDepthMaterial,
   MeshLambertMaterial, PCFShadowMap, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TextureLoader, WebGLRenderer,
@@ -14,7 +14,8 @@ import { loopsOf, outside } from "./plan.js";
 import { isSolid, stagesOf } from "./view.js";
 
 const TILES = ["tiny-dungeon", "kenney-caves"];
-const AMBER = 0xffc24d, NAVY = 0x0a2347, tint = new Color();
+// The way in 3D: brighter than on paper and with a darker rim, so that torchlight does not swallow it.
+const BRIGHT = 0xffd95c, DARK = 0x06142e, tint = new Color();
 
 const clamp = (t) => Math.min(1, Math.max(0, t));
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -366,7 +367,7 @@ export async function createModel(canvas) {
   }
 
   /** The way from the start, as flat ribbon just above the floor, so that walls can hide it. */
-  function ribbon(runs, wide, height, color) {
+  function ribbon(runs, wide, height, color, strength = 1) {
     const at = [], index = [];
     for (const { from: [a, b], to: [c, d] } of runs) {
       const [x0, x1, y0, y1] = [Math.min(a, c) - wide / 2, Math.max(a, c) + wide / 2, Math.min(b, d) - wide / 2, Math.max(b, d) + wide / 2];
@@ -377,7 +378,11 @@ export async function createModel(canvas) {
     const shape = new BufferGeometry();
     shape.setAttribute("position", new BufferAttribute(new Float32Array(at), 3));
     shape.setIndex(index);
-    const mesh = new Mesh(shape, new MeshBasicMaterial({ color, toneMapped: false }));
+    const mesh = new Mesh(shape, new MeshBasicMaterial({
+      color, toneMapped: false,
+      // Where two runs meet, only the first is drawn, so that a corner is no darker than the rest.
+      ...(strength < 1 && { transparent: true, opacity: strength, depthFunc: LessDepth }),
+    }));
     mesh.frustumCulled = false;
     return mesh;
   }
@@ -414,7 +419,8 @@ export async function createModel(canvas) {
       world = new Group();
       looks = made;
       walls = wallsLook(map, near, small);
-      world.add(ribbon(route.runs, wide * 1.9, 0.075, NAVY), ribbon(route.runs, wide, 0.085, AMBER), walls.mesh, ...looks.map((look) => look.group));
+      // Under the way the floor is shaded, softly, so that the line stands out in torchlight and on snow.
+      world.add(ribbon(route.runs, wide * 5.6, 0.06, DARK, 0.22), ribbon(route.runs, wide * 3.8, 0.067, DARK, 0.34), ribbon(route.runs, wide * 2.1, 0.075, DARK), ribbon(route.runs, wide * 1.1, 0.085, BRIGHT), walls.mesh, ...looks.map((look) => look.group));
       scene.add(world);
       const size = Math.hypot(map.width, map.height);
       paper.scale.set(map.width * 2.4, map.height * 2.4, 1);
@@ -464,7 +470,7 @@ export async function createModel(canvas) {
       if (solids.length) {
         // The sun comes up as the walls do, and swings round from one kit to the next.
         const [a, b] = [looks[solids[0]].light, looks[solids.at(-1)].light], k = smooth(p), up = smooth(turns ? Math.min(1, rise * 0.75 + fill * 0.25) : 1);
-        const mixed = (key) => a[key] + (b[key] - a[key]) * k, turn = ((mixed("from") - 46 * (1 - up)) * Math.PI) / 180, lift = ((12 + (mixed("up") - 12) * up) * Math.PI) / 180;
+        const mixed = (key) => a[key] + (b[key] - a[key]) * k, turn = ((mixed("from") - 46 * (1 - up)) * Math.PI) / 180, lift = ((36 + (mixed("up") - 36) * up) * Math.PI) / 180;
         const [cx, cz, size] = middle, way = [Math.cos(turn) * Math.cos(lift), Math.sin(lift), Math.sin(turn) * Math.cos(lift)];
         sun.position.set(cx + way[0] * size, way[1] * size, cz + way[2] * size);
         sun.color.set(a.sun).lerp(tint.set(b.sun), k);

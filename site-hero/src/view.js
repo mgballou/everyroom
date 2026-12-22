@@ -46,39 +46,41 @@ export const between = (a, b, t) => Object.fromEntries(Object.keys(a).map((key) 
 
 /**
  * The largest size, and the place, at which the whole map with its walls stays inside `room` and off every box in
- * `keep`. Boxes are { left, top, right, bottom } in pixels. `lean` says where to put it if there is a choice, from 0 to 1.
- * `toward`, a point, says so instead: as near to it as can be.
+ * `keep`, in each of `looks`. Boxes are { left, top, right, bottom } in pixels. `lean` says where to put it if there is a choice, from 0 to 1.
+ * `toward`, a point, says so instead: as near to it as can be. `most` is the largest size to try.
  */
-export function fit(map, points, look, room, keep, lean = [0.5, 0.5], toward) {
-  const { at } = viewOf(map, look, { s: 1, x: 0, y: 0 });
-  const dots = [...new Map(points.map((point) => [point.join(), point])).values()].map(([x, y, h]) => at(x, y, h));
+export function fit(map, points, looks, room, keep, lean = [0.5, 0.5], toward, most = Infinity) {
+  const own = [...new Map(points.map((point) => [point.join(), point])).values()];
+  const dots = looks.flatMap((look) => { const { at } = viewOf(map, look, { s: 1, x: 0, y: 0 }); return own.map(([x, y, h]) => at(x, y, h)); });
   const [xs, ys] = [dots.map((d) => d[0]), dots.map((d) => d[1])];
   const edge = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-  // The corner that hit a box last is likely to hit it one step on, so it is tried first.
-  let lastDot = dots[0], lastBox = keep[0];
-  const isIn = ([p, q], box, s, x, y) => x + p * s > box.left && x + p * s < box.right && y + q * s > box.top && y + q * s < box.bottom;
-  const hitsAny = (s, x, y) => {
-    if (keep.length === 0) return false;
-    if (isIn(lastDot, lastBox, s, x, y)) return true;
-    for (const box of keep) for (const dot of dots) if (isIn(dot, box, s, x, y)) { [lastDot, lastBox] = [dot, box]; return true; }
-    return false;
-  };
   const placeAt = (s) => {
     const x0 = room.left - edge.left * s, x1 = room.right - edge.right * s;
     const y0 = room.top - edge.top * s, y1 = room.bottom - edge.bottom * s;
     if (x1 < x0 - 0.01 || y1 < y0 - 0.01) return undefined;
-    let best;
     const step = 9, across = Math.max(1, Math.ceil((x1 - x0) / step)), down = Math.max(1, Math.ceil((y1 - y0) / step));
-    for (let i = 0; i <= across; i++) for (let j = 0; j <= down; j++) {
+    // Each dot rules out, for each box, the places that would put it there: a rectangle of the places to try. Marking
+    // where each one begins and ends, and then summing, counts them all in one pass.
+    const [dx, dy, row] = [Math.max(1e-6, (x1 - x0) / across), Math.max(1e-6, (y1 - y0) / down), across + 2], hits = new Int32Array(row * (down + 2));
+    for (const box of keep) for (const [p, q] of dots) {
+      const i0 = Math.max(0, Math.floor((box.left - p * s - x0) / dx) + 1), i1 = Math.min(across + 1, Math.ceil((box.right - p * s - x0) / dx));
+      const j0 = Math.max(0, Math.floor((box.top - q * s - y0) / dy) + 1), j1 = Math.min(down + 1, Math.ceil((box.bottom - q * s - y0) / dy));
+      if (i0 >= i1 || j0 >= j1) continue;
+      hits[j0 * row + i0]++; hits[j0 * row + i1]--; hits[j1 * row + i0]--; hits[j1 * row + i1]++;
+    }
+    let best;
+    for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) {
+      const at = j * row + i;
+      hits[at] += (i ? hits[at - 1] : 0) + (j ? hits[at - row] : 0) - (i && j ? hits[at - row - 1] : 0);
+      if (hits[at]) continue;
       const x = mix(x0, x1, i / across), y = mix(y0, y1, j / down);
       const off = toward ? Math.hypot(x - toward.x, y - toward.y) : Math.hypot(i / across - lean[0], j / down - lean[1]);
-      if (best && best.off <= off) continue;
-      if (!hitsAny(s, x, y)) best = { s, x, y, off };
+      if (!best || off < best.off) best = { s, x, y, off };
     }
     return best;
   };
   // A bigger map may fit where a smaller one just misses, so try each size on the way down, and then look between two.
-  const high = Math.min((room.right - room.left) / (edge.right - edge.left), (room.bottom - room.top) / (edge.bottom - edge.top));
+  const high = Math.min(most, (room.right - room.left) / (edge.right - edge.left), (room.bottom - room.top) / (edge.bottom - edge.top));
   let best, size = high;
   while (!best && size > high / 5) { best = placeAt(size); if (!best) size *= 0.95; }
   if (best && size < high) for (const more of [1.0125, 1.025, 1.0375]) best = placeAt(size * more) ?? best;

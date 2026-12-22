@@ -11,6 +11,8 @@ const out = (t) => 1 - (1 - t) ** 3;
 let ink = "255, 194, 77", casing = 3;
 const LINE = "234, 243, 255", NAVY = "rgba(8, 28, 60, .82)";
 export const WALL = 0.5, TALL = 2;
+/** The highest wall of any 3D kit, in squares, and how far from its foot a shadow falls. */
+const TOP = 2.4, SHADE = [[2.4, 1.2], [1.4, 2.3]];
 
 /** The same small shake for the same place each time, so that a hand line doesn't crawl. */
 const shake = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
@@ -35,6 +37,7 @@ export function drawingOf(facts, route, small) {
     const from = loop.at(i - 1), n = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]));
     return Array.from({ length: n }, (_, k) => [from[0] + ((to[0] - from[0]) * k) / n, from[1] + ((to[1] - from[1]) * k) / n, 0]);
   }));
+  const corners = new Set(walls.flat().map(String)), ground = along.filter(([x, y], i) => i % 2 === 0 || corners.has(`${x},${y}`));
   const floor = [];
   for (let y = 0; y < map.height; y += 1) for (let x = 0; x < map.width; x += 1) if (map.isFloor(x, y)) floor.push([x + 0.5, y + 0.5, 0]);
   // The 2D tiles show a rim of rock round the floor: one square wide, and two above it, where the wall has a face.
@@ -58,6 +61,8 @@ export function drawingOf(facts, route, small) {
     ...facts, edges: [...edges(loops, true), ...edges(walls, false)], hatch: hatching(map, WALL, small ? 0.62 : 0.4), sizes, small, rim,
     tags: order.map(({ room }, i) => ({ room, n: i + 1, word: room.jobs.length ? room.jobs.join(" ").toUpperCase() : `ROOM ${i + 1}` })),
     solid: [...tall, ...along, ...along.map(([x, y]) => [x, y, TALL]), ...floor],
+    // What stands in 3D, and the ground that its shadow can reach as the sun swings round.
+    stands: [...ground, ...ground.map(([x, y]) => [x, y, TOP]), ...ground.flatMap(([x, y]) => SHADE.map(([dx, dy]) => [x + dx, y + dy, 0]))],
     ends: sizes.flatMap(({ a, b }) => [a, b].map(([x, y]) => [x, y, 0])),
     route,
   };
@@ -75,9 +80,11 @@ const TICK = { over: 0.75, up: 1.05 };
 /** How large a tick is, in pixels, when a square is `s` pixels wide. */
 const tickSize = (small, s) => (small ? 6.4 : Math.max(8, s * 0.5));
 
+/** Where in its room a tag may stand, across and down from 0 to 1: a corner, or else along a side, or anywhere. */
+const STEPS = [0, 0.25, 0.5, 0.75, 1], PLACES = [[0, 0], [0, 1], [1, 0], [1, 1], ...STEPS.flatMap((right) => STEPS.map((low) => [right, low]))];
 /** Puts each room's tag in the corner where the way, the tick and the cut corners leave most room. */
 export function placeTags(plan, s) {
-  const size = plan.small ? Math.max(8.4 / s, 0.6) : Math.max(13.5 / s, 0.6), z = tickSize(plan.small, s) / s;
+  const size = plan.small ? Math.max(8.4 / s, 0.6) : Math.max(16 / s, 0.6), z = tickSize(plan.small, s) / s;
   plan.tagSize = size;
   for (const tag of plan.tags) {
     const { room } = tag, end = plan.route.ends.get(room.id).point, used = [];
@@ -87,13 +94,11 @@ export function placeTags(plan, s) {
       [end[0] + z * TICK.over - z, end[1] - z * TICK.up - z * 1.3, end[0] + z * TICK.over + z * 1.1, end[1] - z * TICK.up + z * 0.7, 2],
     ];
     const spot = (text, high) => {
-      const wide = text.length * high * 0.6, spots = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([right, low], i) => {
-        // The farthest room gets a loop round it, so its tag stands farther in.
-        const inset = room === plan.farthest.room && !plan.small ? 0.8 : 0;
-        const x = right ? room.x + room.width - 0.45 - inset - wide : room.x + 0.45 + inset, y = low ? room.y + room.height - 0.3 - inset - high : room.y + 0.3 + inset;
+      const wide = text.length * high * 0.6, spots = PLACES.map(([right, low], i) => {
+        const x = room.x + 0.45 + right * (room.width - 0.9 - wide), y = room.y + 0.3 + low * (room.height - 0.6 - high);
         const over = [...busy, ...used].reduce((sum, [a, b, c, d, weight]) =>
           sum + weight * Math.max(0, Math.min(c, x + wide) - Math.max(a, x)) * Math.max(0, Math.min(d, y + high) - Math.max(b, y)), 0);
-        return { x, y: y + high / 2, wide, high, over, cost: over + i * 0.01 };
+        return { x, y: y + high / 2, wide, high, over, cost: over + (i < 4 ? i * 0.01 : 0.3) };
       }).sort((a, b) => a.cost - b.cost);
       used.push([spots[0].x - 0.3, spots[0].y - high / 2 - 0.2, spots[0].x + wide + 0.3, spots[0].y + high / 2 + 0.2, 4]);
       return spots[0];
@@ -194,7 +199,7 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn)
   const sized = out(part(t, 0.72, 1));
   if (sized > 0 && seen > 0) for (const { a, b, from, away, text } of plan.sizes) {
     const flat = a[1] === b[1], to = [a[0] + (b[0] - a[0]) * sized, a[1] + (b[1] - a[1]) * sized];
-    const size = Math.max((plan.small ? 10.5 : 13) / s, 0.62), gap = text.length * size * 0.31;
+    const size = Math.max((plan.small ? 10.5 : 16) / s, 0.62), gap = text.length * size * 0.31;
     const middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     pen.strokeStyle = `rgba(${LINE}, ${0.62 * seen})`;
     pen.lineWidth = 0.9;
@@ -250,7 +255,7 @@ function handLine(pen, points, t, width, { cased = true, seed = 1, color = `rgb(
 }
 
 /** Points along a line from a to b, a little off, with a bend. */
-const wobble = (a, b, { bend = 0, rough = 1, seed = 1, n = 16 } = {}) => {
+export const wobble = (a, b, { bend = 0, rough = 1, seed = 1, n = 16 } = {}) => {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]], long = Math.hypot(dx, dy) || 1;
   return Array.from({ length: n + 1 }, (_, i) => {
     const k = i / n, off = bend * long * 4 * k * (1 - k) + shake(seed * 31 + i) * rough;
@@ -258,21 +263,27 @@ const wobble = (a, b, { bend = 0, rough = 1, seed = 1, n = 16 } = {}) => {
   });
 };
 
+/** How far a loop's line strays from its true ring, in and out. */
+export const STRAY = [0.87, 1.16];
+
 /**
  * front: how far along the way the line has come. ticked(at): how much of the tick is drawn for a room that lies `at`
  * along it. hidden: how far the 3D scene has taken the way over. art: how much of the map is filled. way: how strong the
  * way is. asking: the way to the square that a finger asks for.
- * pointers: for each note { from, to, bend, drawn, ink, marks, loop, looped }, in pixels but for `loop`, which is on the map.
+ * pointers: for each note { from, to, bend, drawn, ink, held, marks, loop, looped }, in pixels but for `loop`, which is on the
+ * map. `ink` is how strong its words and its line are, and `held` how strong its loop is.
  */
 export function drawInk(pen, ratio, width, height, view, route, plan, { front, ticked, hidden, art, pale, way: strong, asking }, pointers) {
-  ink = `255, ${194 + 47 * pale}, ${77 + 124 * pale}`;
+  // Over art it is as bright as the way in 3D, and paler still over tiles of its own color.
+  const [green, blue] = [194 + 23 * art, 77 + 15 * art];
+  ink = `255, ${green + (241 - green) * pale}, ${blue + (201 - blue) * pale}`;
   casing = 3 + 1.5 * pale;
   clear(pen, ratio, width, height);
   const { at, place: { s } } = view, way = strong * (1 - 0.6 * asking.ink);
   pen.lineCap = pen.lineJoin = "round";
 
   // The way. Where the map is tipped, the 3D scene draws the parts in sight, and this draws the hidden ones, dashed.
-  const wide = Math.max(2, s * 0.17);
+  const wide = Math.max(2, s * 0.17) * (1 + 0.45 * art);
   const runs = () => {
     pen.beginPath();
     for (const { from, to, at: begin } of route.runs) {
@@ -289,7 +300,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
     runs();
   }
   if (hidden > 0) {
-    pen.globalAlpha = hidden * 0.4 * way;
+    pen.globalAlpha = hidden * 0.8 * way;
     pen.setLineDash([wide * 1.4, wide * 2]);
     pen.strokeStyle = `rgb(${ink})`;
     pen.lineWidth = Math.max(1.4, wide * 0.6);
@@ -361,10 +372,9 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
 
   // From each note to the thing it names, the loop round that thing, and what is crossed out or underlined.
   const thin = plan.small ? 1.7 : Math.max(2, width / 700);
-  for (const { from, to, bend, drawn, looped, loop, marks, n, ink: strength } of pointers) {
-    if (strength <= 0) continue;
-    pen.globalAlpha = strength;
-    if (loop) {
+  for (const { from, to, bend, drawn, looped, loop, marks, n, ink: strength, held } of pointers) {
+    pen.globalAlpha = held;
+    if (loop && held > 0) {
       // Round once and well past, not closing on itself: nobody draws a true ring.
       const turns = loop.round ? 2.12 : 1.9, n0 = Math.round(turns * 26), points = [];
       for (let i = 0; i <= n0; i++) {
@@ -373,12 +383,16 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
       }
       handLine(pen, points, smooth(looped), thin, { seed: n });
     }
+    if (strength <= 0) continue;
+    pen.globalAlpha = strength;
+    // The note about the page itself is white, and so is its line.
+    const color = loop ? undefined : `rgb(${LINE})`;
     if (drawn > 0) {
       const points = wobble(from, to, { bend, rough: 0.6, seed: n, n: 18 });
-      handLine(pen, points, loop ? drawn : clamp(drawn * 1.3), thin, { seed: n + 4 });
+      handLine(pen, points, loop ? drawn : clamp(drawn * 1.3), thin, { seed: n + 4, color });
       if (!loop && drawn > 0.75) {
         const [p, q] = [points[14], points[18]], turned = Math.atan2(q[1] - p[1], q[0] - p[0]), k = (drawn - 0.75) * 4 * (plan.small ? 9 : 14);
-        for (const [turn, m] of [[2.55, 1], [-2.75, 1.25]]) handLine(pen, wobble(q, [q[0] + Math.cos(turned + turn) * k * m, q[1] + Math.sin(turned + turn) * k * m], { rough: 0.3, seed: n, n: 4 }), 1, thin, { cased: false });
+        for (const [turn, m] of [[2.55, 1], [-2.75, 1.25]]) handLine(pen, wobble(q, [q[0] + Math.cos(turned + turn) * k * m, q[1] + Math.sin(turned + turn) * k * m], { rough: 0.3, seed: n, n: 4 }), 1, thin, { cased: false, color });
       }
     }
     for (const { mark, t, at: on, wide } of marks) {

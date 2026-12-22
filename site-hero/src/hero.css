@@ -8,6 +8,7 @@ a { color: inherit; }
 p, h1, dl, dd { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+[hidden] { display: none !important; }
 .read { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .sheet {
@@ -57,6 +58,7 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 .group:first-child .kind, .group:first-child button { padding-left: 0; left: 0; }
 .group button { min-height: 44px; padding: 0 10px 8px; font-size: 14.5px; white-space: nowrap; color: var(--line); transition: color .2s; text-decoration: underline 1px var(--faint); text-underline-offset: 5px; }
 .group button[aria-pressed="true"] { text-decoration-color: transparent; }
+.sheet .group:last-of-type button:last-child { padding-right: 0; }
 .group button:hover, .group button[aria-pressed="true"] { color: var(--amber); }
 .mark { position: absolute; left: 0; bottom: -12px; width: 0; height: 0; margin-left: -7px; border: 7px solid transparent; border-top: 0; border-bottom: 11px solid var(--amber); transition: transform .55s cubic-bezier(.6, 0, .2, 1); will-change: transform; }
 .hold { display: grid; place-items: center; width: 44px; height: 44px; }
@@ -96,9 +98,8 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .stops { justify-content: space-between; }
   .more { display: none; }
   .kind { left: 5px; }
-  .group button { padding: 0 4.5px 8px; font-size: 14.6px; min-width: 40px; text-align: left; }
-  .group button:last-child { padding-right: 5px; }
-  .group:last-of-type button:last-child { padding-right: 0; }
+  .group button { padding: 0 3.2px 8px; font-size: 13.6px; min-width: 34px; text-align: left; }
+  .group button:last-child { padding-right: 4px; }
   .hold { position: absolute; right: -12px; top: -10px; }
   .say { display: flex; flex-direction: column-reverse; gap: 22px; }
   .acts .act { flex: 1; padding: 0 10px; }
@@ -107,46 +108,57 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .flat .acts { margin-top: 26px; }
 }
 @media (max-width: 379px) {
-  .group button { padding: 0 3.5px 8px; font-size: 13.4px; min-width: 37px; }
+  .group button { padding: 0 3px 8px; font-size: 12.7px; min-width: 32px; }
   .kicker { font-size: 13px; }
   .rule-title { font-size: 19px; }
 }
 
-/* The laptop: one sheet, with the words in the empty corner of the map. */
+/* The laptop: the words down the left side, and the map to their right over one row, the ruler and the title block. */
 @media (min-width: 860px) {
-  .sheet { --edge: clamp(36px, 3.4vw, 72px); --big: clamp(60px, min(6.1vw, 10.4vh), 122px); --wide: clamp(420px, 34.5vw, 660px); min-height: max(100vh, 640px); padding-top: 14px; }
+  .sheet { --edge: clamp(36px, 3.4vw, 72px); --big: clamp(60px, min(6.1vw, 10.4vh), 122px); --foot: 44px;
+    --block: clamp(322px, 25vw, 500px); --gap: 32px; --col: calc(100vw - 2 * var(--edge) - var(--block) - 2 * var(--gap) - var(--ruler)); --ruler: clamp(540px, 41vw, 800px);
+    height: max(100vh, 640px); min-height: 0; padding-top: 14px; padding-bottom: var(--foot); }
   .sheet::before { content: ""; position: absolute; inset: 14px; border: 1px solid var(--faint); pointer-events: none; z-index: -1; }
-  header { height: 60px; }
+  header { height: 60px; flex: none; }
   .name { font-size: 18px; }
   .made { display: none; }
-  .words { width: fit-content; margin-top: clamp(4px, 2.4vh, 40px); }
-  .kicker { font-size: clamp(15.5px, 1.2vw, 21px); }
+  /* Spare height is shared out: above the headline, above the paragraph and below it. */
+  .words { flex: 1 0 auto; width: fit-content; display: flex; flex-direction: column; justify-content: flex-end; }
+  .kicker { font-size: clamp(16px, 1.2vw, 23px); }
   .pen { width: auto; stroke-width: 38px; }
-  h1 { width: max-content; margin-left: -2px; }
-  h1 .l1 { height: var(--big); margin-top: clamp(10px, 1.6vh, 20px); }
+  h1 { width: max-content; margin: clamp(10px, 1.6vh, 20px) 0 0 -2px; }
+  h1 .l1 { height: var(--big); }
   h1 .l2 { height: var(--big); margin-top: calc(var(--big) * -.12); }
   h1 .l3 { height: calc(var(--big) * .56); stroke-width: 48px; margin-top: calc(var(--big) * .04); }
   .scrawl { left: 0; top: calc(var(--big) * 2.42); width: calc(var(--big) * 2.02); height: 11px; }
   .stage { display: none; }
-  .say { order: 1; width: fit-content; margin-top: clamp(10px, 2.2vh, 30px); }
-  .say p { width: calc(var(--wide) - 10px); max-width: none; font-size: clamp(18px, 1.42vw, 27px); line-height: 1.45; }
-  .act { min-height: clamp(48px, 5.4vh, 62px); padding: 0 clamp(22px, 1.75vw, 36px); font-size: clamp(17px, 1.2vw, 22px); }
-  .acts { width: fit-content; margin-top: clamp(14px, 2.2vh, 28px); }
-  .rule { order: 2; width: fit-content; margin-top: auto; margin-bottom: 26px; }
-  .rule-title { font-size: clamp(24px, 2vw, 36px); margin-bottom: 7px; line-height: 1.3; }
-  .rule { display: grid; grid-template-columns: auto 1fr; align-items: center; }
-  .stops { grid-area: 2 / 1 / 3 / 3; }
-  .hold { margin: 0 0 7px 6px; }
+  .say { flex: 2.6 0 auto; width: var(--col); display: flex; flex-direction: column; margin-top: clamp(14px, 2.4vh, 30px); }
+  .say p { max-width: none; margin: auto 0; font-size: clamp(17px, min(1.75vw, 2.8vh), 34px); line-height: 1.46; }
+  .act { min-height: clamp(46px, 5.4vh, 62px); padding: 0 clamp(14px, 1.5vw, 32px); font-size: clamp(17px, 1.2vw, 23px); white-space: nowrap; }
+  .rule { position: absolute; right: calc(var(--edge) + var(--block) + var(--gap)); bottom: calc(var(--foot) + 11px); width: var(--ruler); display: grid; grid-template-columns: auto 1fr; align-items: center; }
+  .rule-title { font-size: clamp(24px, 2vw, 38px); margin-bottom: 5px; line-height: 1.3; }
+  .stops { grid-area: 2 / 1 / 3 / 3; justify-content: space-between; }
+  .hold { margin: 0 0 5px 6px; }
   .hold svg { width: 21px; height: 21px; }
-  .group button { font-size: clamp(17px, 1.36vw, 25px); min-height: 48px; padding: 0 clamp(8px, .8vw, 16px) 9px; }
-  .group { padding-top: clamp(20px, 1.5vw, 27px); }
-  .kind { left: clamp(8px, .8vw, 16px); font-size: clamp(14.5px, 1.13vw, 20px); }
-  .block { position: absolute; right: var(--edge); bottom: 38px; width: clamp(340px, 28.5vw, 540px); font-size: clamp(16px, 1.3vw, 24px); }
+  .group button { font-size: clamp(16px, 1.27vw, 25px); min-height: 48px; padding: 0 clamp(6px, .6vw, 13px) 9px; }
+  .group { padding-top: clamp(22px, 1.6vw, 30px); }
+  .kind { left: clamp(6px, .6vw, 13px); font-size: clamp(16px, 1.15vw, 22px); }
+  .block { position: absolute; right: var(--edge); bottom: var(--foot); width: var(--block); font-size: clamp(16px, 1.22vw, 24px); }
   .block .wide { grid-column: auto; }
   .block .wide:nth-child(even) { border-left: 1px solid var(--faint); }
   .block .art { grid-column: 1 / -1; display: flex; gap: .7em; align-items: baseline; }
-  .block dt { font-size: clamp(14.5px, 1.13vw, 20px); }
+  .block dt { font-size: clamp(16px, 1.1vw, 21px); }
   .note { font-size: clamp(31px, 2.55vw, 49px); }
+}
+/* Too narrow for the ruler and the block side by side: the block is one low strip along the foot. */
+@media (min-width: 860px) and (max-width: 1239px) {
+  .sheet { --strip: 96px; --ruler: 540px; --col: calc(100vw - 2 * var(--edge) - var(--gap) - var(--ruler)); padding-bottom: calc(var(--foot) + var(--strip)); }
+  .rule { right: var(--edge); bottom: calc(var(--foot) + var(--strip) + 6px); }
+  .block { left: var(--edge); width: auto; grid-template-columns: .9fr 1.1fr 1fr 1.2fr 1.6fr; }
+  .block div { border-top: 0; }
+  .block div + div { border-left: 1px solid var(--faint); }
+  .block .art { grid-column: auto; display: block; }
+  .acts { flex-wrap: wrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {
