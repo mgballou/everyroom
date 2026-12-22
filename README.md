@@ -2,13 +2,47 @@
 
 [![proofs](https://github.com/mgballou/everyroom/actions/workflows/proofs.yml/badge.svg)](https://github.com/mgballou/everyroom/actions/workflows/proofs.yml)
 
-Everyroom builds maps and rooms for tile games, with a proof that every one it gives keeps its promises. It is written in [Rattle](https://github.com/anthropics/rattle).
+Everyroom builds dungeon maps and rooms for 2D and 3D games, with a proof that every one it gives keeps its promises.
+
+An agent that needs a level writes a short order and gets a map from here. A proved checker reads every map before it comes out. What lies outside the proof is [listed too](#for-agents).
+
+Each promise is [a plain sentence](#what-it-promises) that you can read and judge. [Rattle](https://github.com/anthropics/rattle), the proof language it is written in, checks the proofs each time the code is built.
+
+**Get it:** [download the programs](#get-it) for x86-64 Linux, or [build it yourself](#build-it-yourself) and check the proofs.
 
 **Why prove it?** A builder that makes a new level from each seed goes wrong only now and then, so tests miss it. A room that nobody can reach turns up on some seed after the game ships, and the player can't finish the level. Tests cover the seeds that were run. A proof covers every seed.
 
 ![12 maps](examples/layouts/maps.png)
 
 Seeds 1 to 4 of three orders: a mine that one walks through from south to north, a dungeon with two loops, and separate rooms. S is the start, E the exit, B the boss, F the big fight and I an item. Brown is a door, and a dotted line joins two doors that lead to each other.
+
+![Mine 4 in 3D, opened in Godot](out/exports/pictures/mine-4-godot.png)
+
+Mine 4, the map at the top right above, as a 3D scene in Godot. The art is KayKit's Dungeon Remastered. The same map also comes [in 2D](#take-a-map-into-a-game-tool), and there is [a film of a walk through it](out/exports/video/mine-4-walk.mp4). Turning a map into a scene is tested, not proved.
+
+# Get it
+
+You need x86-64 Linux with AVX2, and [Node](https://nodejs.org) to turn a map into a 2D or 3D file.
+
+```sh
+git clone --depth 1 https://github.com/mgballou/everyroom.git && cd everyroom
+curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz
+curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf everyroom-linux-x86_64.tar.gz
+```
+
+Then ask for a map, and turn it into a 3D scene and a 2D Tiled map:
+
+```sh
+everyroom-linux-x86_64/build_layout < examples/layouts/dungeon.order > map.json
+node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb
+node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj
+```
+
+Change the order to change the map: [each line](#ask-for-a-map) says one thing. Further down, the commands start with `bazel-bin/build_layout/`, where a build of your own puts the program. With the download, write `everyroom-linux-x86_64/` there. A program that you download by itself needs `chmod +x` first.
+
+# The builders
 
 There are three builders:
 
@@ -24,15 +58,21 @@ Rattle's [README](https://github.com/anthropics/rattle#security-considerations) 
 
 Each promise is one plain sentence. A promise that anyone can read is the point: you don't need to know Rattle to see what is claimed. Rattle's README lists contracts that people can read among its [open questions](https://github.com/anthropics/rattle#open-questions).
 
-| Function | Promise |
-|---|---|
-| `tiled_builder::build(&order, tiles, retries)` | Gives a tiled map or none. A tiled map is as ordered, which is spelled out below, and its tiles are those of the set that was ordered |
-| `tiled::is_tiled(&order, &tiled)` | Says yes only when the tiled map is as ordered |
-| `layout_builder::build(&order)` | Gives a map or none. A map is as ordered, which is spelled out below |
-| `layouts::is_as_ordered(&order, &map)` | Says yes only when the map is as ordered |
-| `rooms::is_valid(&room)` | Says yes exactly when the room is valid |
-| `rooms::reachable(&room)` | Lists the places one can walk to from the entrances of a valid room: all of them, no others, and each once |
-| `builder::build(order)` | Gives a room or none. A room is valid, and has exactly the width, height, tile set and entrances that were ordered |
+**Tiled maps**
+
+- **The builder** gives a tiled map or none. A tiled map is as ordered, which is [spelled out below](#what-a-tiled-map-as-ordered-is), and its tiles are those of the set that was ordered. (`tiled_builder::build`)
+- **The checker** says yes only when the tiled map is as ordered. (`tiled::is_tiled`)
+
+**Maps**
+
+- **The builder** gives a map or none. A map is as ordered, which is [spelled out below](#what-a-map-as-ordered-is). (`layout_builder::build`)
+- **The checker** says yes only when the map is as ordered. (`layouts::is_as_ordered`)
+
+**Rooms**
+
+- **The builder** gives a room or none. A room is [valid](#what-a-valid-room-is), and has exactly the width, height, tile set and entrances that were ordered. (`builder::build`)
+- **The checker** says yes exactly when the room is valid. (`rooms::is_valid`)
+- **The list of places** holds all that one can walk to from the entrances of a valid room, no others, and each once. (`rooms::reachable`)
 
 None of them ever panics, and each always ends.
 
@@ -46,7 +86,7 @@ The proofs only need to say what a right answer is and how to check one. They sa
 
 ## Bugs that the build refused
 
-To test the proofs, `tools/plant_bugs.py` plants one bug at a time and builds again. Here are three. The error text is what the build printed.
+To test the proofs, `tools/plant_bugs.py` plants one bug at a time and builds again. Here are three. The error text is what the build printed. Since then, each of these functions has moved down by one line.
 
 **A hallway may be one step too long.** The map checker lost one `=`, and the search changed to match:
 
@@ -305,12 +345,11 @@ The art is only a kit file away. Here is another map with a space station's wall
 
 ## Export a map
 
-You need [Node](https://nodejs.org), and nothing else. We used version 24.
+You need [Node](https://nodejs.org), and nothing else. We used version 24. Run this in the top folder, where `my.json` is:
 
 ```
-cd export
-node cli.js my.json kits/tiny-dungeon/kit.json out/my.tmj
-node cli.js my.json kits/kaykit-dungeon/kit.json out/my.glb
+node export/cli.js my.json export/kits/tiny-dungeon/kit.json out/my.tmj
+node export/cli.js my.json export/kits/kaykit-dungeon/kit.json out/my.glb
 ```
 
 The end of the last name picks the format:
@@ -436,8 +475,13 @@ If a piece stands otherwise, `"move": [x, y, z]`, `"turn"`, `"tip"` (forward or 
 | [Tiny Dungeon](export/kits/tiny-dungeon/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/tiny-dungeon) |
 | [Roguelike Caves & Dungeons](export/kits/kenney-caves/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/roguelike-caves-dungeons-pack) |
 | [Modular Space Kit](export/kits/kenney-space/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/modular-space-kit) |
+| [Tiny Town](export/kits/tiny-town/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/tiny-town) |
+| [Fantasy Town Kit](export/kits/kenney-town/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/fantasy-town-kit) |
+| [Nature Kit](export/kits/kenney-nature/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/nature-kit) |
+| [Holiday Kit](export/kits/kenney-holiday/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/holiday-kit) |
 | [Space Station Kit](export/kits/kenney-space/SOURCE.md), for the props | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/space-station-kit) |
 | [Dungeon Remastered](export/kits/kaykit-dungeon/SOURCE.md) | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) |
+| [Restaurant Bits](export/kits/kaykit-restaurant/SOURCE.md) | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0) |
 
 The exporters use no package. The checks use [three.js](https://github.com/mrdoob/three.js) (MIT), [playwright-core](https://github.com/microsoft/playwright) (Apache 2.0) and [gltf-validator](https://github.com/KhronosGroup/glTF-Validator) (Apache 2.0). The importers belong in your project, not here: YATI (MIT), SuperTiled2Unity (MIT) and glTFast (Apache 2.0).
 
@@ -533,16 +577,18 @@ Seeds 1 to 12 at 16 x 16. Walls are dark, floor is pale, entrances are orange, a
 
 # Build it yourself
 
-If you or an agent just want maps without building Rattle, prebuilt programs for x86-64 Linux with AVX2 are on GitHub Releases, each with a SHA-256.
+If you just want maps, [download the programs](#get-it). Build them to check the proofs, or to change the code.
 
 To build from source, use a fresh Colab High-RAM CPU machine or any throwaway x86-64 Linux machine with AVX2 and 16 GB of memory. Put no key, token, Drive mount or sign-in there.
 
 You need a Rattle compiler, and there are two:
 
-- **The official one, the default.** Rattle's own `bootstrap.sh` built it from Anthropic's source at commit `3237c149`; its last two self-builds matched byte for byte. Download `rattle`, `checked.tar.gz` and `notices.tar.gz` from the `compiler-3237c149` release, and `tools/setup_official.sh` checks each file against a fixed SHA-256.
+- **The official one, the default.** We built it with Rattle's own `bootstrap.sh`, from Anthropic's source at commit `3237c149`, and its last two self-builds matched byte for byte. We split that run over two machines, and changed one line of the script that gathers the license texts; the release says how. Download `rattle`, `checked.tar.gz` and `notices.tar.gz` from the `compiler-3237c149` release, and `tools/setup_official.sh` checks each file against a fixed SHA-256.
 - **[rattleup](https://github.com/mikamika06/rattleup), the quick one.** A stranger built it, and `tools/setup_colab.sh` downloads it in seconds. Use it if you don't want to download or keep the official compiler artifacts, but run it only on a machine that you will throw away.
 
 Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
+
+These steps are for Colab. On a Linux machine of your own, skip the packing and use any folder in place of `/content`. Rattle's source goes beside this folder. Bazel goes into `/usr/local/bin`, which needs root. To put it elsewhere, set `BIN` to a folder on your `PATH`, as in `BIN=~/.local/bin tools/setup_official.sh ...`.
 
 1. Pack this folder, and upload it to `/content/rooms.tgz`:
 
@@ -602,6 +648,8 @@ The build takes the proofs of Rattle's own library as the compiler's maker recor
 | `room_text/` | Reads and writes rooms and their orders |
 | `check_room/`, `list_floor/`, `build_room/` | The command-line programs for rooms |
 | `export/` | The exporters, the kits, and their tests and checks: JavaScript, unproved |
+| `site-hero/` | The website, and [how to build it](site-hero/README.md): JavaScript, unproved |
+| `out/` | Pictures, films, maps and mockups that this README and [the review notes](examples/layouts/marks.md) show |
 | `skills/everyroom/` | Agent skill for ordering, checking, and exporting maps |
 | `tools/` | The machine setup, the slow checks, the measurements, the drawing, and the planted bugs |
 | `*/proofs/` | The proofs, which Rattle checks so that nobody has to |
