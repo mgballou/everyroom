@@ -1,7 +1,8 @@
 // The first screen. A real map draws itself, a line walks from the start to every room, and then the same map changes
 // from one kit to the next on an even beat. Everything is a function of the time, so any moment can be drawn again.
 //
-// For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds.
+// For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds. ?debug=1 shows how the last 30
+// seconds went.
 import { STRAY, clamp, drawInk, drawSheet, drawingOf, placeTags, smooth, wobble } from "./draw.js";
 import { factsOf, routeOf, wayTo } from "./plan.js";
 import { FLAT, TIPPED, between, fit, isSolid, stagesOf, viewOf } from "./view.js";
@@ -66,9 +67,10 @@ async function fill() {
   await model.warm(viewOf(facts.map, places.look, places.tipped), size.model, Math.min(size.ratio, 2), rest);
   if (mine !== seed) return;
   filled = mine;
+  watcher?.say("3D ready");
   wake();
 }
-let filled, laidIn;
+let filled, laidIn, lost = false, watcher;
 
 // --- What the notes say, and where they stand ---
 
@@ -332,7 +334,8 @@ function layout() {
   }), tipped];
   placeTags(plan, places.flat.s);
   const ratio = Math.min(devicePixelRatio || 1, phone ? 2.5 : 2);
-  size = { width, height, ratio, model: phone ? { left: 0, top: box.top - 20, width, height: Math.ceil(box.bottom - box.top + 40) } : { left: 0, top: 0, width, height } };
+  // The 3D canvas starts on a whole pixel, as the ink over it does, so that the two are never drawn a pixel apart.
+  size = { width, height, ratio, model: phone ? { left: 0, top: Math.floor(box.top - 20), width, height: Math.ceil(box.bottom - box.top + 40) } : { left: 0, top: 0, width, height } };
   for (const canvas of [canvases.paper, canvases.ink]) {
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
@@ -366,6 +369,7 @@ function swungTo(lean) {
 
 /** Which look is coming in over which, at a time. A look of -1 is the bare plan. `into` counts from the change's start. */
 function changeAt(t) {
+  if (lost) return { from: -1, to: -1, p: 1, into: Infinity };
   if (pick) return { from: pick.from, to: pick.to, p: clamp(pick.t / lengthOf(pick.from, pick.to)), into: Infinity };
   if (t < FIRST) return { from: -1, to: -1, p: 1, into: Infinity };
   const round = (t - FIRST) % CYCLE, n = Math.min(ROUND.length, Math.floor(round / BEAT)), into = round - n * BEAT;
@@ -427,7 +431,7 @@ function draw(alone = false) {
   if (!alone) {
     const bare = (from < 0 ? 1 - clamp(p * 2.5) : 0) + (to < 0 ? clamp(p * 2.5 - 1.5) : 0);
     drawSheet(pens.paper, ratio, width, height, view, plan, Math.min(back, clamp(clock / DRAWN)), Math.min(1, bare), to < 0 || p < 1 ? Math.min(1, (to < 0 ? 1 : (1 - p) * 6), (from < 0 ? 1 : p * 6)) : 0);
-    if (model && filled === seed) model.draw(view, size.model, moves() ? Math.min(ratio, finest) : Math.min(ratio, 2), from, to, p);
+    if (model && filled === seed && !lost) model.draw(view, size.model, moves() ? Math.min(ratio, finest) : Math.min(ratio, 2), from, to, p);
   }
   // The notes belong to the plan. What they circled stays circled on every kit.
   const kept = clamp(back * 2 - 1), plain = kept * (from < 0 && to < 0 ? 1 : from < 0 ? 1 - clamp(p * 10) : to < 0 ? clamp(p * 5 - 4) : 0);
@@ -484,12 +488,16 @@ function moves() {
 }
 
 // If the frames come late while the 3D scene moves, it is drawn coarser until it stops. Then it is drawn sharp again.
-let finest = 2, frames = [];
-function pace(gap) {
+// Late means later than this screen's usual: a phone that saves power shows 30 frames a second whatever is drawn.
+let finest = 2, usual = Infinity, frames = [], solid = false;
+function pace(gap, inSolid) {
   if (gap > 250) return;
+  if (solid !== inSolid) [frames, solid] = [[], inSolid];
   frames.push(gap);
   if (frames.length < 12) return;
-  if (frames.sort((a, b) => a - b)[6] > 24) finest = Math.max(1, finest * 0.8);
+  const middle = frames.sort((a, b) => a - b)[6];
+  if (inSolid && middle > Math.max(24, usual * 1.4)) finest = Math.max(1, finest * 0.8);
+  usual = Math.min(usual, middle);
   frames = [];
 }
 
@@ -497,7 +505,7 @@ function tick(now) {
   raf = 0;
   const step = last === undefined ? 0 : Math.min(0.05, (now - last) / 1000);
   const before = moves(), change = clock >= FIRST || pick ? changeAt(clock) : undefined;
-  if (last !== undefined && before && change?.p < 1 && (isSolid(change.from) || isSolid(change.to))) pace(now - last);
+  if (last !== undefined && before) pace(now - last, change?.p < 1 && (isSolid(change.from) || isSolid(change.to)));
   last = now;
   if (undo) { undo.t += step / 0.75; if (undo.t >= 1) undo.done(); }
   else if (pick) {
@@ -509,8 +517,9 @@ function tick(now) {
     clock = clock < FIRST && !ready ? Math.min(FIRST - 0.01, clock + step) : clock + step;
   } else if (clock < FIRST - 0.01) clock = Math.min(FIRST - 0.01, clock + step);
   peek += (peekTo - peek) * Math.min(1, step * 9);
-  const inking = askOn(step);
+  const inking = askOn(step), began = performance.now();
   if (stale || before || moves()) { stale = false; draw(); } else if (inking) draw(true);
+  watcher?.spent(performance.now() - began);
   const waiting = !playing && !pick && !undo && clock >= FIRST - 0.01;
   if (!frozen && document.visibilityState === "visible" && inSight && (moves() || inking || (playing && !pick) || !waiting && !pick)) raf = requestAnimationFrame(tick);
   else last = undefined;
@@ -521,6 +530,32 @@ function wake() { stale = true; if (!raf && places) raf = requestAnimationFrame(
 let frozen = false, inSight = true;
 new IntersectionObserver(([entry]) => { inSight = entry.isIntersecting; if (inSight) wake(); }).observe(sheet);
 document.addEventListener("visibilitychange", () => { last = undefined; wake(); });
+addEventListener("pageshow", (event) => { if (event.persisted) { last = undefined; wake(); } });
+
+/** Without 3D the drawing stands on its own. */
+function goFlat() {
+  model = pick = undefined;
+  $("rule").hidden = true;
+  sheet.classList.add("flat");
+  setPlaying(false);
+  layout();
+}
+
+// A phone that runs short of memory takes the 3D away from a page. The plan shows until it is given back.
+canvases.model.addEventListener("webglcontextlost", () => {
+  lost = true;
+  watcher?.lost();
+  watcher?.say("3D lost");
+  canvases.model.style.visibility = "hidden";
+  wake();
+  setTimeout(() => { if (lost) goFlat(); }, 6000);
+});
+canvases.model.addEventListener("webglcontextrestored", () => {
+  lost = false;
+  watcher?.say("3D is back");
+  canvases.model.style.visibility = "";
+  wake();
+});
 
 // --- What one can do ---
 
@@ -662,6 +697,18 @@ addEventListener("resize", () => {
 
 // --- Start ---
 
+if (asked.has("debug")) {
+  const NAMES = ["Tiny Dungeon", "Caves", "KayKit", "Restaurant", "Holiday"], name = (look) => NAMES[look] ?? "plan";
+  watcher = (await import("./debug.js")).watch(() => {
+    if (!facts) return { phase: "opening", kind: "rest", clock, ratio: finest, ready: false, lost };
+    const { from, to, p } = changeAt(clock), changing = p < 1;
+    return {
+      phase: changing ? `${name(from)} to ${name(to)}, ${Math.round(p * 100)}%` : clock < FIRST && !pick ? "drawing the plan" : `resting on ${name(to)}`,
+      kind: asking.ink > 0 ? "asked" : changing ? "change" : moves() ? "plan" : "rest",
+      clock, ratio: finest, ready: Boolean(model) && filled === seed, lost,
+    };
+  });
+}
 let late = false;
 const fonts = Promise.race([
   Promise.all([document.fonts.load("20px 'Routed Gothic'"), document.fonts.load("20px 'Everyroom Hand'")]),
@@ -678,13 +725,8 @@ try {
   await fill();
   if (calm.matches) { pick = { from: -1, to: 2, t: 9 }; clock = FIRST; }
 } catch (error) {
-  // Without 3D the drawing stands on its own.
-  model = undefined;
-  $("rule").hidden = true;
-  sheet.classList.add("flat");
-  setPlaying(false);
   console.warn("The page shows the drawing only.", error);
-  layout();
+  goFlat();
 }
 if (asked.has("at")) { frozen = true; clock = +asked.get("at"); }
 wake();

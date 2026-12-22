@@ -449,7 +449,8 @@ export async function createModel(canvas) {
 
     /** Draws look `to` coming in over look `from`, at `p` from 0 to 1. A look of -1 is the bare plan. */
     draw(view, { left: ox, top: oy, width, height }, ratio, from, to, p) {
-      renderer.setPixelRatio(ratio);
+      // Setting it throws the canvas away and makes a new one, so only when it changes.
+      if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
       const { x: w, y: h } = renderer.getSize({ x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; } });
       if (w !== width || h !== height) renderer.setSize(width, height, false);
       const { rise, fill, turns } = stagesOf(from, to, p), solids = [from, to].filter(isSolid);

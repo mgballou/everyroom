@@ -206,8 +206,8 @@ for (const file of readdirSync(join(HERE, "fonts"))) cpSync(join(HERE, "fonts", 
 const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: readFileSync(join(HERE, "src", "hero.css")) });
 writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()));
 execFileSync(args.esbuild, [
-  join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
-  "--legal-comments=eof", "--external:./model.js", `--outdir=${DIST}`, "--log-level=warning",
+  join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
+  "--legal-comments=eof", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
 ], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
 for (const file of ["index.html", "main.js", "model.js", "kit/pieces.bin", "maps/mine-8.json", "maps/mine-8-scenes.json"]) {
   const bytes = readFileSync(join(DIST, file));
