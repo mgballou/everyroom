@@ -25,6 +25,22 @@ export function viewOf(map, { tip, turn }, place) {
   return { at, under, far, place, st, ct, sr, cr, mx, my };
 }
 
+const clamp = (t) => Math.min(1, Math.max(0, t));
+const smooth = (t) => t * t * (3 - 2 * t);
+/** Looks 0 and 1 are 2D tiles, and -1 is the bare plan. The rest are 3D. */
+export const isSolid = (look) => look >= 2;
+
+/**
+ * How far each part of a change has come, from 0 to 1, at `p`. Between a flat look and a 3D one the plan's own walls
+ * rise from the paper while the map tips (`tip`, `rise`), and then the pieces fill them from the floor up (`fill`).
+ * The way back is the same, backward.
+ */
+export function stagesOf(from, to, p) {
+  if (isSolid(from) === isSolid(to)) return { tip: isSolid(to) ? 1 : 0, rise: 0, fill: 1, turns: false };
+  const u = isSolid(to) ? p : 1 - p;
+  return { tip: smooth(clamp(u / 0.62)), rise: clamp((u - 0.04) / 0.5), fill: clamp((u - 0.42) / 0.58), turns: true };
+}
+
 const mix = (a, b, t) => a + (b - a) * t;
 export const between = (a, b, t) => Object.fromEntries(Object.keys(a).map((key) => [key, mix(a[key], b[key], t)]));
 

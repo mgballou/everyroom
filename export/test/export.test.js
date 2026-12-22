@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { dressingSpots } from "../src/dressing.js";
+import { jobSpots } from "../src/map.js";
 import { exportMap, readMap, zip } from "../src/index.js";
 import { boxesOf, rowsOf } from "./read.js";
 
@@ -13,6 +15,11 @@ const maps = readdirSync(here("maps")).map((file) => ({ name: file.replace(".jso
 const kits = readdirSync(here("../kits")).map((name) => ({
   name, json: JSON.parse(readFileSync(here(`../kits/${name}/kit.json`), "utf8")),
   read: (path) => new Uint8Array(readFileSync(here(`../kits/${name}/${path}`))),
+  /** The JSON of each 3D file that the kit names. */
+  pieces: () => [...new Set(readFileSync(here(`../kits/${name}/kit.json`), "utf8").match(/[^"]+\.(glb|gltf)(?=")/g))].map((path) => {
+    const bytes = readFileSync(here(`../kits/${name}/${path}`));
+    return JSON.parse(path.endsWith(".glb") ? bytes.subarray(20, 20 + bytes.readUInt32LE(12)) : bytes);
+  }),
 }));
 const text = (bytes) => new TextDecoder().decode(bytes);
 const run = (map, kit, format) => exportMap({ map: map.json, kit: kit.json, read: kit.read, format });
@@ -103,10 +110,42 @@ for (const kit of kits.filter((k) => k.json.kind === "pieces"))
       for (const r of json.rooms) for (const name of [`room_${r.id}`, ...r.jobs.map((job) => `${job}_in_room_${r.id}`)]) assert.ok(names.includes(name), name);
       for (const d of json.doors) assert.ok(names.includes(d.leads_to === null ? `door_${d.id}_leads_outside` : `door_${d.id}_leads_to_${d.leads_to}`));
 
-      const views = gltf.meshes.flatMap((m) => m.primitives.map((p) => p.attributes.POSITION));
-      assert.equal(new Set(views).size, views.length, "a mesh is stored twice");
-      assert.equal(new Set(gltf.meshes.map((m) => m.name)).size, gltf.meshes.length, "a mesh is stored twice");
+      // A maker's file may hold many meshes of one name. We may store each of them once, and no more.
+      const count = (list) => list.reduce((n, { name }) => n.set(name, (n.get(name) ?? 0) + 1), new Map());
+      const theirs = count(kit.pieces().flatMap((file) => file.meshes));
+      for (const [name, n] of count(gltf.meshes)) assert.ok(n <= theirs.get(name), `the mesh ${name} is stored twice`);
     });
+
+for (const map of maps)
+  test(`${map.name}: props never block the way, even where every square may have one`, () => {
+    const read = readMap(map.json);
+    const all = { beside_walls: { share: 1 }, on_walls: { share: 1 }, underfoot: { share: 1 } };
+    const { beside, onWalls, under } = dressingSpots(read, all);
+    assert.ok(beside.length > 0, "no props at all");
+    const taken = new Set(beside.map(({ x, y }) => `${x},${y}`));
+    assert.equal(taken.size, beside.length);
+    for (const { x, y } of jobSpots(read)) assert.ok(!taken.has(`${x},${y}`), "a prop stands on a job's square");
+    for (const { x, y } of [...onWalls, ...under]) assert.ok(!taken.has(`${x},${y}`), "two props on one square");
+    const reach = (blocked) => {
+      const seen = new Set(), next = [];
+      const visit = (x, y) => { const k = `${x},${y}`; if (read.isFloor(x, y) && !blocked.has(k) && !seen.has(k)) { seen.add(k); next.push([x, y]); } };
+      const start = jobSpots(read)[0];
+      visit(start.x, start.y);
+      while (next.length) { const [x, y] = next.pop(); visit(x + 1, y); visit(x - 1, y); visit(x, y + 1); visit(x, y - 1); }
+      return seen;
+    };
+    // Each square that you could walk to in the bare map, and that holds no prop, you can still walk to.
+    const bare = reach(new Set()), dressed = reach(taken);
+    for (const k of bare) assert.ok(taken.has(k) || dressed.has(k), `the way to ${k} is closed`);
+  });
+
+test("a part can have its own scale each way, and matte makes each material not metal", async () => {
+  const kit = kits.find((k) => k.name === "kaykit-dungeon"), { floor, ...rest } = kit.json;
+  const { gltf } = boxesOf((await run(maps[0], { ...kit, json: { ...rest, dressing: undefined, matte: true, floor: { file: [floor].flat()[0].file, scale: [1, 2, 1] } } }, "glb")).files[0].bytes);
+  assert.deepEqual(gltf.nodes.find((n) => n.name.startsWith("floor_")).scale, [1, 2, 1]);
+  assert.ok(gltf.materials.every((m) => m.pbrMetallicRoughness.metallicFactor === 0));
+  assert.ok(!gltf.nodes.some((n) => n.name === "props"), "a kit without dressing has no props");
+});
 
 test("Tiny Dungeon has an exact tile for each square of 11 maps, and says what the twelfth lacks", async () => {
   const kit = kits.find((k) => k.name === "tiny-dungeon");

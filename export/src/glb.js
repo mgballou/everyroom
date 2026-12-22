@@ -51,6 +51,9 @@ export class Glb {
   #seen = new Map();
   #used = new Set();
 
+  /** matte: write every material as not metal. Some kits leave that out, and glTF then takes them for bare metal. */
+  constructor({ matte = false } = {}) { this.matte = matte; }
+
   /** Adds a node under `parent`, or at the top, and gives its number. */
   node(node, parent) {
     const i = this.json.nodes.push(node) - 1;
@@ -137,6 +140,7 @@ export class Glb {
       }
     };
     fix(copy);
+    if (this.matte) copy.pbrMetallicRoughness = { ...copy.pbrMetallicRoughness, metallicFactor: 0 };
     return this.#same("materials", copy);
   }
 

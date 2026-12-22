@@ -3,26 +3,34 @@
 // 2D tiles come from the 2D exporter, which runs here on the map's JSON. 3D pieces come from the .glb files that the 3D
 // exporter made when the page was built. Both kinds fill the map in order of the walk from the start.
 import {
-  AmbientLight, BufferAttribute, BufferGeometry, Camera, CanvasTexture, DirectionalLight, DoubleSide, Group, HemisphereLight,
-  InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NearestFilter,
-  PCFShadowMap, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TextureLoader, WebGLRenderer,
+  BufferAttribute, BufferGeometry, Camera, CanvasTexture, Color, DataTexture, DirectionalLight, DoubleSide, Group, HemisphereLight,
+  InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshDepthMaterial,
+  MeshLambertMaterial, PCFShadowMap, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TextureLoader, WebGLRenderer,
 } from "three";
 import { readMap } from "../../export/src/map.js";
 import { toTiled } from "../../export/src/tiled.js";
+import { TALL, WALL, isOpen } from "./draw.js";
+import { loopsOf, outside } from "./plan.js";
+import { isSolid, stagesOf } from "./view.js";
 
 const TILES = ["tiny-dungeon", "kenney-caves"];
-const AMBER = 0xffc24d, NAVY = 0x0a2347;
+const AMBER = 0xffc24d, NAVY = 0x0a2347, tint = new Color();
 
 const clamp = (t) => Math.min(1, Math.max(0, t));
 const smooth = (t) => t * t * (3 - 2 * t);
-/** Rises to 1, goes a little past it, and settles. */
-const settle = (t) => { const u = t - 1; return 1 + 2.2 * u * u * u + 1.2 * u * u; };
 
 const WAVE = 0.26;
-/** How far a square at distance `d` (0 at the start, 1 at the farthest square) is through a change that is at `p`. */
-const turnOf = (p, d) => clamp((p * (1 + WAVE) - d) / WAVE);
-const grown = (k) => settle(clamp((k - 0.42) / 0.58));
-const left = (k) => 1 - smooth(clamp(k / 0.45));
+/** The same wave for the shaders: how far a square at distance `far` (0 at the start, 1 at the farthest) has come. */
+const WAVES = `
+  float waveOf(float p, float far, float wide) { return clamp((p * (1. + wide) - far) / wide, 0., 1.); }
+  float settle(float t) { float u = t - 1.; return 1. + 2.2 * u * u * u + 1.2 * u * u; }`;
+
+/** How each 3D kit is lit. `from` is where the sun stands, in degrees round the map, and `up` is how high. */
+const LIGHTS = [
+  { sun: 0xffd9a6, bright: 3.3, sky: 0x9dbcf5, ground: 0x3a3550, soft: 1.55, from: 222, up: 47, lamp: 0xff9b38, glow: 2.3 },
+  { sun: 0xfff0d6, bright: 3.5, sky: 0xd4e4ff, ground: 0x6a5a58, soft: 1.5, from: 205, up: 50, lamp: 0xffffff, glow: 0 },
+  { sun: 0xffe0b4, bright: 3.1, sky: 0xb9d0ff, ground: 0x5a4a6a, soft: 1.5, from: 238, up: 42, lamp: 0xffb057, glow: 0.7 },
+];
 
 const image = (url) => new Promise((done, fail) => {
   const img = new Image();
@@ -43,36 +51,35 @@ export async function createModel(canvas) {
     Promise.all(TILES.map(async (name) => ({ kit: await json(`kit/${name}.json`), sheet: await image(`kit/${name}.png`) }))),
   ]);
   const loader = new TextureLoader();
-  const pictures = await Promise.all([...new Set(parts.map((part) => part.picture))].sort().map(async (n) => {
+  const pictures = await Promise.all([...new Set(parts.map((part) => part.picture))].sort((a, b) => a - b).map(async (n) => {
     const texture = await loader.loadAsync(`kit/picture-${n}.png`);
     texture.flipY = false;
     texture.colorSpace = SRGBColorSpace;
-    return new MeshLambertMaterial({ map: texture, side: DoubleSide });
+    texture.anisotropy = 4;
+    return texture;
   }));
-  const shapes = parts.map(({ position, normal, uv, index }) => {
-    const shape = new BufferGeometry();
-    shape.setAttribute("position", new BufferAttribute(new Float32Array(bytes, ...position), 3));
-    shape.setAttribute("normal", new BufferAttribute(new Float32Array(bytes, ...normal), 3));
-    shape.setAttribute("uv", new BufferAttribute(new Float32Array(bytes, ...uv), 2));
-    shape.setIndex(new BufferAttribute(new Uint16Array(bytes, ...index), 1));
-    return shape;
-  });
+  /** Undoes the squeeze in build.mjs. */
+  const wide = ([at, length, low, step]) => Float32Array.from(new Uint16Array(bytes, at, length), (v, i) => low[i % low.length] + v * step[i % low.length]);
+  const shapes = parts.map(({ position, normal, uv, index }) => ({
+    position: new BufferAttribute(wide(position), 3), normal: new BufferAttribute(new Int8Array(bytes, ...normal), 3, true),
+    uv: new BufferAttribute(wide(uv), 2), index: new BufferAttribute(new Uint16Array(bytes, ...index), 1),
+  }));
 
-  const scene = new Scene(), camera = new Camera(), sun = new DirectionalLight(0xffecd0, 4.3);
+  const scene = new Scene(), camera = new Camera(), sun = new DirectionalLight(0xffffff, 3), sky = new HemisphereLight(0xffffff, 0x444444, 1.5);
   camera.matrixAutoUpdate = camera.matrixWorldAutoUpdate = false;
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0006;
+  sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = 3;
-  scene.add(sun, sun.target, new HemisphereLight(0xcfe0ff, 0x35598f, 1.7), new AmbientLight(0xffffff, 0.7));
+  sun.shadow.radius = 2.5;
+  scene.add(sun, sun.target, sky);
 
-  const paper = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial({ color: 0x041226, opacity: 0.42 }));
+  const paper = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial({ color: 0x020c1e, opacity: 0.55 }));
   paper.rotation.x = -Math.PI / 2;
   paper.receiveShadow = true;
   scene.add(paper);
 
-  let world, looks = [];
+  let world, walls, middle, looks = [], sparing = false, odd = false;
 
   /** Every tile of the 2D export that lies on the floor or its walls, as squares that can grow and shrink. */
   function tileLook(map, near, { kit, sheet }) {
@@ -146,51 +153,211 @@ export async function createModel(canvas) {
     };
   }
 
-  /** Every piece of a 3D export. Walls rise from their line, and floor grows from the middle of its square. */
-  function solidLook(map, near, places) {
-    const group = new Group(), byPiece = new Map();
+  /**
+   * What the sun leaves out, painted once for each map: red is how open a spot of floor is (dark along the walls and
+   * darker in corners), and green is the glow of the kit's own lights, which walls stop.
+   */
+  function shadeOf(map, lamps, shared) {
+    const FINE = 6, EDGE = 3, wide = (map.width + EDGE * 2) * FINE, tall = (map.height + EDGE * 2) * FINE;
+    const isFloor = (x, y) => map.isFloor(Math.floor(x), Math.floor(y));
+    // How much rock lies near each spot. It is the same for every kit.
+    let rock = shared.rock ?? new Float32Array(wide * tall);
+    if (!shared.rock) for (let j = 0; j < tall; j++) for (let i = 0; i < wide; i++) rock[j * wide + i] = isFloor((i + 0.5) / FINE - EDGE, (j + 0.5) / FINE - EDGE) ? 0 : 1;
+    const blur = (from, step, reach) => {
+      const to = new Float32Array(from.length), last = from.length - 1;
+      for (let n = 0; n <= last; n++) {
+        let sum = 0;
+        for (let m = n - reach * step, k = -reach; k <= reach; k++, m += step) sum += from[m < 0 ? 0 : m > last ? last : m];
+        to[n] = sum / (reach * 2 + 1);
+      }
+      return to;
+    };
+    if (!shared.rock) for (const reach of [4, 3]) rock = blur(blur(rock, 1, reach), wide, reach);
+    shared.rock = rock;
+    const glow = new Float32Array(wide * tall), REACH = 2.7;
+    for (const [x, y] of lamps) for (let j = Math.max(0, Math.floor((y - REACH + EDGE) * FINE)); j < Math.min(tall, (y + REACH + EDGE) * FINE); j++)
+      for (let i = Math.max(0, Math.floor((x - REACH + EDGE) * FINE)); i < Math.min(wide, (x + REACH + EDGE) * FINE); i++) {
+        const [px, py] = [(i + 0.5) / FINE - EDGE, (j + 0.5) / FINE - EDGE], long = Math.hypot(px - x, py - y);
+        if (long >= REACH) continue;
+        let seen = true;
+        for (let k = 0.3; k < long && seen; k += 0.3) seen = isFloor(x + ((px - x) * k) / long, y + ((py - y) * k) / long);
+        if (seen) glow[j * wide + i] += (1 - long / REACH) ** 2;
+      }
+    const data = new Uint8Array(wide * tall * 4);
+    for (let n = 0; n < wide * tall; n++) {
+      data[n * 4] = 255 * (1 - 0.82 * Math.min(1, rock[n] * 1.15));
+      data[n * 4 + 1] = 255 * Math.min(1, glow[n]);
+      data[n * 4 + 3] = 255;
+    }
+    const texture = new DataTexture(data, wide, tall);
+    texture.magFilter = texture.minFilter = LinearFilter;
+    texture.needsUpdate = true;
+    return { texture, edge: EDGE, size: [map.width + EDGE * 2, map.height + EDGE * 2] };
+  }
+
+  /**
+   * Every piece of a 3D export. Floor grows from the middle of its square. All else is cut off level, at a height that
+   * climbs as the wave goes by, so a wall is built up from its foot and never squashed.
+   */
+  function solidLook(map, near, places, light, shared) {
+    const group = new Group(), byPiece = new Map(), lamps = [];
     for (const place of places) byPiece.set(place[0], [...(byPiece.get(place[0]) ?? []), place]);
-    const sets = [...byPiece].map(([n, list]) => {
-      const mesh = new InstancedMesh(shapes[n], pictures[parts[n].picture], list.length);
-      mesh.frustumCulled = false;
-      mesh.receiveShadow = true;
-      mesh.castShadow = list[0][1] !== "f";
-      group.add(mesh);
-      const each = list.map(([, kind, ...m]) => {
+    for (const [n, , ...m] of places) if (parts[n].lamp) {
+      const [x, y, dx, dy] = [m[9] / 2, m[11] / 2, m[6], m[8]], long = Math.hypot(dx, dy) || 1;
+      const spot = [1, -1].map((way) => [x + (dx / long) * 0.35 * way, y + (dy / long) * 0.35 * way]).find(([a, b]) => map.isFloor(Math.floor(a), Math.floor(b)));
+      if (spot) lamps.push(spot);
+    }
+    const shade = shadeOf(map, lamps, shared);
+    const uniforms = {
+      p: { value: 0 }, side: { value: 1 }, top: { value: 3 }, shade: { value: shade.texture }, shadeSize: { value: shade.size },
+      lamp: { value: new Color(light.lamp).multiplyScalar(light.glow) },
+    };
+    /** Adds the wave, the painted shade and the lit edge of the cut to one of three.js's own materials. */
+    const patch = (material, isFloor, lit) => {
+      material.defines = { ...material.defines, ...(isFloor && { GROUND: 1 }) };
+      material.customProgramCacheKey = () => `everyroom ${isFloor} ${lit}`;
+      material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = `attribute float far; uniform float p, side, top; varying vec3 vSpot, vFace; varying float vLevel;${WAVES}\n${shader.vertexShader}`
+          .replace("#include <begin_vertex>", `#include <begin_vertex>
+            float k = waveOf(p, far, ${WAVE.toFixed(2)});
+            vLevel = k <= 0. ? -9. : k >= 1. ? 99. : top * k;
+            #ifdef GROUND
+              transformed.xz *= side > 0. ? min(1., 1.02 * smoothstep(.0, .4, k)) : 1. - smoothstep(0., .22, k);
+            #endif
+            vSpot = (instanceMatrix * vec4(transformed, 1.)).xyz;
+            ${lit ? "vFace = normalize(mat3(instanceMatrix) * objectNormal);" : ""}`);
+        shader.fragmentShader = `uniform float side; uniform sampler2D shade; uniform vec2 shadeSize; uniform vec3 lamp; varying vec3 vSpot, vFace; varying float vLevel;\n${shader.fragmentShader}`
+          .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+            #ifndef GROUND
+              if (side * (vSpot.y - vLevel) > 0.) discard;
+            #endif`)
+          .replace("#include <opaque_fragment>", `
+            vec4 painted = texture2D(shade, (vSpot.xz + vFace.xz * .3 + ${shade.edge.toFixed(1)}) / shadeSize);
+            outgoingLight *= mix(painted.r, 1., smoothstep(0., 1.9, vSpot.y));
+            outgoingLight += diffuseColor.rgb * lamp * painted.g * (1. - smoothstep(1.3, 2.4, vSpot.y));
+            #ifndef GROUND
+              if (vLevel < 50.) outgoingLight = mix(outgoingLight, vec3(1., .78, .42), .9 * smoothstep(.13, .02, abs(vSpot.y - vLevel)));
+            #endif
+            #include <opaque_fragment>`);
+      };
+      return material;
+    };
+    const paints = new Map(), dark = patch(new MeshDepthMaterial({ side: DoubleSide }), false, false), made = [dark];
+    let top = 0;
+    for (const [n, list] of byPiece) {
+      const isFloor = list[0][1] === "f", key = `${parts[n].picture} ${isFloor}`;
+      if (!paints.has(key)) made.push(paints.set(key, patch(new MeshLambertMaterial({ map: pictures[parts[n].picture], side: DoubleSide }), isFloor, true)).get(key));
+      const shape = new BufferGeometry(), { index, ...own } = shapes[n];
+      for (const [name, value] of Object.entries(own)) shape.setAttribute(name, value);
+      shape.setIndex(index);
+      const mesh = new InstancedMesh(shape, paints.get(key), list.length), far = new Float32Array(list.length);
+      shape.computeBoundingBox();
+      list.forEach(([, , ...m], i) => {
         // The exporter works in meters, 2 to a square. The page works in squares.
         const at = m.map((v) => v / 2);
-        const d = near(at[9], at[11], 2, true) ?? 1;
-        return { kind, at, d };
+        mesh.instanceMatrix.array.set([at[0], at[1], at[2], 0, at[3], at[4], at[5], 0, at[6], at[7], at[8], 0, at[9], at[10], at[11], 1], i * 16);
+        far[i] = near(at[9], at[11], 2, true) ?? 1;
+        if (!isFloor) top = Math.max(top, at[10] + shape.boundingBox.max.y * at[4]);
       });
-      return { mesh, each };
-    });
-    const write = (p, leaving) => {
-      for (const { mesh, each } of sets) {
-        const out = mesh.instanceMatrix.array;
-        each.forEach(({ kind, at, d }, i) => {
-          const k = turnOf(p, d), g = Math.max(0.0001, leaving ? left(k) : grown(k));
-          // Floor grows across. Walls, corners and doorways grow up. Things do both.
-          const wide = kind === "f" ? Math.min(g, 1) : kind === "j" ? g : g > 0.001 ? 1 : 0.0001, high = kind === "f" ? 1 : g;
-          const o = i * 16;
-          for (let c = 0; c < 3; c++) {
-            out[o + c * 4] = at[c * 3] * wide;
-            out[o + c * 4 + 1] = at[c * 3 + 1] * high;
-            out[o + c * 4 + 2] = at[c * 3 + 2] * wide;
-            out[o + c * 4 + 3] = 0;
-          }
-          out[o + 12] = at[9];
-          out[o + 13] = at[10] * high;
-          out[o + 14] = at[11];
-          out[o + 15] = 1;
-        });
-        mesh.instanceMatrix.needsUpdate = true;
-      }
-    };
-    let last;
+      shape.setAttribute("far", new InstancedBufferAttribute(far, 1));
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      mesh.castShadow = mesh.userData.casts = !isFloor;
+      mesh.customDepthMaterial = dark;
+      made.push(mesh, shape);
+      group.add(mesh);
+    }
+    uniforms.top.value = Math.max(2.2, top) + 0.1;
     return {
-      group, solid: true,
-      set(p, leaving) { const now = `${p} ${leaving}`; if (now !== last) write(p, leaving); last = now; },
-      free() { for (const { mesh } of sets) mesh.dispose(); },
+      group, solid: true, light, top: uniforms.top.value,
+      /** way: 1 while the pieces build up (or, run backward, come down), and -1 while others build up in their place. */
+      set(p, way) {
+        uniforms.p.value = p;
+        uniforms.side.value = way;
+        // On a phone the kit that is going drops its shadows at once: the new one brings its own.
+        for (const each of group.children) each.castShadow = each.userData.casts && (way > 0 || !sparing);
+      },
+      free() { made.forEach((each) => each.dispose()); shade.texture.dispose(); },
+    };
+  }
+
+  /**
+   * The plan's own walls, standing up: the same two outlines and the same hatching as on the paper, with sides. At
+   * height 0 they lie right on the drawing, so the drawing itself seems to rise.
+   */
+  function wallsLook(map, near, small) {
+    const loops = loopsOf(map), outer = outside(loops, WALL), at = [], face = [], rim = [], far = [], high = [], index = [];
+    const quad = (points, normal, rims, highs, d) => {
+      const n = at.length / 3;
+      points.forEach(([x, y], i) => { at.push(x, 0, y); face.push(...normal); rim.push(...rims[i]); far.push(d[i]); high.push(highs[i]); });
+      index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    };
+    loops.forEach((loop, l) => loop.forEach((to, i) => {
+      const j = (i + loop.length - 1) % loop.length, from = loop[j], [a, b] = [outer[l][j], outer[l][i]];
+      if (isOpen(map, from, to)) return;
+      const long = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.ceil(long), lerp = (p, q, k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+      // The floor is on the right hand of each side.
+      const inward = [-(to[1] - from[1]) / long, 0, (to[0] - from[0]) / long], outward = inward.map((v) => -v);
+      for (let k = 0; k < n; k++) {
+        const [s, e] = [k / n, (k + 1) / n], [p, q, r, t] = [lerp(from, to, s), lerp(from, to, e), lerp(a, b, s), lerp(a, b, e)];
+        const d = [p, q].map(([x, y]) => near(x, y, 1, true)), ends = [[s * long, (1 - s) * long], [e * long, (1 - e) * long]];
+        quad([p, q, q, p], inward, [ends[0], ends[1], ends[1], ends[0]], [0, 0, 1, 1], [d[0], d[1], d[1], d[0]]);
+        quad([r, t, t, r], outward, [ends[0], ends[1], ends[1], ends[0]], [0, 0, 1, 1], [d[0], d[1], d[1], d[0]]);
+        quad([p, q, t, r], [0, 1, 0], [[0, 1], [0, 1], [1, 0], [1, 0]], [1, 1, 1, 1], [d[0], d[1], d[1], d[0]]);
+      }
+    }));
+    const shape = new BufferGeometry(), give = (name, list, wide) => shape.setAttribute(name, new BufferAttribute(new Float32Array(list), wide));
+    give("position", at, 3); give("normal", face, 3); give("rim", rim, 2); give("far", far, 1); give("high", high, 1);
+    shape.setIndex(index);
+    const uniforms = { rise: { value: 0 }, fill: { value: 0 }, top: { value: 3 }, light: { value: [0, 1, 0] } };
+    const RISE = `attribute float far, high; uniform float rise, fill, top; varying float vLevel, vUp;${WAVES}
+      float heightOf() { return ${TALL.toFixed(1)} * max(0., settle(waveOf(rise, far, .75))) * step(.0001, rise); }
+      float levelOf() { float k = waveOf(fill, far, ${WAVE.toFixed(2)}); return k <= 0. ? -9. : k >= 1. ? 99. : top * k; }`;
+    const paint = new ShaderMaterial({
+      side: DoubleSide, transparent: true, uniforms,
+      vertexShader: `attribute vec2 rim; varying vec2 vRim; varying vec3 vFace, vSpot; varying float vTall;${RISE}
+        void main() {
+          vTall = heightOf(); vLevel = levelOf(); vRim = rim; vFace = normal; vUp = smoothstep(0., .22, vTall);
+          vSpot = vec3(position.x, high * vTall, position.z);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(vSpot, 1.);
+        }`,
+      fragmentShader: `uniform vec3 light; varying vec2 vRim; varying vec3 vFace, vSpot; varying float vTall, vLevel, vUp;
+        float lineAt(float gap, float wide) { return 1. - smoothstep(wide - .5, wide + .5, gap / max(fwidth(gap), .00001)); }
+        void main() {
+          if (vSpot.y < vLevel) discard;
+          bool cap = vFace.y > .5;
+          vec3 color = mix(vec3(.045, .15, .33), vec3(.13, .33, .62), cap ? .52 : .12 + .88 * max(0., dot(vFace, light)));
+          float ink = max(lineAt(vRim.x, 1.), lineAt(vRim.y, 1.));
+          if (cap) {
+            float band = (vSpot.x + vSpot.z) / ${(small ? 0.62 : 0.4).toFixed(2)}, off = abs(fract(band + .5) - .5);
+            ink = max(ink, .42 * (1. - smoothstep(.2, 1.2, off / max(fwidth(band), .00001))));
+          } else {
+            color *= mix(.72, 1., clamp(vSpot.y / ${TALL.toFixed(1)}, 0., 1.));
+            ink = max(ink, max(lineAt(vTall - vSpot.y, 1.), .8 * lineAt(vSpot.y, 1.)));
+          }
+          color = mix(color, vec3(.92, .955, 1.), ink);
+          if (vLevel > -1.) color = mix(vec3(1., .8, .45), color, smoothstep(0., .1, vSpot.y - vLevel));
+          gl_FragColor = vec4(color, vUp);
+        }`,
+    });
+    const dark = new MeshDepthMaterial({ side: DoubleSide });
+    dark.customProgramCacheKey = () => "everyroom walls";
+    dark.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = `${RISE}\n${shader.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
+        vLevel = levelOf(); transformed.y = high * heightOf(); vUp = transformed.y;`);
+      shader.fragmentShader = `varying float vLevel, vUp;\n${shader.fragmentShader}`.replace("#include <clipping_planes_fragment>", "if (vUp < vLevel) discard;");
+    };
+    const mesh = new Mesh(shape, paint);
+    mesh.customDepthMaterial = dark;
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    return {
+      mesh,
+      set(rise, fill, top) { Object.assign(uniforms.rise, { value: rise }); uniforms.fill.value = fill; uniforms.top.value = top; },
+      aim(x, y, z) { const long = Math.hypot(x, y, z); uniforms.light.value = [x / long, y / long, z / long]; },
+      free() { shape.dispose(); paint.dispose(); dark.dispose(); },
     };
   }
 
@@ -213,9 +380,15 @@ export async function createModel(canvas) {
 
   return {
     /** facts and route come from plan.js. scenes are the 3D exports of this map. wide is how wide to draw the route. */
-    setMap(facts, route, scenes, wide) {
-      if (world) { scene.remove(world); looks.forEach((look) => look.free()); }
+    // It rests between looks, so that the pen keeps moving. `stop` says whether another map has been asked for.
+    async setMap(facts, route, scenes, wide, small, rest, stop) {
       const map = readMap(facts.map);
+      if (sparing !== small) {
+        sun.shadow.mapSize.setScalar(small ? 1536 : 2048);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+      }
+      sparing = small;
       /** The walk from the start to the nearest floor, from 0 to 1. Undefined if no floor is within `reach`. */
       const near = (x, y, reach, loose) => {
         const [i, j] = [Math.floor(x), Math.floor(y)];
@@ -227,18 +400,41 @@ export async function createModel(canvas) {
         if (best === undefined && loose) best = facts.most;
         return best === undefined ? undefined : best / facts.most;
       };
+      const made = [], shared = {}, makers = [...sheets.map((sheet) => () => tileLook(map, near, sheet)), ...scenes.map((places, i) => () => solidLook(map, near, places, LIGHTS[i], shared))];
+      for (const make of makers) {
+        made.push(make());
+        await rest();
+        if (stop()) return made.forEach((look) => look.free());
+      }
+      if (world) { scene.remove(world); looks.forEach((look) => look.free()); walls.free(); }
       world = new Group();
-      looks = [...sheets.map((sheet) => tileLook(map, near, sheet)), ...scenes.map((places) => solidLook(map, near, places))];
-      world.add(ribbon(route.runs, wide * 1.9, 0.075, NAVY), ribbon(route.runs, wide, 0.085, AMBER), ...looks.map((look) => look.group));
+      looks = made;
+      walls = wallsLook(map, near, small);
+      world.add(ribbon(route.runs, wide * 1.9, 0.075, NAVY), ribbon(route.runs, wide, 0.085, AMBER), walls.mesh, ...looks.map((look) => look.group));
       scene.add(world);
-      const size = Math.max(map.width, map.height);
-      paper.scale.set(map.width * 2, map.height * 2, 1);
+      const size = Math.hypot(map.width, map.height);
+      paper.scale.set(map.width * 2.4, map.height * 2.4, 1);
       paper.position.set(map.width / 2, -0.01, map.height / 2);
       sun.target.position.set(map.width / 2, 0, map.height / 2);
-      sun.position.set(map.width / 2 - size * 0.42, size * 0.95, map.height / 2 - size * 0.34);
+      middle = [map.width / 2, map.height / 2, size];
       const box = sun.shadow.camera;
-      [box.left, box.right, box.bottom, box.top, box.near, box.far] = [-size * 0.75, size * 0.75, -size * 0.75, size * 0.75, 1, size * 2.4];
+      [box.left, box.right, box.bottom, box.top, box.near, box.far] = [-size * 0.54, size * 0.54, -size * 0.54, size * 0.54, 1, size * 2.4];
       box.updateProjectionMatrix();
+    },
+
+    /** Draws each 3D look once where nobody sees it, one for each call, so that none stalls when its turn comes. */
+    async warm(view, place, ratio, rest) {
+      for (const each of [world, walls.mesh, paper, ...looks.map((look) => look.group)]) each.visible = true;
+      await renderer.compileAsync(scene, camera);
+      await rest();
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, 1, 1);
+      for (let i = 0; i < looks.length; i++) {
+        this.draw(view, place, ratio, i, looks[i].solid ? -1 : i, looks[i].solid ? 0.35 : 1);
+        await rest();
+      }
+      renderer.setScissorTest(false);
+      renderer.clear();
     },
 
     /** Draws look `to` coming in over look `from`, at `p` from 0 to 1. A look of -1 is the bare plan. */
@@ -246,12 +442,34 @@ export async function createModel(canvas) {
       renderer.setPixelRatio(ratio);
       const { x: w, y: h } = renderer.getSize({ x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; } });
       if (w !== width || h !== height) renderer.setSize(width, height, false);
+      const { rise, fill, turns } = stagesOf(from, to, p), solids = [from, to].filter(isSolid);
       looks.forEach((look, i) => {
-        look.group.visible = (i === to && p > 0) || (i === from && p < 1);
-        if (look.group.visible) look.set(p, i === from);
+        let on = (i === to && p > 0) || (i === from && p < 1);
+        if (on && look.solid) {
+          look.set(turns ? fill : p, turns || i === to ? 1 : -1);
+          if (turns && fill <= 0) on = false;
+        } else if (on) {
+          // Tiles make way for the walls before those rise, and come back once they are down.
+          look.set(!turns ? p : i === from ? clamp(p / 0.4) : clamp((p - 0.5) / 0.5), i === from);
+        }
+        look.group.visible = on;
       });
-      world.visible = looks.some((look) => look.group.visible);
-      paper.visible = looks.some((look) => look.solid && look.group.visible);
+      walls.mesh.visible = turns && rise > 0 && fill < 1;
+      world.visible = walls.mesh.visible || looks.some((look) => look.group.visible);
+      paper.visible = solids.length > 0;
+      if (solids.length) {
+        // The sun comes up as the walls do, and swings round from one kit to the next.
+        const [a, b] = [looks[solids[0]].light, looks[solids.at(-1)].light], k = smooth(p), up = smooth(turns ? Math.min(1, rise * 0.75 + fill * 0.25) : 1);
+        const mixed = (key) => a[key] + (b[key] - a[key]) * k, turn = ((mixed("from") - 46 * (1 - up)) * Math.PI) / 180, lift = ((12 + (mixed("up") - 12) * up) * Math.PI) / 180;
+        const [cx, cz, size] = middle, way = [Math.cos(turn) * Math.cos(lift), Math.sin(lift), Math.sin(turn) * Math.cos(lift)];
+        sun.position.set(cx + way[0] * size, way[1] * size, cz + way[2] * size);
+        sun.color.set(a.sun).lerp(tint.set(b.sun), k);
+        sky.color.set(a.sky).lerp(tint.set(b.sky), k);
+        sky.groundColor.set(a.ground).lerp(tint.set(b.ground), k);
+        sun.intensity = mixed("bright") * (0.55 + 0.45 * up);
+        sky.intensity = mixed("soft");
+        if (turns) { walls.set(rise, fill, looks[solids[0]].top); walls.aim(...way); }
+      }
       const { far, place: { s, x, y }, st, ct, sr, cr, mx, my } = view, near = far * 0.3, end = far * 2;
       const [kx, ky, cx, cy] = [(2 * s * far) / width, (2 * s * far) / height, (2 * (x - ox)) / width - 1, 1 - (2 * (y - oy)) / height];
       camera.projectionMatrix.set(kx, 0, -cx, 0, 0, ky, -cy, 0, 0, 0, (end + near) / (near - end), (2 * end * near) / (near - end), 0, 0, -1, 0);
@@ -261,6 +479,9 @@ export async function createModel(canvas) {
         -sr * ct, st, cr * ct, mx * sr * ct - my * cr * ct - far, 0, 0, 0, 1,
       );
       camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+      // On a phone the shadows move at half the rate of the rest. At the end of a change they are always drawn.
+      odd = !odd;
+      renderer.shadowMap.autoUpdate = !sparing || odd || p <= 0.02 || p >= 0.98;
       renderer.render(scene, camera);
     },
   };

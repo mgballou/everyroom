@@ -1,12 +1,13 @@
 // Serves out/hero-dist on all interfaces. Packs text as it goes out, and keeps the packed copy.
-//   node site-hero/serve.mjs [port]
+//   node site-hero/serve.mjs [port] [folder] [address to listen on]
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
-const DIST = resolve(dirname(fileURLToPath(import.meta.url)), "..", "out", "hero-dist"), PORT = +(process.argv[2] ?? 8788);
+const [, , PORT = "8788", folder, host] = process.argv;
+const DIST = resolve(folder ?? join(dirname(fileURLToPath(import.meta.url)), "..", "out", "hero-dist"));
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".png": "image/png",
   ".woff2": "font/woff2", ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
@@ -30,4 +31,4 @@ createServer((request, response) => {
   } catch {
     response.writeHead(404, { "content-type": "text/plain" }).end("Not found");
   }
-}).listen(PORT, "0.0.0.0", () => console.log(`http://localhost:${PORT}`));
+}).listen(+PORT, host ?? "0.0.0.0", () => console.log(`http://localhost:${PORT}`));

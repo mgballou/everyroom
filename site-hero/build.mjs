@@ -2,6 +2,7 @@
 // builder printed it beside the 3D scenes that export/ makes of it. It writes over its last output and deletes nothing.
 //
 //   node site-hero/build.mjs --modules <folder with three> --esbuild <path to esbuild> [--seeds <folder of maps>]
+//     [--out <folder>]
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -15,8 +16,9 @@ const HERE = dirname(fileURLToPath(import.meta.url)), TREE = resolve(HERE, "..")
 const { values: args } = parseArgs({ options: {
   modules: { type: "string" }, esbuild: { type: "string" },
   seeds: { type: "string", default: resolve(TREE, "..", "..", "site-seeds") },
+  out: { type: "string", default: join(TREE, "out", "hero-dist") },
 } });
-const DIST = join(TREE, "out", "hero-dist"), SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const DIST = args.out, SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 for (const folder of ["maps", "kit", "fonts"]) mkdirSync(join(DIST, folder), { recursive: true });
 
 // --- The headline, from the pen lines of Routed Gothic ---
@@ -59,15 +61,23 @@ const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
 
 // --- The 3D scenes: the exporter's own .glb of each mine, taken apart into pieces and places ---
 
-const KITS = join(TREE, "export", "kits"), SOLID = ["kaykit-dungeon", "kenney-space"], TILES = ["tiny-dungeon", "kenney-caves"];
+const KITS = join(TREE, "export", "kits"), SOLID = ["kaykit-dungeon", "kaykit-restaurant", "kenney-holiday"], TILES = ["tiny-dungeon", "kenney-caves"];
 const pieces = new Map(), pictures = new Map(), chunks = [];
-let length = 0;
+let length = 0, count = 0;
 const store = (array) => {
   const bytes = Buffer.from(array.buffer, array.byteOffset, array.byteLength), at = length;
   const pad = (4 - (bytes.length % 4)) % 4;
   chunks.push(bytes, Buffer.alloc(pad));
   length += bytes.length + pad;
   return [at, array.length];
+};
+
+/** Numbers squeezed into 16 bits (or 8, for the direction that a face looks), which is finer than a screen can show. */
+const squeeze = (array, wide) => {
+  const low = Array(wide).fill(Infinity), high = Array(wide).fill(-Infinity);
+  array.forEach((v, i) => { low[i % wide] = Math.min(low[i % wide], v); high[i % wide] = Math.max(high[i % wide], v); });
+  const step = low.map((v, i) => (high[i] - v) / 65535);
+  return [...store(Uint16Array.from(array, (v, i) => (step[i % wide] ? Math.round((v - low[i % wide]) / step[i % wide]) : 0))), low, step];
 };
 
 const times = (a, b) => { // 4 by 4 matrices, column by column
@@ -84,6 +94,11 @@ const matrixOf = ({ translation: [x, y, z] = [0, 0, 0], rotation: [a, b, c, w] =
 async function sceneOf(map, name) {
   const kit = JSON.parse(readFileSync(join(KITS, name, "kit.json"), "utf8"));
   const read = async (path) => new Uint8Array(readFileSync(join(KITS, name, path)));
+  // The kit's own lights, so that the page can paint their glow on the floor.
+  const lamps = new Set((kit.dressing?.on_walls?.parts ?? []).filter(({ file }) => /torch|lights/.test(file)).flatMap(({ file }) => {
+    const glb = readFileSync(join(KITS, name, file));
+    return JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12))).meshes.map((mesh) => mesh.name);
+  }));
   const { files: [{ bytes }] } = await exportMap({ map, kit, read, format: "glb" });
   const glb = Buffer.from(bytes), text = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + text));
   const data = glb.subarray(28 + text);
@@ -110,15 +125,14 @@ async function sceneOf(map, name) {
     const node = json.nodes[i], at = times(under, matrixOf(node));
     if (node.mesh !== undefined) {
       const mesh = json.meshes[node.mesh], key = `${name} ${mesh.name}`;
-      if (!pieces.has(key)) {
-        if (mesh.primitives.length !== 1) throw new Error(`${key} has more than one part.`);
-        const { attributes: a, indices, material } = mesh.primitives[0];
-        pieces.set(key, {
-          n: pieces.size, picture: picture(material), position: store(numbers(a.POSITION)), normal: store(numbers(a.NORMAL)),
-          uv: store(numbers(a.TEXCOORD_0)), index: store(Uint16Array.from(numbers(indices))),
-        });
-      }
-      places.push([pieces.get(key).n, group[0], ...at.filter((_, k) => k % 4 !== 3).map((v) => +v.toFixed(4))]);
+      if (!pieces.has(key)) pieces.set(key, mesh.primitives.map(({ attributes: a, indices, material }) => ({
+        n: count++, picture: picture(material), position: squeeze(numbers(a.POSITION), 3),
+        normal: store(Int8Array.from(numbers(a.NORMAL), (v) => Math.round(v * 127))),
+        uv: squeeze(numbers(a.TEXCOORD_0), 2), index: store(Uint16Array.from(numbers(indices))),
+        ...(lamps.has(mesh.name) && { lamp: true }),
+      })));
+      const place = [group[0], ...at.filter((_, k) => k % 4 !== 3).map((v) => +v.toFixed(3))];
+      for (const { n } of pieces.get(key)) places.push([n, ...place]);
     }
     for (const child of node.children ?? []) visit(child, at, group);
   };
@@ -140,7 +154,7 @@ for (const seed of SEEDS) {
     `farthest ${facts.farthest.steps} steps, ${scenes.map((scene) => scene.length).join(" and ")} pieces`);
 }
 writeFileSync(join(DIST, "kit", "pieces.bin"), Buffer.concat(chunks));
-writeFileSync(join(DIST, "kit", "pieces.json"), JSON.stringify([...pieces.values()]));
+writeFileSync(join(DIST, "kit", "pieces.json"), JSON.stringify([...pieces.values()].flat()));
 for (const { n, bytes } of pictures.values()) writeFileSync(join(DIST, "kit", `picture-${n}.png`), bytes);
 for (const name of TILES) {
   const kit = JSON.parse(readFileSync(join(KITS, name, "kit.json"), "utf8"));

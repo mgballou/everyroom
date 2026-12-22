@@ -15,19 +15,20 @@ export const WALL = 0.5, TALL = 2;
 /** The same small shake for the same place each time, so that a hand line doesn't crawl. */
 const shake = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
 
+/** Whether a side of the floor is the far end of a door that leads off the map. No line and no wall goes there. */
+export const isOpen = (map, [a, b], [c, d]) => map.doors.some((door) => {
+  if (door.leads_to !== null) return false;
+  const across = door.side === "north" || door.side === "south";
+  const end = { north: door.y, south: door.y + door.height, west: door.x, east: door.x + door.width }[door.side];
+  return across ? b === end && d === end && Math.min(a, c) === door.x && Math.max(a, c) === door.x + door.width
+    : a === end && c === end && Math.min(b, d) === door.y && Math.max(b, d) === door.y + door.height;
+});
+
 /** What to draw for a map. It is worked out once for each map and size of screen. */
 export function drawingOf(facts, route, small) {
   const { map, order } = facts, loops = loopsOf(map), walls = outside(loops, WALL);
-  // A way out of the map stays open: no line across the far end of its door.
-  const open = ([a, b], [c, d]) => map.doors.some((door) => {
-    if (door.leads_to !== null) return false;
-    const across = door.side === "north" || door.side === "south";
-    const end = { north: door.y, south: door.y + door.height, west: door.x, east: door.x + door.width }[door.side];
-    return across ? b === end && d === end && Math.min(a, c) === door.x && Math.max(a, c) === door.x + door.width
-      : a === end && c === end && Math.min(b, d) === door.y && Math.max(b, d) === door.y + door.height;
-  });
-  const edges = (list, inner) => list.flatMap((loop, n) => loop.map((to, i) => [loop.at(i - 1), to, open(loops[n].at(i - 1), loops[n][i])]))
-    .filter(([, , isOpen]) => !isOpen).map(([a, b]) => ({ a, b, inner, first: (Math.min(a[0], b[0]) / map.width + Math.min(a[1], b[1]) / map.height) / 2 }));
+  const edges = (list, inner) => list.flatMap((loop, n) => loop.map((to, i) => [loop.at(i - 1), to, isOpen(map, loops[n].at(i - 1), loops[n][i])]))
+    .filter(([, , open]) => !open).map(([a, b]) => ({ a, b, inner, first: (Math.min(a[0], b[0]) / map.width + Math.min(a[1], b[1]) / map.height) / 2 }));
   const tall = walls.flat().flatMap(([x, y]) => [[x, y, 0], [x, y, TALL]]);
   // Points every square along the walls, so that no box can slip between two corners.
   const along = walls.flatMap((loop) => loop.flatMap((to, i) => {
@@ -220,34 +221,52 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn)
   }
 }
 
-/** A line as a hand draws it: bent, and a little off. `t` is how much of it is drawn. */
-function handLine(pen, points, t, width, cased = true) {
-  const total = points.length - 1, last = total * t;
-  const trace = () => {
+/**
+ * A line as a hand draws it with a wet pen: it presses in, thins as it speeds up, and lets go at the end. `t` is how
+ * much of it is drawn. While it is being drawn, a bead of ink stands at its point.
+ */
+function handLine(pen, points, t, width, { cased = true, seed = 1, color = `rgb(${ink})` } = {}) {
+  const total = points.length - 1, last = total * t, count = Math.ceil(last);
+  if (count < 1) return;
+  const cut = (i) => { if (i <= last) return points[i]; const [a, b] = [points[i - 1], points[i]], k = last - i + 1; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; };
+  pen.lineCap = pen.lineJoin = "round";
+  if (cased) {
+    pen.strokeStyle = NAVY;
+    pen.lineWidth = width + casing;
     pen.beginPath();
     pen.moveTo(...points[0]);
-    for (let i = 1; i <= Math.ceil(last); i++) {
-      const [a, b] = [points[i - 1], points[i]], k = Math.min(1, last - i + 1);
-      pen.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k);
-    }
+    for (let i = 1; i <= count; i++) pen.lineTo(...cut(i));
     pen.stroke();
-  };
-  pen.lineCap = pen.lineJoin = "round";
-  if (cased) { pen.strokeStyle = NAVY; pen.lineWidth = width + casing; trace(); }
-  pen.strokeStyle = `rgb(${ink})`;
-  pen.lineWidth = width;
-  trace();
+  }
+  pen.strokeStyle = pen.fillStyle = color;
+  for (let i = 1; i <= count; i++) {
+    const k = i / total, press = 0.72 + 0.42 * Math.sin(Math.PI * Math.min(1, k * 1.15 + 0.12)) + 0.16 * shake(seed * 13 + i);
+    pen.lineWidth = Math.max(0.8, width * press);
+    line(pen, points[i - 1], cut(i));
+  }
+  if (t < 1) { pen.beginPath(); pen.arc(...cut(count), width * 1.05, 0, 7); pen.fill(); }
 }
 
+/** Points along a line from a to b, a little off, with a bend. */
+const wobble = (a, b, { bend = 0, rough = 1, seed = 1, n = 16 } = {}) => {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]], long = Math.hypot(dx, dy) || 1;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const k = i / n, off = bend * long * 4 * k * (1 - k) + shake(seed * 31 + i) * rough;
+    return [a[0] + dx * k - (dy / long) * off, a[1] + dy * k + (dx / long) * off];
+  });
+};
+
 /**
- * front: how far along the way the line has come. tipped: 0 flat, 1 tipped. art: how much of the map is filled.
- * pointers: { from, to, bend, t, ring } for each note, in pixels but for `ring`, a box of the map to draw round.
+ * front: how far along the way the line has come. ticked(at): how much of the tick is drawn for a room that lies `at`
+ * along it. hidden: how far the 3D scene has taken the way over. art: how much of the map is filled. way: how strong the
+ * way is. asking: the way to the square that a finger asks for.
+ * pointers: for each note { from, to, bend, drawn, ink, marks, loop, looped }, in pixels but for `loop`, which is on the map.
  */
-export function drawInk(pen, ratio, width, height, view, route, plan, { front, hidden, art, pale }, pointers) {
+export function drawInk(pen, ratio, width, height, view, route, plan, { front, ticked, hidden, art, pale, way: strong, asking }, pointers) {
   ink = `255, ${194 + 47 * pale}, ${77 + 124 * pale}`;
   casing = 3 + 1.5 * pale;
   clear(pen, ratio, width, height);
-  const { at, place: { s } } = view;
+  const { at, place: { s } } = view, way = strong * (1 - 0.6 * asking.ink);
   pen.lineCap = pen.lineJoin = "round";
 
   // The way. Where the map is tipped, the 3D scene draws the parts in sight, and this draws the hidden ones, dashed.
@@ -261,14 +280,14 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
     pen.stroke();
   };
   if (hidden < 1) {
-    pen.globalAlpha = 1 - hidden;
+    pen.globalAlpha = (1 - hidden) * way;
     if (art > 0) { pen.strokeStyle = NAVY; pen.lineWidth = wide + casing; runs(); }
     pen.strokeStyle = `rgb(${ink})`;
     pen.lineWidth = wide;
     runs();
   }
   if (hidden > 0) {
-    pen.globalAlpha = hidden * 0.75;
+    pen.globalAlpha = hidden * 0.75 * way;
     pen.setLineDash([wide * 1.4, wide * 2]);
     pen.strokeStyle = `rgb(${ink})`;
     pen.lineWidth = Math.max(1.4, wide * 0.6);
@@ -278,7 +297,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
   pen.globalAlpha = 1;
 
   // The point of the pencil, wherever a way is still being drawn.
-  if (front < route.length) for (const { from, to, at: begin } of route.runs) {
+  if (front < route.length && strong === 1) for (const { from, to, at: begin } of route.runs) {
     const long = Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]), k = (front - begin) / long;
     if (k <= 0 || k >= 1) continue;
     const [x, y] = at(from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k);
@@ -292,7 +311,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
   const first = route.ends.get(plan.order[0].room.id);
   const [sx, sy] = at(...first.point);
   pen.fillStyle = NAVY;
-  if (front > 0) {
+  if (front > 0 || strong < 1 || asking.ink > 0) {
     // Once there is art, a ring, so that the hero who stands there shows.
     const wideRing = wide * (1.9 + 1.3 * art);
     if (art > 0) for (const [color, width] of [[NAVY, wide + casing], [`rgb(${ink})`, wide * 0.9]]) {
@@ -306,37 +325,71 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
     }
   }
   const unit = tickSize(plan.small, s);
+  pen.globalAlpha = strong;
   for (const [n, { room }] of plan.order.entries()) {
-    const end = route.ends.get(room.id), late = clamp((front - end.at) / 3.2 + (front >= route.length ? 1 : 0));
-    if (n === 0 || late <= 0) continue;
+    const end = route.ends.get(room.id), drawn = ticked(end.at);
+    if (n === 0 || drawn <= 0) continue;
     const [x, y] = at(end.point[0], end.point[1]), a = shake(room.id) * 0.14, z = unit * (1 + shake(room.id + 9) * 0.12);
     const spin = ([u, v]) => [x + unit * TICK.over + (u * Math.cos(a) - v * Math.sin(a)) * z, y - unit * TICK.up + (u * Math.sin(a) + v * Math.cos(a)) * z];
-    handLine(pen, [[-0.55, -0.05], [-0.32, 0.22], [-0.1, 0.55], [0.12, 0.05], [0.5, -0.62], [0.98, -1.25]].map(spin), smooth(late), Math.max(2, unit * 0.24));
+    handLine(pen, [[-0.55, -0.05], [-0.32, 0.22], [-0.1, 0.55], [0.12, 0.05], [0.5, -0.62], [0.98, -1.25]].map(spin), smooth(drawn), Math.max(2, unit * 0.25), { seed: room.id });
   }
 
-  // From each note to the thing it names.
-  for (const { from, to, bend, t, ring, n, ink } of pointers) {
-    if (t <= 0) continue;
-    pen.globalAlpha = ink;
-    const drawn = clamp(ring ? t * 2 - 1 : t * 1.25), points = [];
-    const [dx, dy] = [to[0] - from[0], to[1] - from[1]], long = Math.hypot(dx, dy), [nx, ny] = [-dy / long, dx / long];
-    for (let i = 0; i <= 18; i++) {
-      const k = i / 18, off = bend * long * 4 * k * (1 - k) + shake(n * 31 + i) * 0.45;
-      points.push([from[0] + dx * k + nx * off, from[1] + dy * k + ny * off]);
-    }
-    handLine(pen, points, drawn, 1.7);
-    if (!ring && t > 0.8) {
-      const [p, q] = [points[15], points[18]], way = Math.atan2(q[1] - p[1], q[0] - p[0]), k = (t - 0.8) * 5;
-      for (const turn of [2.6, -2.75]) handLine(pen, [q, [q[0] + Math.cos(way + turn) * 11 * k, q[1] + Math.sin(way + turn) * 11 * k]], 1, 1.7, false);
-    }
-    pen.globalAlpha = 1;
-    if (ring) {
-      const [cx, cy, rx, ry] = [ring.x + ring.width / 2, ring.y + ring.height / 2, ring.width / 2 + 0.85, ring.height / 2 + 0.75], loop = [];
-      for (let i = 0; i <= 46; i++) {
-        const turn = ring.turn + (i / 46) * Math.PI * 2.28, grow = 0.94 + (i / 46) * 0.13 + shake(n * 7 + i) * 0.012;
-        loop.push(at(cx + Math.cos(turn) * rx * grow, cy + Math.sin(turn) * ry * grow));
+  // The way that a finger asks for, over all else but the notes.
+  if (asking.way && asking.ink > 0) {
+    pen.globalAlpha = asking.ink;
+    const { points } = asking.way, trace = () => {
+      let left = asking.drawn;
+      pen.beginPath();
+      pen.moveTo(...at(...points[0]));
+      for (let i = 1; i < points.length && left > 0; i++) {
+        const [a, b] = [points[i - 1], points[i]], long = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.min(1, left / long);
+        tip = at(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k);
+        pen.lineTo(...tip);
+        left -= long;
       }
-      handLine(pen, loop, smooth(clamp(t * 2)), 1.7);
+      pen.stroke();
+    };
+    let tip = at(...points[0]);
+    const thick = Math.max(3, s * 0.24);
+    pen.lineCap = pen.lineJoin = "round";
+    pen.strokeStyle = "rgba(6, 20, 46, .9)"; pen.lineWidth = thick + 4.5; trace();
+    pen.strokeStyle = "#fff6e0"; pen.lineWidth = thick; trace();
+    for (const [color, wide] of [["rgba(6, 20, 46, .9)", 1.75], ["#ffc24d", 1.3], ["#fff6e0", 0.6]]) { pen.fillStyle = color; pen.beginPath(); pen.arc(...tip, thick * wide, 0, 7); pen.fill(); }
+  }
+
+  // From each note to the thing it names, the loop round that thing, and what is crossed out or underlined.
+  const thin = plan.small ? 1.7 : Math.max(2, width / 700);
+  for (const { from, to, bend, drawn, looped, loop, marks, n, ink: strength } of pointers) {
+    if (strength <= 0) continue;
+    pen.globalAlpha = strength;
+    if (loop) {
+      // Round once and well past, not closing on itself: nobody draws a true ring.
+      const turns = loop.round ? 2.12 : 1.9, n0 = Math.round(turns * 26), points = [];
+      for (let i = 0; i <= n0; i++) {
+        const k = i / n0, turn = loop.turn + k * Math.PI * 2 * turns, grow = 0.93 + 0.17 * k + 0.05 * Math.sin(turn * 1.5 + n) + shake(n * 7 + i) * 0.008;
+        points.push(at(loop.cx + Math.cos(turn) * loop.rx * grow, loop.cy + Math.sin(turn + 0.12) * loop.ry * grow));
+      }
+      handLine(pen, points, smooth(looped), thin, { seed: n });
+    }
+    if (drawn > 0) {
+      const points = wobble(from, to, { bend, rough: 0.6, seed: n, n: 18 });
+      handLine(pen, points, loop ? drawn : clamp(drawn * 1.3), thin, { seed: n + 4 });
+      if (!loop && drawn > 0.75) {
+        const [p, q] = [points[14], points[18]], turned = Math.atan2(q[1] - p[1], q[0] - p[0]), k = (drawn - 0.75) * 4 * (plan.small ? 9 : 14);
+        for (const [turn, m] of [[2.55, 1], [-2.75, 1.25]]) handLine(pen, wobble(q, [q[0] + Math.cos(turned + turn) * k * m, q[1] + Math.sin(turned + turn) * k * m], { rough: 0.3, seed: n, n: 4 }), 1, thin, { cased: false });
+      }
+    }
+    for (const { mark, t, at: on, wide } of marks) {
+      if (t <= 0) continue;
+      const past = Math.min(0.3, 26 / wide), rough = plan.small ? 0.5 : 0.9;
+      // Two quick passes through a wrong thought. One long line under the right one, back again, and past the end.
+      const strokes = mark === "cross" ? [[[-0.04, 0.62], [1.05, 0.4], 0.03], [[1.03, 0.66], [0.0, 0.42], -0.02]]
+        : [[[-0.03, 1.0], [1 + past, 0.9], -0.018], [[1 + past, 0.91], [0.2, 1.07], 0.012], [[0.2, 1.07], [0.78, 1.05], 0.01]];
+      strokes.forEach(([a, b, bow], i) => {
+        const mine = clamp(t * strokes.length - i);
+        if (mine > 0) handLine(pen, wobble(on(...a), on(...b), { bend: bow, rough, seed: n * 5 + i, n: 14 }), mine, thin * (mark === "cross" ? 1.05 : 1.15), { seed: n + i, cased: false });
+      });
     }
   }
+  pen.globalAlpha = 1;
 }

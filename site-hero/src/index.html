@@ -41,15 +41,15 @@
     <p class="rule-title">Same map. Any kit. <b>2D or 3D.</b></p>
     <div class="stops">
       <div class="group plan"><button data-look="-1" aria-pressed="true">Plan</button></div>
-      <div class="group"><span class="kind">2D tiles</span><button data-look="0" aria-pressed="false">Tiny Dungeon</button><button data-look="1" aria-pressed="false">Caves</button></div>
-      <div class="group"><span class="kind">3D pieces</span><button data-look="2" aria-pressed="false"><span class="more">KayKit </span>Dungeon</button><button data-look="3" aria-pressed="false">Space station</button></div>
+      <div class="group"><span class="kind">2D tiles</span><button data-look="0" aria-pressed="false">Tiny<span class="more"> Dungeon</span></button><button data-look="1" aria-pressed="false">Caves</button></div>
+      <div class="group"><span class="kind">3D pieces</span><button data-look="2" aria-pressed="false"><span class="more">KayKit </span>Dungeon</button><button data-look="3" aria-pressed="false">Restaurant</button><button data-look="4" aria-pressed="false">Holiday</button></div>
       <i class="mark" id="mark" aria-hidden="true"></i>
     </div>
     <button class="hold" id="hold" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
   </section>
 
   <div class="say">
-    <p>Dungeon generators fail rarely, so testing misses it: one seed ships with a room nobody can reach. Everyroom checks each map before you get it, and the checker is proved in <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic&rsquo;s new language for code with proofs.</p>
+    <p>Testing can miss the one map with a room nobody can reach. Everyroom checks each map before you get it, and the checker is proved in <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic&rsquo;s language for code with proofs.</p>
     <div class="acts">
       <button class="act main" id="next">Try a map</button>
       <a class="act" href="https://github.com/mgballou/everyroom">See the code</a>
@@ -59,8 +59,8 @@
   <dl class="block" id="block">
     <div class="reached"><dt>Rooms reached</dt><dd><b id="count">0</b> of <span id="rooms">8</span></dd></div>
     <div><dt>Drawing</dt><dd><span id="title">Mine, seed 7</span><br><span id="size">45 × 41 squares</span></dd></div>
-    <div class="wide"><dt>Checked by</dt><dd>Map checker, proved in Rattle</dd></div>
-    <div class="wide"><dt>Not covered by the proof</dt><dd>Art, exporters and this page</dd></div>
+    <div class="wide"><dt>Proved</dt><dd>The map checker</dd></div>
+    <div class="wide"><dt>Not proved</dt><dd>Art, exporters, site</dd></div>
     <div class="wide art"><dt>Art</dt><dd>Kenney and KayKit, all CC0</dd></div>
   </dl>
 </main>
