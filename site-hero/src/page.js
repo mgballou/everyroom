@@ -29,7 +29,7 @@ function withoutLast(json) {
 const roundRoom = ({ x, y, width, height }) => ({ cx: x + width / 2, cy: y + height / 2, rx: width * 0.66, ry: height * 0.68 });
 const PLANS = {
   // A room that lost its only hallway.
-  lost: { map: "mine-1", cut: true, marks: ({ map }) => [{ loop: roundRoom(map.rooms.find((room) => room.id === 7)), n: 3 }] },
+  lost: { map: "mine-1", cut: true, marks: ({ map }) => [{ loop: roundRoom(map.rooms.find((room) => room.id === 7)), n: 3 }], points: [{ from: [11.2, 25.6], to: [14.8, 28.4], bend: -0.2, n: 8 }] },
   // The start that lost its only hallway.
   stuck: { map: "mine-4", cut: true, marks: (_, gone) => gone.parts.map(({ x, y, width, height }) => ({ loop: { cx: x + width / 2, cy: y + height / 2, rx: 3, ry: height / 2 + 0.2 }, n: 5 })) },
   made: { map: "dungeon-1" },
@@ -38,7 +38,7 @@ const PLANS = {
 const DRAW = 2.2, WALKED = 2.4, MARK = 0.9;
 
 async function planOf(figure) {
-  const { map, cut, marks, plain } = PLANS[figure.dataset.plan], canvas = figure.querySelector("canvas"), pen = canvas.getContext("2d");
+  const { map, cut, marks, plain, points = [] } = PLANS[figure.dataset.plan], canvas = figure.querySelector("canvas"), pen = canvas.getContext("2d");
   const made = cut ? withoutLast(await jsonOf(`maps/${map}.json`)) : { json: await jsonOf(`maps/${map}.json`) };
   const facts = factsOf(made.json), route = routeOf(facts), door = facts.map.doors.find((each) => each.leads_to === null && each.room === facts.map.start);
   const loops = marks?.(facts, made.gone) ?? [], hands = [...figure.querySelectorAll(".hand")];
@@ -90,7 +90,8 @@ async function planOf(figure) {
         pen.stroke();
       }
       drawInk(pen, ratio, width, height, view, route, { ...plan, clear: true }, { front: walk > 0 ? Math.max(0.01, front) : 0, ticked: (at) => clamp((front - at) / 3 + (walk === 1 ? 1 : 0)), hidden: 0, art: 0, pale: 0, way: 1, asking: { ink: 0 } },
-        loops.map(({ loop, n }) => ({ loop: { ...loop, turn: -2.4 }, looped: marked, held: 1, ink: 0, n, marks: [], drawn: 0 })));
+        [...loops.map(({ loop, n }) => ({ loop: { ...loop, turn: -2.4 }, looped: marked, held: 1, ink: 0, n, marks: [], drawn: 0 })),
+          ...points.map(({ from, to, bend, n }) => ({ from: view.at(...from), to: view.at(...to), bend, n, ink: 1, held: 0, marks: [], drawn: clamp((t - DRAW - WALKED - 1.1) / 0.6) }))]);
     }
     pen.restore();
     for (const [i, hand] of hands.entries()) hand.style.opacity = clamp((t - DRAW - (route.length ? WALKED : 0.5) - 0.5 - i * 0.4) * 3);
@@ -173,13 +174,13 @@ once($("crowd"), "700px", async () => {
 
 /** For each line: what it means, whether the proof covers it, and what to light. */
 const MEANS = {
-  path: ["five rooms from the start to the boss", true], sides: ["four more rooms off that path, with the items", true],
+  path: ["five rooms from the start to the boss", "proved: 5 and 4 make 9 rooms"], sides: ["four more rooms off that path, with the items", "proved: 5 and 4 make 9 rooms"],
   room_width: ["each room is 7 to 11 squares wide", false], room_height: ["and 7 to 9 high", false],
-  hallway: ["hallways are 1 square wide", false], gap: ["3 to 5 squares from one room to the next", false],
+  hallway: ["hallways are 1 square wide", false], gap: ["3 to 5 squares from one room to the next", "not proved"],
   wall: ["no wall thinner than 2 squares across, 3 down", true], loops: ["two more hallways, so that there is a way round", false],
-  corners: ["15 rooms of 100 lose a corner. Here, none did", false], heading: ["the path goes north", false],
+  corners: ["15 rooms of 100 lose a corner. Here, none did", "not proved"], heading: ["the path goes north", "not proved"],
   join: ["hallways join the rooms, not doors", true], ending: ["the last room holds the boss", true],
-  most_product: ["how large the map may be", true], seed: ["another number gives another map", false],
+  most_product: ["how large the map may be", true], seed: ["another number gives another map", "not proved"],
 };
 
 function tellOrder({ facts: { map } }) {
@@ -198,7 +199,7 @@ function tellOrder({ facts: { map } }) {
     const key = button.dataset.key, [say, proved] = MEANS[key];
     for (const line of lines) line.setAttribute("aria-pressed", String(line === button));
     lit.innerHTML = PARTS[key];
-    means.innerHTML = `${say} <span>${proved ? "proved" : "tested, not proved"}</span>`;
+    means.innerHTML = `${say} <span>${proved === true ? "proved" : proved || "tested, not proved"}</span>`;
   };
   for (const line of lines) for (const name of ["click", "pointerenter", "focus"]) line.addEventListener(name, () => show(line));
   show(lines[0]);

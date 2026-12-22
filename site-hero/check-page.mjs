@@ -1,0 +1,74 @@
+// Checks how the page below the first screen behaves, in Chromium, as someone scrolls down it on a real clock.
+//   node site-hero/check-page.mjs --playwright <playwright-core/index.mjs> --url <page> [--size 390x760]
+import { parseArgs } from "node:util";
+const { values: args } = parseArgs({ options: { playwright: { type: "string" }, url: { type: "string" }, size: { type: "string", default: "390x760" } } });
+const [width, height] = args.size.split("x").map(Number), { chromium } = await import(args.playwright), browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 860 }), sent = [];
+let faults = 0;
+const check = (good, what) => { if (!good) faults++; console.log(`${good ? "ok  " : "BAD "} ${what}`); };
+page.on("pageerror", (error) => check(false, `page error: ${error.message}`));
+page.on("response", async (answer) => { const size = await answer.request().sizes().catch(() => undefined); sent.push([new URL(answer.url()).pathname, size?.responseBodySize ?? 0, answer.status()]); });
+await page.addInitScript(() => {
+  globalThis.shifts = []; globalThis.frames = 0;
+  new PerformanceObserver((list) => { for (const each of list.getEntries()) if (each.value > 0.002) shifts.push([+each.value.toFixed(4), each.sources?.map(({ node }) => node?.id || node?.className?.baseVal || node?.className || node?.nodeName).join()]); }).observe({ type: "layout-shift", buffered: true });
+  const real = requestAnimationFrame.bind(window);
+  globalThis.requestAnimationFrame = (then) => { frames++; return real(then); };
+});
+const weight = (from = 0) => (sent.slice(from).reduce((sum, [, size]) => sum + size, 0) / 1e6).toFixed(2);
+await page.goto(args.url);
+await page.waitForFunction(() => globalThis.hero?.state.ready || document.querySelector(".flat"), null, { timeout: 45000, polling: 300 });
+await page.waitForTimeout(800);
+check(!sent.some(([path]) => path.includes("/media/")), `the first screen loads no film (${weight()} MB so far)`);
+const first = sent.length, playing = () => page.evaluate(() => [...document.querySelectorAll("video")].map((video) => !video.paused));
+const to = async (selector, up = 0.12) => {
+  const goal = await page.evaluate(([selector, up]) => document.querySelector(selector).getBoundingClientRect().top + scrollY - innerHeight * up, [selector, up]);
+  for (let y = await page.evaluate(() => scrollY); y < goal; y += height * 0.3) { await page.evaluate((y) => scrollTo(0, y), Math.min(goal, y + height * 0.3)); await page.waitForTimeout(110); }
+};
+await to("#proof h2");
+await page.waitForTimeout(9500);
+await page.evaluate(() => { frames = 0; });
+await page.waitForTimeout(1500);
+check(await page.evaluate(() => frames) < 4, `at rest the page asks for no frames (${await page.evaluate(() => frames)} in 1.5 s)`);
+await to(`[data-film="one-walk"]`);
+await page.waitForTimeout(2500);
+check(String(await playing()) === "true,false", `only the film in sight plays (${await playing()})`);
+const step = await page.evaluate(async () => {
+  const { one_walk: { kits, seconds } } = await (await fetch("media/kits.json")).json(), video = document.querySelector("video"), bad = [], seen = new Set();
+  // Every kit, by its button, and then the middle of each fade.
+  const buttons = [...document.querySelectorAll("#kitlist button")];
+  for (const [i, kit] of kits.entries()) {
+    buttons[i].click();
+    await new Promise((done) => setTimeout(done, 450));
+    const t = video.currentTime, on = kits.findIndex(({ fade_out_middle }) => t < fade_out_middle), pressed = buttons.findIndex((each) => each.getAttribute("aria-pressed") === "true");
+    const strong = [...document.querySelectorAll("#now span")].findIndex((each) => +each.style.opacity > 0.5);
+    seen.add(strong);
+    if (pressed !== i || strong !== i || on !== i) bad.push([kit.id, t, pressed, strong]);
+  }
+  return { bad, seen: seen.size };
+});
+check(step.bad.length === 0 && step.seen === 6, `each kit's button shows its part of the film and its name ${JSON.stringify(step.bad)}`);
+await page.locator(".film .hold").first().click();
+await page.waitForTimeout(300);
+check(String(await playing()) === "false,false", "its pause button stops it");
+await page.locator(".film .hold").first().click();
+await to(`[data-film="2d-and-3d"]`);
+await page.waitForTimeout(1200);
+check((await playing())[1], `the second film plays in sight (${await playing()})`);
+await to("#get h2", 0.05);
+await page.waitForTimeout(900);
+check(!(await playing())[0], `a film out of sight stops (${await playing()})`);
+await page.evaluate(() => scrollTo(0, 1e6));
+await page.waitForTimeout(1500);
+const end = await page.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, front: lower.front, all: document.querySelectorAll("h2.reached").length, heads: document.querySelectorAll("h2").length, end: document.querySelector(".branch:last-of-type") !== null, shifts,
+  small: [...document.querySelectorAll(".page a, .page button")].filter((each) => each.offsetWidth && each.offsetHeight < 30 && !each.closest("dl, p")).map((each) => each.textContent) }));
+check(end.wide <= 0, `nothing hangs over the side (${end.wide})`);
+check(end.all === end.heads, `the way reaches every heading (${end.all} of ${end.heads})`);
+check(end.shifts.reduce((sum, [value]) => sum + value, 0) < 0.05, `little moves as it loads: ${JSON.stringify(end.shifts)}`);
+check(end.small.length === 0, `every button is tall enough ${JSON.stringify(end.small)}`);
+const missing = sent.filter(([, , status]) => status >= 400);
+check(missing.length === 0, `every file is there ${JSON.stringify(missing)}`);
+console.log(`weight: ${weight()} MB in all. First screen ${(sent.slice(0, first).reduce((sum, [, size]) => sum + size, 0) / 1e6).toFixed(2)} MB. Films ${(sent.filter(([path]) => path.endsWith(".mp4")).reduce((sum, [, size]) => sum + size, 0) / 1e6).toFixed(2)} MB.`);
+for (const [path, size] of sent.sort((a, b) => b[1] - a[1]).slice(0, 7)) console.log(`   ${(size / 1000).toFixed(0).padStart(6)} KB ${path}`);
+console.log(`${faults} faults`);
+await browser.close();
+process.exit(faults ? 1 : 0);

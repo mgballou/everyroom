@@ -20,6 +20,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 canvas { position: absolute; left: 0; top: 0; z-index: -1; }
 #paper { z-index: -3; }
 #model { z-index: -2; }
+#model:not([style]) { display: none; }
 #ink { pointer-events: none; }
 
 header { display: flex; justify-content: space-between; align-items: center; height: 52px; font-size: 14px; letter-spacing: .04em; }
