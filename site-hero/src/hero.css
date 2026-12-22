@@ -95,11 +95,17 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .stage { flex: none; margin: 16px calc(var(--edge) * -1) 5px; height: clamp(310px, calc(100svh - 390px), 460px); }
   .rule { margin-bottom: 23px; }
   .rule-title { font-size: 21.5px; line-height: 1.35; }
-  .stops { justify-content: space-between; }
+  /* The kits are wider than the page, so that each has room. The row swipes, with its ruler and its pointer. */
+  .row { display: flex; margin: 0 calc(var(--edge) * -1) -14px; padding: 0 0 14px var(--edge); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .row::-webkit-scrollbar { display: none; }
+  .row::after { content: ""; flex: 0 0 var(--edge); }
+  .row.on { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 64px), transparent); }
+  .row.back { -webkit-mask-image: linear-gradient(90deg, transparent, #000 64px); mask-image: linear-gradient(90deg, transparent, #000 64px); }
+  .row.on.back { -webkit-mask-image: linear-gradient(90deg, transparent, #000 64px calc(100% - 64px), transparent); mask-image: linear-gradient(90deg, transparent, #000 64px calc(100% - 64px), transparent); }
+  .stops { flex: 1 0 auto; justify-content: space-between; }
   .more { display: none; }
-  .kind { left: 5px; }
-  .group button { padding: 0 3.2px 8px; font-size: 13.6px; min-width: 34px; text-align: left; }
-  .group button:last-child { padding-right: 4px; }
+  .kind { left: 13px; }
+  .group button { padding: 0 13px 8px; font-size: 15px; min-width: 44px; text-align: left; }
   .hold { position: absolute; right: -12px; top: -10px; }
   .say { display: flex; flex-direction: column-reverse; gap: 22px; }
   .acts .act { flex: 1; padding: 0 10px; }
@@ -108,13 +114,13 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .flat .acts { margin-top: 26px; }
 }
 @media (max-width: 379px) {
-  .group button { padding: 0 3px 8px; font-size: 12.7px; min-width: 32px; }
   .kicker { font-size: 13px; }
   .rule-title { font-size: 19px; }
 }
 
 /* The laptop: the words down the left side, and the map to their right over one row, the ruler and the title block. */
 @media (min-width: 860px) {
+  .row { display: contents; }
   .sheet { --edge: clamp(36px, 3.4vw, 72px); --big: clamp(60px, min(6.1vw, 10.4vh), 122px); --foot: 44px;
     --block: clamp(322px, 25vw, 500px); --gap: 32px; --col: calc(100vw - 2 * var(--edge) - var(--block) - 2 * var(--gap) - var(--ruler)); --ruler: clamp(540px, 41vw, 800px);
     height: max(100vh, 640px); min-height: 0; padding-top: 14px; padding-bottom: var(--foot); }
@@ -149,6 +155,20 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .block .art { grid-column: 1 / -1; display: flex; gap: .7em; align-items: baseline; }
   .block dt { font-size: clamp(16px, 1.1vw, 21px); }
   .note { font-size: clamp(31px, 2.55vw, 49px); }
+}
+/* Wide enough for the ruler and the block side by side: the ruler starts at the left margin, under the words. */
+@media (min-width: 1240px) {
+  .sheet { --row: clamp(119px, 7vw, 134px); padding-bottom: calc(var(--foot) + 11px + var(--row) + 20px); }
+  .words { flex: 1 0 auto; }
+  .say { flex: 2.6 0 auto; width: fit-content; margin-top: clamp(16px, 2.8vh, 30px); }
+  .say p { width: 23.6em; margin: 0 0 clamp(18px, 2.8vh, 30px); font-size: calc(6px + 1vw); line-height: 1.46; }
+  .acts { align-self: flex-start; }
+  .rule { left: var(--edge); width: auto; }
+  /* The names stand evenly along it: the spare width is shared between them, whichever group they are in. */
+  .group { flex: 1 0 auto; }
+  .group + .group { flex-grow: 2; }
+  .sheet .group button { margin-right: auto; }
+  .sheet .group:last-of-type button:last-child { margin-right: 0; }
 }
 /* Too narrow for the ruler and the block side by side: the block is one low strip along the foot. */
 @media (min-width: 860px) and (max-width: 1239px) {

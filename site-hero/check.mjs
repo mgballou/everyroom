@@ -29,17 +29,28 @@ for (const name of args.sizes.split(",")) for (const mine of args.mines.split(",
     const out = { block: 1e9, blockAt: "", over: [], notes: [], bad: [], loops: [], laidIn: hero.state.laidIn }, sheet = document.getElementById("sheet"), model = document.getElementById("model");
     const [sw, sh] = [sheet.clientWidth, sheet.clientHeight], phone = innerWidth < 860;
     const rect = (e) => { const { left, top, right, bottom } = e.getBoundingClientRect(); return { left, top, right, bottom }; };
-    const block = rect(document.getElementById("block")), words = [...document.querySelectorAll(".kicker, .words .pen, .say p, .acts, .rule-title, .stops")].map((e) => [e.className?.baseVal ?? (e.className || "p"), rect(e)]);
+    const block = rect(document.getElementById("block")), words = [...document.querySelectorAll(".kicker, .words .pen, .say p, .acts, .rule-title, .stops")].map((e) => {
+      if (e.tagName !== "P" || e.className) return [e.className?.baseVal ?? e.className, rect(e)];
+      // The paragraph's lines end short of its box. What counts is its words, with a little air.
+      const r = document.createRange(); r.selectNodeContents(e);
+      const { left, top, right, bottom } = r.getBoundingClientRect();
+      return ["the paragraph", { left, top, right: right + 8, bottom }];
+    });
     const small = Object.assign(document.createElement("canvas"), { width: Math.ceil(sw / 2), height: Math.ceil(sh / 2) }), pen = small.getContext("2d", { willReadFrequently: true });
     const box = rect(model), stops = document.querySelector('.stops').getBoundingClientRect(), last = document.querySelector('.group:last-of-type button:last-child').getBoundingClientRect();
     const l3 = document.querySelector(".l3").getBoundingClientRect(), under = document.querySelector(".scrawl").getBoundingClientRect();
     if (under.top < l3.top + l3.height * 0.7) out.bad.push("the underline strikes through the headline");
+    const names = [...document.querySelectorAll("[data-look]")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return { words: r.getBoundingClientRect(), box: e.getBoundingClientRect() }; });
+    names.slice(1).forEach(({ words: b }, i) => { const gap = b.left - names[i].words.right; if (gap < (phone ? 20 : 10)) out.bad.push(`two kit names are ${gap.toFixed(0)}px apart`); });
+    if (phone && names.some(({ box: b }, i) => b.height < 44 || (i && b.width < 44))) out.bad.push("a kit's button is too small to tap");
+    const say = document.querySelector(".say p"), under3 = say.getBoundingClientRect().top - l3.bottom, tall = say.offsetHeight / parseFloat(getComputedStyle(say).lineHeight);
+    if (innerWidth >= 1240 && (under3 > 40 || tall > 4.2)) out.bad.push(`the paragraph has ${tall.toFixed(1)} lines, ${under3.toFixed(0)}px under the headline`);
     if (last.right > stops.right + 1) out.bad.push(`the kit names run ${(last.right - stops.right).toFixed(0)}px past the ruler`);
     for (const [t, lean] of moments) {
       hero.at(t, undefined, lean);
       pen.clearRect(0, 0, small.width, small.height);
       pen.drawImage(model, box.left / 2, box.top / 2, (box.right - box.left) / 2, (box.bottom - box.top) / 2);
-      const { data } = pen.getImageData(0, 0, small.width, small.height), what = `${t.toFixed(1)}s${lean ? ` turned ${lean}` : ""}`, hit = {};
+      const { data } = pen.getImageData(0, 0, small.width, small.height), tiles = [0, 1].includes(hero.state.shown) && (t - 7.7) % 3.4 > 3, what = `${t.toFixed(1)}s${lean ? ` turned ${lean}` : ""}`, hit = {};
       let near = 1e9;
       for (let y = 0; y < small.height; y++) for (let x = 0; x < small.width; x++) if (data[(y * small.width + x) * 4 + 3] > 24) {
         const [px, py] = [x * 2 + 1, y * 2 + 1], dx = Math.max(block.left - px, px - block.right, 0), dy = Math.max(block.top - py, py - block.bottom, 0);
@@ -47,6 +58,7 @@ for (const name of args.sizes.split(",")) for (const mine of args.mines.split(",
         for (const [n, b] of words) if (px > b.left && px < b.right && py > b.top && py < b.bottom) hit[n] = (hit[n] ?? 0) + 1;
         // A shadow may run off the sheet. A wall may not.
         if (data[(y * small.width + x) * 4 + 3] > 250 && (px < 4 || py < 4 || px > sw - 4 || (!phone && py > sh - 4))) hit.edge = (hit.edge ?? 0) + 1;
+        if (phone && tiles && data[(y * small.width + x) * 4 + 3] > 250 && (px < 13 || px > sw - 13)) hit["12px side"] = (hit["12px side"] ?? 0) + 1;
       }
       if (!phone && near < out.block) [out.block, out.blockAt] = [near, what];
       for (const [n, count] of Object.entries(hit)) out.over.push(`${n} ${count}px at ${what}`);
@@ -78,7 +90,12 @@ for (const name of args.sizes.split(",")) for (const mine of args.mines.split(",
           if ([...line, ...ring.map((p) => view.at(...p))].some(meets)) mark.push(`"${text}" line or loop crosses "${other.text}"`);
         }
         for (const [n, b] of [...phone ? [] : words, ["block", block]]) if (w.left < b.right && w.right > b.left && w.top < b.bottom && w.bottom > b.top) mark.push(`"${text}" stands on ${n}`);
-        if (w.left < 0 || w.right > sw) mark.push(`"${text}" leaves the page`);
+        const past = told.find((n) => n.element.textContent === text).said.past;
+        if (w.left < 20 || w.right + past > sw - 20) mark.push(`"${text}" is ${Math.min(w.left, sw - w.right - past).toFixed(0)}px from the page's edge`);
+        if (ring.some((p) => { const [x] = view.at(...p); return x < 4 || x > sw - 4; })) mark.push(`the loop of "${text}" leaves the page`);
+        const run = line.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - line[i][0], p[1] - line[i][1]), 0);
+        if (run > 120) mark.push(`"${text}" has a line of ${run.toFixed(0)}px`);
+        if (plan.solid.some(([a, b, h]) => { if (h) return false; const [x, y] = view.at(a, b); return x > w.left - 4 && x < w.right + 4 && y > w.top - 2 && y < w.bottom + 2; })) mark.push(`"${text}" touches a wall`);
       }
       out.bad.push(...mark);
       out.notes.push(up.map((n) => told[n.n - 1].said.lines.map((l) => (Array.isArray(l) ? (l[0] === "cross" ? `~${l[1]}~` : l[1]) : l)).join(" ")).join(" | "));

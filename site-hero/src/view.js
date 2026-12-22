@@ -58,7 +58,7 @@ export function fit(map, points, looks, room, keep, lean = [0.5, 0.5], toward, m
     const x0 = room.left - edge.left * s, x1 = room.right - edge.right * s;
     const y0 = room.top - edge.top * s, y1 = room.bottom - edge.bottom * s;
     if (x1 < x0 - 0.01 || y1 < y0 - 0.01) return undefined;
-    const step = 9, across = Math.max(1, Math.ceil((x1 - x0) / step)), down = Math.max(1, Math.ceil((y1 - y0) / step));
+    const step = 5, across = Math.max(1, Math.ceil((x1 - x0) / step)), down = Math.max(1, Math.ceil((y1 - y0) / step));
     // Each dot rules out, for each box, the places that would put it there: a rectangle of the places to try. Marking
     // where each one begins and ends, and then summing, counts them all in one pass.
     const [dx, dy, row] = [Math.max(1e-6, (x1 - x0) / across), Math.max(1e-6, (y1 - y0) / down), across + 2], hits = new Int32Array(row * (down + 2));
@@ -83,7 +83,7 @@ export function fit(map, points, looks, room, keep, lean = [0.5, 0.5], toward, m
   const high = Math.min(most, (room.right - room.left) / (edge.right - edge.left), (room.bottom - room.top) / (edge.bottom - edge.top));
   let best, size = high;
   while (!best && size > high / 5) { best = placeAt(size); if (!best) size *= 0.95; }
-  if (best && size < high) for (const more of [1.0125, 1.025, 1.0375]) best = placeAt(size * more) ?? best;
+  if (best && size < high) for (let more = 1.048; more > 1.002; more -= 0.005) { const larger = placeAt(size * more); if (larger) { best = larger; break; } }
   const { s, x, y } = best ?? { s: high, x: (room.left + room.right) / 2, y: (room.top + room.bottom) / 2 };
   return { s, x, y };
 }

@@ -23,8 +23,8 @@ const lengthOf = (from, to) => (isSolid(from) === isSolid(to) ? 1.4 : isSolid(to
 const SHELF = [7, 4, 8, 1, 3, 11, 12, 10, 2, 9, 5, 6];
 
 const isPhone = () => innerWidth < 860;
-const boxOf = (element, pad = 0) => {
-  const a = element.getBoundingClientRect(), b = sheet.getBoundingClientRect();
+const boxOf = (element, pad = 0, a = element.getBoundingClientRect()) => {
+  const b = sheet.getBoundingClientRect();
   return { left: a.left - b.left - pad, top: a.top - b.top - pad, right: a.right - b.left + pad, bottom: a.bottom - b.top + pad };
 };
 
@@ -124,7 +124,7 @@ function loopsRound(hall) {
 const labelOf = ({ at: { x, y, wide, high, over } }) => (over < 0.6 ? [{ x, y: y - high / 2, width: wide, height: high }] : []);
 
 /** A loop round a room that crosses no tag and no other room. The room's own tag moves if it must. */
-function loopRound(room) {
+function loopRound(room, fits) {
   const { rooms } = facts.map, tag = plan.tags.find((each) => each.room === room), { x, y, width, height } = room, first = tag.at;
   const others = [...rooms.filter((each) => each !== room), ...plan.tags.filter((each) => each !== tag).flatMap(labelOf)];
   const busy = route.runs.map(({ from: [a, b], to: [c, d] }) => ({ x: Math.min(a, c) - 0.2, y: Math.min(b, d) - 0.2, width: Math.abs(a - c) + 0.4, height: Math.abs(b - d) + 0.4 }));
@@ -138,7 +138,7 @@ function loopRound(room) {
   for (const spot of spots) for (const part of [0.6, 0.64, 0.68, 0.56, 0.72, 0.52]) {
     const loop = { cx: x + width / 2, cy: y + height / 2, rx: width * part + 0.45, ry: height * part + 0.45, round: true };
     const track = trackOf(loop), [label] = labelOf({ at: spot });
-    if (track.some((at) => others.some((box) => inBox(at, box, 0.1)) || (label && inBox(at, label, 0.15)))) continue;
+    if (track.some((at) => others.some((box) => inBox(at, box, 0.1)) || (label && inBox(at, label, 0.15))) || !fits(loop)) continue;
     tag.at = spot;
     return loop;
   }
@@ -154,6 +154,8 @@ function word(note, choice) {
     choice.own = [w, h];
     choice.wide = w * Math.cos(a) + h * Math.sin(a) + (isPlan ? 4 : 14);
     choice.high = h * Math.cos(a) + w * Math.sin(a) + (isPlan ? 3 : 10);
+    // A line under the words runs on past their end, as drawInk draws it.
+    choice.past = Math.max(0, ...[...note.element.children].map((span, i) => (choice.lines[i][0] === "under" ? span.offsetLeft + span.offsetWidth + Math.min(0.24 * span.offsetWidth, 17) - w : 0)));
     choice.marks = [...note.element.children].map((span, i) => ({ span, mark: Array.isArray(choice.lines[i]) ? choice.lines[i][0] : "", x: span.offsetLeft - w / 2, y: span.offsetTop - h / 2, w: span.offsetWidth, h: span.offsetHeight }));
   }
 }
@@ -196,34 +198,40 @@ function placeNotes(view, keep, room) {
     const [l, t, r, b] = [cell(left, across), cell(top, down) * across, cell(right, across), cell(bottom, down) * across];
     return sum[b + r] - sum[t + r] - sum[b + l] + sum[t + l] > 0;
   };
-  const step = phone ? 5 : size.width > 1600 ? 16 : 12, pad = phone ? 2 : 10, meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const step = phone ? 5 : size.width > 1600 ? 16 : 12, pad = phone ? 6 : 10, meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const within = ([x, y], box, more = 0) => x > box.left - more && x < box.right + more && y > box.top - more && y < box.bottom + more;
+  // A loop stays on the page as well. A line is short, so that it is plain what its words are about.
+  const LONGEST = 112, edge = phone ? 8 : 20, fits = (loop) => trackOf(loop).every(([a, b]) => { const [x] = view.at(a, b); return x > edge && x < size.width - edge; });
+  // On a phone, words with rooms on three sides of them read as part of the plan, so they don't go there.
+  const homes = map.rooms.map(pixels), shut = ({ left, top, right, bottom }) => phone && [
+    { left: 0, top, right: left, bottom }, { left: right, top, right: size.width, bottom }, { left, top: 0, right, bottom: top }, { left, top: bottom, right, bottom: size.height },
+  ].filter((side) => homes.some((each) => meets(side, each))).length > 2;
   const labels = () => plan.tags.flatMap(labelOf).map(pixels);
   /** The best place for the words of `note`, whose line ends at one of `aims`: { loop } or { room, at }. */
   const find = (note, aims, taken, tags) => {
-    const { wide: w, high: h } = note.said;
+    const { wide: w, high: h, past } = note.said;
     let best;
-    for (let x = room.left; x <= room.right - w; x += step) for (let y = room.top; y <= room.bottom - h; y += step) {
-      const box = { left: x - pad, top: y - pad, right: x + w + pad, bottom: y + h + pad };
-      if (holds(box) || taken.some((each) => meets(box, each))) continue;
+    for (let x = room.left; x <= room.right - w - past; x += step) for (let y = room.top; y <= room.bottom - h; y += step) {
+      const box = { left: x - pad, top: y - pad, right: x + w + past + pad, bottom: y + h + pad };
+      if (holds(box) || taken.some((each) => meets(box, each)) || shut(box)) continue;
       const middle = [x + w / 2, y + h / 2];
       if (!aims) {
         const cost = Math.hypot(middle[0] - view.place.x, middle[1] - view.place.y) / 8;
-        if (!best || cost < best.cost) best = { cost, x, y, w, h };
+        if (!best || cost < best.cost) best = { cost, x, y, w, h, past };
         continue;
       }
       for (const aim of aims) {
         if (aim.loop && meets(box, aim.box)) continue;
         const to = aim.at ?? targetOf(aim.loop, view, middle), from = edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to);
         const long = Math.hypot(to[0] - from[0], to[1] - from[1]), cost = Math.abs(long - (phone ? 30 : 62)) + (long < (phone ? 13 : 24) ? 300 : 0);
-        if (best && cost >= best.cost) continue;
+        if (long > LONGEST || (best && cost >= best.cost)) continue;
         for (const bend of [note.bend, -note.bend, 0]) {
           const clear = wobble(from, to, { bend, rough: 0, n: 28 }).every((at) => {
             const [gx, gy] = view.under(...at), own = aim.room && inBox([gx, gy], aim.room, 0.6);
             return (own || (!map.isFloor(Math.floor(gx), Math.floor(gy)) && !map.rooms.some((each) => inBox([gx, gy], each, 0.5)))) && !tags.some((tag) => within(at, tag, 4)) && !taken.some((each) => within(at, each));
           });
           if (!clear) continue;
-          best = { cost, x, y, w, h, bend, to, loop: aim.loop };
+          best = { cost, x, y, w, h, past, bend, to, loop: aim.loop };
           break;
         }
       }
@@ -231,8 +239,8 @@ function placeNotes(view, keep, room) {
     return best;
   };
   const aimsOf = ({ loops, room: one, rooms }) => {
-    if (one) loops = [loopRound(one)].filter(Boolean);
-    if (loops) return loops.map((loop) => ({ loop, box: pixels({ x: loop.cx - loop.rx * STRAY[1], y: loop.cy - loop.ry * STRAY[1], width: loop.rx * 2 * STRAY[1], height: loop.ry * 2 * STRAY[1] }) }));
+    if (one) loops = [loopRound(one, fits)].filter(Boolean);
+    if (loops) return loops.filter(fits).map((loop) => ({ loop, box: pixels({ x: loop.cx - loop.rx * STRAY[1], y: loop.cy - loop.ry * STRAY[1], width: loop.rx * 2 * STRAY[1], height: loop.ry * 2 * STRAY[1] }) }));
     // Any square of a room will do, so take those along its sides, one square in, but none by a tick or on the way.
     const near = (x, y) => route.runs.some(({ from: [a, b], to: [c, d] }) => x > Math.min(a, c) - 1 && x < Math.max(a, c) + 1 && y > Math.min(b, d) - 1 && y < Math.max(b, d) + 1)
       || [...route.ends.values()].some(({ point: [a, b] }) => x > a - 1 && x < a + 2.4 && y > b - 2.4 && y < b + 1);
@@ -245,7 +253,7 @@ function placeNotes(view, keep, room) {
   };
   /** What a note that has its place takes up: its words, its line and its loop. */
   const takes = (note) => {
-    const { x, y, w, h, loop, to, bend } = note.at, apart = phone ? 6 : 26, list = [{ left: x - apart, top: y - apart, right: x + w + apart, bottom: y + h + apart }];
+    const { x, y, w, h, past, loop, to, bend } = note.at, apart = phone ? 6 : 26, list = [{ left: x - apart, top: y - apart, right: x + w + past + apart, bottom: y + h + apart }];
     if (to) for (const [px, py] of wobble(edgeOf({ left: x, top: y, right: x + w, bottom: y + h }, to), to, { bend, rough: 0, n: 12 })) list.push({ left: px - 9, top: py - 9, right: px + 9, bottom: py + 9 });
     if (loop) list.push(...trackOf(loop).map(([a, b]) => view.at(a, b)).map(([px, py]) => ({ left: px - 7, top: py - 7, right: px + 7, bottom: py + 7 })), aimsOf({ loops: [loop] })[0].box);
     return list;
@@ -259,7 +267,7 @@ function placeNotes(view, keep, room) {
     for (const note of order) {
       note.at = undefined;
       const others = done.filter((other) => note.turn === undefined || other.turn === undefined), taken = [...keep, ...others.flatMap(takes)];
-      const words = others.map(({ at: { x, y, w, h } }) => ({ left: x, top: y, right: x + w, bottom: y + h })), rings = others.filter((other) => other.at.loop).map((other) => aimsOf({ loops: [other.at.loop] })[0].box);
+      const words = others.map(({ at: { x, y, w, h, past } }) => ({ left: x, top: y, right: x + w + past, bottom: y + h })), rings = others.filter((other) => other.at.loop).map((other) => aimsOf({ loops: [other.at.loop] })[0].box);
       let least = Infinity, chosen;
       for (const choice of note.choices) {
         word(note, choice);
@@ -306,9 +314,12 @@ function layout() {
   const began = performance.now();
   const phone = isPhone(), width = sheet.clientWidth, height = sheet.clientHeight;
   plan = drawingOf(facts, route, phone);
-  const box = phone ? boxOf(stage) : { left: 30, top: 34, right: width - 34, bottom: height - 30 };
-  const room = phone ? { left: 12, right: width - 12, top: box.top + 4, bottom: box.bottom - 2 } : box;
-  const keep = phone ? [] : [...[...document.querySelectorAll(".kicker, .words .pen, .say p, .acts")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
+  const box = phone ? boxOf(stage) : { left: 30, top: 34, right: width - 27, bottom: height - 30 };
+  const room = phone ? { left: 16, right: width - 16, top: box.top + 4, bottom: box.bottom - 2 } : box;
+  const text = document.createRange(), said = document.querySelector(".say p");
+  // The lines of the paragraph end where its words do, which is short of its box.
+  text.selectNodeContents(said);
+  const keep = phone ? [] : [boxOf(said, 14, text.getBoundingClientRect()), ...[...document.querySelectorAll(".kicker, .words .pen, .acts")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
   const points = [...plan.solid, ...plan.rim, ...plan.ends], leans = phone ? [0] : [-LEAN, 0, LEAN];
   // Turn the tipped map to whichever side lets it be larger. It leans to a mouse, and has room for that.
   const turns = [TIPPED.turn, -TIPPED.turn].map((turn) => ({ turn, ...fit(facts.map, plan.stands, leans.map((lean) => ({ ...TIPPED, turn: turn + lean })), room, keep, [0.55, 0.5]) }));
@@ -329,7 +340,7 @@ function layout() {
     canvas.style.height = `${height}px`;
   }
   Object.assign(canvases.model.style, { left: `${size.model.left}px`, top: `${size.model.top}px`, width: `${size.model.width}px`, height: `${size.model.height}px` });
-  placeNotes(viewOf(facts.map, FLAT, places.flat), keep, phone ? { ...room, left: 18, right: width - 14 } : room);
+  placeNotes(viewOf(facts.map, FLAT, places.flat), keep, phone ? { ...room, left: 20, right: width - 20 } : room);
   moveMark(true);
   wake();
   laidIn = Math.round(performance.now() - began);
@@ -379,6 +390,17 @@ function turnAt(t, { from, to, p }) {
   return { now: (round + (p < 0.5 ? 0 : 1)) % 2, ink: Math.abs(2 * p - 1) };
 }
 
+// The row of kits swipes on a phone. It brings the kit that is up into view, unless a finger has just moved it.
+const row = $("row");
+let swiped = -Infinity;
+row.addEventListener("pointerdown", () => { swiped = performance.now(); });
+function edges() {
+  const rest = row.scrollWidth - row.clientWidth;
+  row.classList.toggle("on", row.scrollLeft < rest - 4);
+  row.classList.toggle("back", row.scrollLeft > 4);
+}
+row.addEventListener("scroll", edges, { passive: true });
+
 let shown = -1, drawnNotes = [];
 function moveMark(now) {
   const button = document.querySelector(`[data-look="${shown}"]`), mark = $("mark");
@@ -389,6 +411,8 @@ function moveMark(now) {
   mark.style.transform = `translateX(${(a.left + a.right) / 2 - b.left}px)`;
   mark.offsetWidth;
   mark.style.transition = "";
+  if (row.scrollWidth > row.clientWidth && (pick || performance.now() - swiped > 5000)) row.scrollTo({ left: b.left - row.getBoundingClientRect().left + row.scrollLeft + (a.left + a.right) / 2 - b.left - row.clientWidth / 2, behavior: now ? "instant" : "smooth" });
+  edges();
 }
 
 /** alone: only the ink has changed, so the paper and the 3D scene can stay. */
@@ -624,7 +648,7 @@ sheet.addEventListener("pointerup", (event) => {
 
 // Drag the tipped map sideways to look round it. It swings back when let go.
 let held;
-sheet.addEventListener("pointerdown", (event) => { if (!event.target.closest("a, button")) held = event.clientX; });
+sheet.addEventListener("pointerdown", (event) => { if (!event.target.closest("a, button, .rule")) held = event.clientX; });
 addEventListener("pointermove", (event) => { if (held !== undefined) { peekTo = Math.max(-SWING, Math.min(SWING, (event.clientX - held) * 0.12)); if (isSolid(shown)) wake(); } });
 for (const name of ["pointerup", "pointercancel"]) addEventListener(name, () => { if (held !== undefined) { held = undefined; peekTo = 0; wake(); } });
 
