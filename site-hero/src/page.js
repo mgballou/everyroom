@@ -64,7 +64,7 @@ async function planOf(figure) {
     plan = { ...drawingOf(facts, { ...route, runs: [...route.runs, ...enter] }, isPhone()), clear: true, sizes: [] };
     placeTags(plan, s);
     for (const lit of figure.querySelectorAll(".lit")) { lit.setAttribute("viewBox", `0 0 ${w} ${h}`); Object.assign(lit.style, { left: `${x}px`, top: `${y}px`, width: `${w * s}px`, height: `${h * s}px` }); }
-    for (const hand of hands) { const [a, b] = ((isPhone() && hand.dataset.phone) || hand.dataset.at).split(",").map(Number); Object.assign(hand.style, { left: `${x + a * s}px`, top: `${y + b * s}px` }); }
+    for (const hand of hands) { const [a, b] = ((grid() <= 10 && hand.dataset.small) || hand.dataset.at).split(",").map(Number); Object.assign(hand.style, { left: `${x + a * s}px`, top: `${y + b * s}px` }); }
   }
 
   function draw() {
@@ -174,7 +174,7 @@ once($("crowd"), "700px", async () => {
 
 /** For each line: what it means, whether the proof covers it, and what to light. */
 const MEANS = {
-  path: ["five rooms from the start to the boss", "proved: 5 and 4 make 9 rooms"], sides: ["four more rooms off that path, with the items", "proved: 5 and 4 make 9 rooms"],
+  path: ["five rooms from the start to the boss", "proved only for the total, 9 rooms"], sides: ["four more rooms off that path, with the items", "proved only for the total, 9 rooms"],
   room_width: ["each room is 7 to 11 squares wide", false], room_height: ["and 7 to 9 high", false],
   hallway: ["hallways are 1 square wide", false], gap: ["3 to 5 squares from one room to the next", "not proved"],
   wall: ["no wall thinner than 2 squares across, 3 down", true], loops: ["two more hallways, so that there is a way round", false],
