@@ -1,0 +1,70 @@
+// The camera, and where the map goes on the page. The sheet, the ink and the 3D scene all use this one projection, so
+// a line and the wall that rises from it stay in the same place.
+
+/** How the page looks at a map: `tip` in degrees above the ground (90 is straight down) and `turn` about the upright. */
+export const FLAT = { tip: 90, turn: 0 }, TIPPED = { tip: 55, turn: -14 };
+
+const RADIANS = Math.PI / 180;
+
+/** place: { s, x, y } is the size of a square in pixels, and where the middle of the map lands. */
+export function viewOf(map, { tip, turn }, place) {
+  const [st, ct, sr, cr] = [Math.sin(tip * RADIANS), Math.cos(tip * RADIANS), Math.sin(turn * RADIANS), Math.cos(turn * RADIANS)];
+  const [mx, my] = [map.width / 2, map.height / 2], far = 2.6 * Math.max(map.width, map.height);
+  /** A point of the map, `h` squares above the ground, in pixels. */
+  const at = (x, y, h = 0) => {
+    const [a, b] = [x - mx, y - my], u = a * cr + b * sr, v = b * cr - a * sr;
+    const k = far / (far - (v * ct + h * st));
+    return [place.x + place.s * k * u, place.y - place.s * k * (h * ct - v * st)];
+  };
+  /** The point of the ground under a pixel. */
+  const under = (px, py) => {
+    const [p, q] = [(px - place.x) / place.s, (py - place.y) / place.s];
+    const v = (q * far) / (far * st + q * ct), k = far / (far - v * ct), u = p / k;
+    return [u * cr - v * sr + mx, u * sr + v * cr + my];
+  };
+  return { at, under, far, place, st, ct, sr, cr, mx, my };
+}
+
+const mix = (a, b, t) => a + (b - a) * t;
+export const between = (a, b, t) => Object.fromEntries(Object.keys(a).map((key) => [key, mix(a[key], b[key], t)]));
+
+/**
+ * The largest size, and the place, at which the whole map with its walls stays inside `room` and off every box in
+ * `keep`. Boxes are { left, top, right, bottom } in pixels. `lean` says where to put it if there is a choice, from 0 to 1.
+ */
+export function fit(map, points, look, room, keep, lean = [0.5, 0.5]) {
+  const { at } = viewOf(map, look, { s: 1, x: 0, y: 0 });
+  const dots = [...new Map(points.map((point) => [point.join(), point])).values()].map(([x, y, h]) => at(x, y, h));
+  const [xs, ys] = [dots.map((d) => d[0]), dots.map((d) => d[1])];
+  const edge = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  // The corner that hit a box last is likely to hit it one step on, so it is tried first.
+  let lastDot = dots[0], lastBox = keep[0];
+  const isIn = ([p, q], box, s, x, y) => x + p * s > box.left && x + p * s < box.right && y + q * s > box.top && y + q * s < box.bottom;
+  const hitsAny = (s, x, y) => {
+    if (keep.length === 0) return false;
+    if (isIn(lastDot, lastBox, s, x, y)) return true;
+    for (const box of keep) for (const dot of dots) if (isIn(dot, box, s, x, y)) { [lastDot, lastBox] = [dot, box]; return true; }
+    return false;
+  };
+  const placeAt = (s) => {
+    const x0 = room.left - edge.left * s, x1 = room.right - edge.right * s;
+    const y0 = room.top - edge.top * s, y1 = room.bottom - edge.bottom * s;
+    if (x1 < x0 - 0.01 || y1 < y0 - 0.01) return undefined;
+    let best;
+    const step = 9, across = Math.max(1, Math.ceil((x1 - x0) / step)), down = Math.max(1, Math.ceil((y1 - y0) / step));
+    for (let i = 0; i <= across; i++) for (let j = 0; j <= down; j++) {
+      const x = mix(x0, x1, i / across), y = mix(y0, y1, j / down);
+      const off = Math.hypot(i / across - lean[0], j / down - lean[1]);
+      if (best && best.off <= off) continue;
+      if (!hitsAny(s, x, y)) best = { s, x, y, off };
+    }
+    return best;
+  };
+  // A bigger map may fit where a smaller one just misses, so try each size on the way down, and then look between two.
+  const high = Math.min((room.right - room.left) / (edge.right - edge.left), (room.bottom - room.top) / (edge.bottom - edge.top));
+  let best, size = high;
+  while (!best && size > high / 5) { best = placeAt(size); if (!best) size *= 0.95; }
+  if (best && size < high) for (const more of [1.0125, 1.025, 1.0375]) best = placeAt(size * more) ?? best;
+  const { s, x, y } = best ?? { s: high, x: (room.left + room.right) / 2, y: (room.top + room.bottom) / 2 };
+  return { s, x, y };
+}

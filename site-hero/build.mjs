@@ -1,0 +1,201 @@
+// Builds the first screen into out/hero-dist: the page, its fonts, the headline's pen lines, and each mine as the
+// builder printed it beside the 3D scenes that export/ makes of it. It writes over its last output and deletes nothing.
+//
+//   node site-hero/build.mjs --modules <folder with three> --esbuild <path to esbuild> [--seeds <folder of maps>]
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { brotliCompressSync, crc32, deflateSync } from "node:zlib";
+import { exportMap } from "../export/src/index.js";
+import { factsOf } from "./src/plan.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url)), TREE = resolve(HERE, "..");
+const { values: args } = parseArgs({ options: {
+  modules: { type: "string" }, esbuild: { type: "string" },
+  seeds: { type: "string", default: resolve(TREE, "..", "..", "site-seeds") },
+} });
+const DIST = join(TREE, "out", "hero-dist"), SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+for (const folder of ["maps", "kit", "fonts"]) mkdirSync(join(DIST, folder), { recursive: true });
+
+// --- The headline, from the pen lines of Routed Gothic ---
+
+/** The pen lines of one letter, and how far it moves the pen along. */
+function letter(char) {
+  if (char === " ") return { width: 250, paths: [] };
+  const code = char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+  const file = readdirSync(join(HERE, "lettering")).find((name) => name.startsWith(`U+${code}_`));
+  const svg = readFileSync(join(HERE, "lettering", file), "utf8");
+  const width = +svg.match(/<svg[^>]*? width="([\d.]+)"/s)[1];
+  const paths = new Map(), moves = [[0, 0]];
+  for (const [tag] of svg.slice(svg.indexOf("</metadata>")).matchAll(/<\/g>|<g\b[^>]*>|<path\b[^>]*>/gs)) {
+    const [, x = 0, y = 0] = tag.match(/transform="translate\(([-\d.]+),([-\d.]+)\)"/) ?? [];
+    const [ox, oy] = moves.at(-1), at = [ox + +x, oy + +y];
+    if (tag.startsWith("</g")) moves.pop();
+    else if (tag.startsWith("<g")) { if (!tag.endsWith("/>")) moves.push(at); }
+    else paths.set(tag.match(/\sd="([^"]+)"/)[1], at);
+  }
+  return { width, paths: [...paths] };
+}
+
+/** One line of lettering as an SVG. Each pen line is a path of length 1, so that CSS can draw it. */
+function lettering(text, tracking, name) {
+  let x = 0, i = 0, body = "";
+  const kern = { "d,": -40, "ry": -40, "y ": -30, "ro": -30 };
+  [...text].forEach((char, n) => {
+    const { width, paths } = letter(char);
+    for (const [d, [mx, my]] of paths)
+      body += `<path pathLength="1" style="--i:${i++}" transform="translate(${+(x + mx).toFixed(1)} ${my})" d="${d}"/>`;
+    x += width + tracking + (kern[char + text[n + 1]] ?? 0);
+  });
+  return `<svg class="pen ${name}" viewBox="60 40 ${Math.round(x - 120)} 910" aria-hidden="true">${body}</svg>`;
+}
+
+const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
+  .replace("<!-- line 1 -->", lettering("Every room", -34, "l1"))
+  .replace("<!-- line 2 -->", lettering("can be reached.", -34, "l2"))
+  .replace("<!-- line 3 -->", lettering("Proved, not just tested.", -10, "l3"));
+
+// --- The 3D scenes: the exporter's own .glb of each mine, taken apart into pieces and places ---
+
+const KITS = join(TREE, "export", "kits"), SOLID = ["kaykit-dungeon", "kenney-space"], TILES = ["tiny-dungeon", "kenney-caves"];
+const pieces = new Map(), pictures = new Map(), chunks = [];
+let length = 0;
+const store = (array) => {
+  const bytes = Buffer.from(array.buffer, array.byteOffset, array.byteLength), at = length;
+  const pad = (4 - (bytes.length % 4)) % 4;
+  chunks.push(bytes, Buffer.alloc(pad));
+  length += bytes.length + pad;
+  return [at, array.length];
+};
+
+const times = (a, b) => { // 4 by 4 matrices, column by column
+  const out = Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return out;
+};
+const matrixOf = ({ translation: [x, y, z] = [0, 0, 0], rotation: [a, b, c, w] = [0, 0, 0, 1], scale: [i, j, k] = [1, 1, 1] }) => [
+  (1 - 2 * (b * b + c * c)) * i, 2 * (a * b + c * w) * i, 2 * (a * c - b * w) * i, 0,
+  2 * (a * b - c * w) * j, (1 - 2 * (a * a + c * c)) * j, 2 * (b * c + a * w) * j, 0,
+  2 * (a * c + b * w) * k, 2 * (b * c - a * w) * k, (1 - 2 * (a * a + b * b)) * k, 0, x, y, z, 1,
+];
+
+async function sceneOf(map, name) {
+  const kit = JSON.parse(readFileSync(join(KITS, name, "kit.json"), "utf8"));
+  const read = async (path) => new Uint8Array(readFileSync(join(KITS, name, path)));
+  const { files: [{ bytes }] } = await exportMap({ map, kit, read, format: "glb" });
+  const glb = Buffer.from(bytes), text = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + text));
+  const data = glb.subarray(28 + text);
+  const numbers = (i) => {
+    const { bufferView, byteOffset = 0, count, type, componentType } = json.accessors[i], view = json.bufferViews[bufferView];
+    const wide = { SCALAR: 1, VEC2: 2, VEC3: 3 }[type];
+    const Kind = { 5126: Float32Array, 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array }[componentType];
+    if (!wide || !Kind) throw new Error(`Can't read numbers of type ${type} ${componentType}.`);
+    if (view.byteStride && view.byteStride !== wide * Kind.BYTES_PER_ELEMENT) throw new Error("Interleaved data.");
+    const from = data.byteOffset + (view.byteOffset ?? 0) + byteOffset;
+    return new Kind(data.buffer.slice(from, from + count * wide * Kind.BYTES_PER_ELEMENT));
+  };
+  /** Each picture is kept once, and goes by its place in the list. */
+  const picture = (material) => {
+    const { index } = json.materials[material].pbrMetallicRoughness.baseColorTexture;
+    const { byteOffset, byteLength } = json.bufferViews[json.images[json.textures[index].source].bufferView];
+    const bytes = Buffer.from(data.subarray(byteOffset, byteOffset + byteLength)), key = bytes.toString("base64");
+    if (!pictures.has(key)) pictures.set(key, { n: pictures.size, bytes });
+    return pictures.get(key).n;
+  };
+
+  const places = [];
+  const visit = (i, under, group) => {
+    const node = json.nodes[i], at = times(under, matrixOf(node));
+    if (node.mesh !== undefined) {
+      const mesh = json.meshes[node.mesh], key = `${name} ${mesh.name}`;
+      if (!pieces.has(key)) {
+        if (mesh.primitives.length !== 1) throw new Error(`${key} has more than one part.`);
+        const { attributes: a, indices, material } = mesh.primitives[0];
+        pieces.set(key, {
+          n: pieces.size, picture: picture(material), position: store(numbers(a.POSITION)), normal: store(numbers(a.NORMAL)),
+          uv: store(numbers(a.TEXCOORD_0)), index: store(Uint16Array.from(numbers(indices))),
+        });
+      }
+      places.push([pieces.get(key).n, group[0], ...at.filter((_, k) => k % 4 !== 3).map((v) => +v.toFixed(4))]);
+    }
+    for (const child of node.children ?? []) visit(child, at, group);
+  };
+  const root = json.nodes[json.scenes[0].nodes[0]];
+  const still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  for (const child of root.children) visit(child, still, json.nodes[child].name);
+  return places;
+}
+
+for (const seed of SEEDS) {
+  const map = JSON.parse(readFileSync(join(args.seeds, `mine-north-${seed}.json`), "utf8"));
+  const facts = factsOf(map);
+  if (facts.order.length !== map.rooms.length) throw new Error(`Mine ${seed}: some room is out of reach.`);
+  const scenes = [];
+  for (const name of SOLID) scenes.push(await sceneOf(map, name));
+  writeFileSync(join(DIST, "maps", `mine-${seed}.json`), JSON.stringify(map));
+  writeFileSync(join(DIST, "maps", `mine-${seed}-scenes.json`), JSON.stringify(scenes));
+  console.log(`mine ${seed}: ${map.width} x ${map.height}, ${facts.order.length} of ${map.rooms.length} rooms reached, ` +
+    `farthest ${facts.farthest.steps} steps, ${scenes.map((scene) => scene.length).join(" and ")} pieces`);
+}
+writeFileSync(join(DIST, "kit", "pieces.bin"), Buffer.concat(chunks));
+writeFileSync(join(DIST, "kit", "pieces.json"), JSON.stringify([...pieces.values()]));
+for (const { n, bytes } of pictures.values()) writeFileSync(join(DIST, "kit", `picture-${n}.png`), bytes);
+for (const name of TILES) {
+  const kit = JSON.parse(readFileSync(join(KITS, name, "kit.json"), "utf8"));
+  cpSync(join(KITS, name, kit.image), join(DIST, "kit", `${name}.png`));
+  writeFileSync(join(DIST, "kit", `${name}.json`), JSON.stringify(kit));
+}
+for (const name of [...SOLID, ...TILES]) cpSync(join(KITS, name, "License.txt"), join(DIST, "kit", `${name}-license.txt`));
+
+// --- Paper: a tile of soft blotches, as a blueprint has where the wash ran uneven ---
+
+function paper(size) {
+  let seed = 8;
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const layers = [4, 9, 24, 64].map((n) => ({ n, dots: Float32Array.from({ length: n * n }, random) }));
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const rows = Buffer.alloc((size * 2 + 1) * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    let sum = 0;
+    layers.forEach(({ n, dots }, k) => {
+      const u = (x / size) * n, v = (y / size) * n, i = Math.floor(u), j = Math.floor(v), a = smooth(u - i), b = smooth(v - j);
+      const at = (p, q) => dots[(q % n) * n + (p % n)];
+      const top = at(i, j) * (1 - a) + at(i + 1, j) * a, low = at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a;
+      sum += [0.42, 0.28, 0.16, 0.06][k] * (top * (1 - b) + low * b);
+    });
+    const lift = (sum + 0.08 * random() - 0.5) * 2, i = y * (size * 2 + 1) + 1 + x * 2;
+    rows[i] = lift > 0 ? 190 : 0;
+    rows[i + 1] = Math.min(40, Math.abs(lift) * (lift > 0 ? 34 : 60));
+  }
+  const part = (type, body) => {
+    const out = Buffer.alloc(body.length + 12);
+    out.writeUInt32BE(body.length, 0);
+    out.write(type, 4);
+    body.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + body.length)), 8 + body.length);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(size, 0);
+  head.writeUInt32BE(size, 4);
+  head.set([8, 4, 0, 0, 0], 8);
+  const name = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([name, part("IHDR", head), part("IDAT", deflateSync(rows, { level: 9 })), part("IEND", Buffer.alloc(0))]);
+}
+writeFileSync(join(DIST, "paper.png"), paper(320));
+
+// --- The page ---
+
+for (const file of readdirSync(join(HERE, "fonts"))) cpSync(join(HERE, "fonts", file), join(DIST, "fonts", file));
+const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: readFileSync(join(HERE, "src", "hero.css")) });
+writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()));
+execFileSync(args.esbuild, [
+  join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
+  "--legal-comments=eof", "--external:./model.js", `--outdir=${DIST}`, "--log-level=warning",
+], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
+for (const file of ["index.html", "main.js", "model.js", "kit/pieces.bin", "maps/mine-8.json", "maps/mine-8-scenes.json"]) {
+  const bytes = readFileSync(join(DIST, file));
+  console.log(`${file}: ${bytes.length} bytes, ${brotliCompressSync(bytes).length} with brotli`);
+}
