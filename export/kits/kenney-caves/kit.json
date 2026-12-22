@@ -1,0 +1,30 @@
+{
+  "kind": "tiles",
+  "name": "Roguelike Caves & Dungeons",
+  "by": "Kenney",
+  "license": "CC0 1.0",
+  "source": "https://opengameart.org/content/roguelike-caves-dungeons-pack",
+  "image": "caves-and-dungeons.png",
+  "tile_size": 16,
+  "floor": {
+    "plain": [{ "tile": 364, "weight": 12 }, 365, 366, 367]
+  },
+  "face": {
+    "plain": 18,
+    "e": 20,
+    "w": 16
+  },
+  "rock": {
+    "plain": 341,
+    "n": { "tile": 40, "turn": 90 }, "e": 40, "s": { "tile": 40, "turn": 90 }, "w": 40,
+    "ne": { "tile": 42, "turn": 270 }, "es": 42, "sw": 41, "nw": { "tile": 41, "turn": 90 },
+    "corner se": { "tile": 41, "turn": 90 }, "corner sw": { "tile": 42, "turn": 270 }, "corner ne": 41, "corner nw": 42
+  },
+  "doors": {
+    "north": { "single": 370 },
+    "south": { "single": 339 },
+    "east": { "single": 339 },
+    "west": { "single": 339 }
+  },
+  "things": { "start": 506, "item": 363, "fight": 60, "boss": 61 }
+}

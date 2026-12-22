@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>One map, 2D and 3D</title>
+<style>
+  body { margin: 0; background: #17141c; color: #f1ece4; font: 30px system-ui, sans-serif; width: max-content }
+  main { display: flex; gap: 40px; padding: 32px 40px 40px }
+  figure { margin: 0 } figcaption { padding-bottom: 18px } small { color: #b5aca0; font-size: 22px; display: block; padding-top: 4px }
+  img { display: block }
+</style>
+<main></main>
+<script>
+// Both pictures have 32 pixels a square, and the 2D one has `above` more rows at the top.
+window.show = async (sides, above) => {
+  for (const { title, note, url, extra } of sides) {
+    const figure = document.createElement("figure"), img = new Image();
+    figure.innerHTML = `<figcaption>${title}<small>${note}</small></figcaption>`;
+    img.src = url;
+    await img.decode();
+    if (extra) img.style.paddingTop = `${above * 32}px`;
+    figure.append(img);
+    document.querySelector("main").append(figure);
+  }
+  return [document.documentElement.scrollWidth, document.documentElement.scrollHeight];
+};
+window.ready = true;
+</script>

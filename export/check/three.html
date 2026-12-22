@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>three.js check</title>
+<style>body { margin: 0; overflow: hidden }</style>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(renderer.domElement);
+let map, scene;
+
+window.load = async (url, background) => {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(background);
+  map = (await new GLTFLoader().loadAsync(url)).scene;
+  scene.add(map);
+  map.updateMatrixWorld(true);
+  let meshes = 0, triangles = 0;
+  map.traverse((o) => {
+    if (!o.isMesh) return;
+    // A thin floor with two sides would cast a shadow on itself.
+    o.castShadow = !o.name.startsWith("floor") && !o.parent.name.startsWith("floor");
+    o.receiveShadow = true;
+    meshes++;
+    triangles += (o.geometry.index ?? o.geometry.attributes.position).count / 3;
+  });
+  return { three: THREE.REVISION, meshes, triangles };
+};
+
+// Reads the map back from its shapes alone, with rays. A square is floor if the first thing
+// below the sky is within 8 hundredths of a square of the ground. It doesn't look at the rows kept in the file.
+window.readBack = (width, height, square) => {
+  const ray = new THREE.Raycaster(), at = (x, y, up) => new THREE.Vector3((x + 0.5) * square, up, (y + 0.5) * square);
+  const down = new THREE.Vector3(0, -1, 0), solidParts = ["walls", "corners", "doorways"].map((n) => map.getObjectByName(n)).filter(Boolean);
+  // The beam of a doorway hangs over floor, so it doesn't count from above.
+  const standing = ["floor", "walls", "corners"].map((n) => map.getObjectByName(n)), floor = [], blocked = [];
+  for (let y = 0; y < height; y++) {
+    let row = "";
+    for (let x = 0; x < width; x++) {
+      ray.set(at(x, y, 100), down);
+      ray.far = 200;
+      const first = ray.intersectObjects(standing, true)[0];
+      row += first && Math.abs(first.point.y) < 0.08 * square ? "." : "#";
+      ray.far = square;
+      blocked.push([[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => {
+        ray.set(at(x, y, 0.5 * square), new THREE.Vector3(dx, 0, dy));
+        return ray.intersectObjects(solidParts, true).length > 0;
+      }));
+    }
+    floor.push(row);
+  }
+  return { floor, blocked };
+};
+
+window.names = () => {
+  const list = [];
+  for (const group of ["rooms", "doors", "jobs"]) for (const o of map.getObjectByName(group).children) {
+    const p = o.getWorldPosition(new THREE.Vector3());
+    list.push({ name: o.name, x: p.x, z: p.z, ...o.userData });
+  }
+  return list;
+};
+
+// view: "top", or { turn, pitch, width, look }. turn and pitch are in degrees, and width is in meters.
+window.draw = (view, size, pixelWidth, pixelHeight) => {
+  renderer.setPixelRatio(1);
+  renderer.setSize(pixelWidth, pixelHeight);
+  scene.children.filter((o) => o.isLight).forEach((o) => scene.remove(o, o.target));
+  const [w, h] = size, middle = new THREE.Vector3(w / 2, 0, h / 2);
+  scene.add(new THREE.HemisphereLight("#fff4e6", "#5a5468", 1.9));
+  const sun = new THREE.DirectionalLight("#ffe9cc", 2.6);
+  sun.position.copy(middle).add(new THREE.Vector3(-0.45, 1, -0.3).multiplyScalar(Math.max(w, h)));
+  sun.target.position.copy(middle);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.normalBias = 0.06;
+  const r = Math.hypot(w, h) * 0.6;
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 4 * r });
+  scene.add(sun, sun.target);
+  let camera;
+  if (view === "top") {
+    camera = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.1, 500);
+    camera.up.set(0, 0, -1);
+    camera.position.set(w / 2, 200, h / 2);
+    camera.lookAt(middle);
+  } else {
+    const turn = THREE.MathUtils.degToRad(view.turn), pitch = THREE.MathUtils.degToRad(view.pitch);
+    const back = new THREE.Vector3(Math.sin(turn) * Math.cos(pitch), Math.sin(pitch), Math.cos(turn) * Math.cos(pitch));
+    const look = view.look ? new THREE.Vector3(...view.look) : middle.clone();
+    let far = view.far ?? 2 * Math.max(w, h);
+    camera = new THREE.PerspectiveCamera(view.lens ?? 30, pixelWidth / pixelHeight, 0.5, 2000);
+    const aim = () => { camera.position.copy(look).addScaledVector(back, far); camera.lookAt(look); camera.updateMatrixWorld(); };
+    aim();
+    // With no distance given, move until the whole map just fits the picture.
+    const points = [];
+    if (!view.far) map.getObjectByName("walls").children.forEach((o) => [0, 4].forEach((up) => points.push(o.getWorldPosition(new THREE.Vector3()).setY(up))));
+    for (let i = 0; points.length && i < 12; i++) {
+      const seen = new THREE.Box2();
+      for (const p of points) { const q = p.clone().project(camera); seen.expandByPoint(new THREE.Vector2(q.x, q.y)); }
+      const off = seen.getCenter(new THREE.Vector2()), half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * far;
+      look.addScaledVector(new THREE.Vector3(Math.cos(turn), 0, -Math.sin(turn)), off.x * half * camera.aspect);
+      look.addScaledVector(new THREE.Vector3(-Math.sin(turn), 0, -Math.cos(turn)), (off.y * half) / Math.sin(pitch));
+      far *= Math.max(seen.max.x - seen.min.x, seen.max.y - seen.min.y) / 2 / 0.93;
+      aim();
+    }
+  }
+  renderer.render(scene, camera);
+};
+window.ready = true;
+</script>
