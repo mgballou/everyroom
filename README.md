@@ -1,5 +1,7 @@
 # Everyroom
 
+[![proofs](https://github.com/mgballou/everyroom/actions/workflows/proofs.yml/badge.svg)](https://github.com/mgballou/everyroom/actions/workflows/proofs.yml)
+
 Everyroom builds maps and rooms for tile games, with a proof that every one it gives keeps its promises. It is written in [Rattle](https://github.com/anthropics/rattle).
 
 **Why prove it?** A builder that makes a new level from each seed goes wrong only now and then, so tests miss it. A room that nobody can reach turns up on some seed after the game ships, and the player can't finish the level. Tests cover the seeds that were run. A proof covers every seed.
@@ -83,6 +85,26 @@ open goal: returns-then, line 73
 Built without proofs, the same code went wrong each time: a hallway longer than ordered, a wall thinner than ordered, and a room with no entrance.
 
 The build names the function whose proof no longer goes through. It doesn't say what the bug is. And a bug that no promise covers gets through: the build passed a room builder that ignored the seed, since nothing promises that two seeds give two rooms.
+
+# For agents
+
+Instead of asking a coding agent to write a level generator blind, have it write a short text order and run Everyroom. You decide what "right" means in the order; the proved checker settles whether the map keeps its promises.
+
+**The exact trust boundary:**
+
+- `build_layout`, `build_tiled`, and `build_room` ask a proved checker (`layouts::is_as_ordered`, `tiled::is_tiled`, `rooms::is_valid`) before printing an answer. Reading the text order and printing JSON or room text are **unproved** (proofs cover memory safety there).
+- To get a 2D Tiled map (`.tmj`/`.tmx`) or 3D glTF scene (`.glb`) with an art kit, run `build_layout` and pass the JSON to `export/cli.js`:
+
+  ```sh
+  build_layout < examples/layouts/dungeon.order > map.json
+  node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj
+  node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb
+  ```
+
+- **`export/` is unproved JavaScript** (tested, not proved). It reads `floor`, `rooms`, and `doors` from the JSON and picks kit tiles or 3D pieces in JavaScript; it ignores `build_tiled`'s `tiles` field.
+- Use `build_tiled` when you bring your own edge-labeled 2D tile set (such as [`examples/tiles/sides.tiles`](examples/tiles/sides.tiles)) and want the tile choice on every square proved to fit its neighbors and match `floor`.
+
+Read [`skills/everyroom/SKILL.md`](skills/everyroom/SKILL.md), which teaches an agent how to order, check, and export maps.
 
 # The tiled map builder
 
@@ -186,6 +208,7 @@ Where doors join the rooms there are no hallways, so 7 and 8 say nothing there, 
 
 - **The rest of the order:** how the rooms are shared out between the main path and its sides, the sizes of rooms, the gaps, the width of hallways, the number of loops, the cut corners, which side the doors are on, and which rooms have the big fight and the items. `tools/measure_layouts.py` tests all of these but the gaps and the share of cut corners.
 - **That a door is in its own room's wall.** One can get everywhere all the same. The same tool tests it.
+- **The one-square wall around the map's outer edge,** and that doors leading out of the map sit on that outer edge. `tools/measure_layouts.py` tests both on every map.
 - **How often it gives a map.** A builder that always says none would keep its promise. The same tool measures it.
 - **Reading the order and printing the map.** Proofs cover only memory safety there. The same tool checks what was printed against the order's text.
 - **That the same order gives the same map, and time and memory.** As for rooms, below.
@@ -504,14 +527,16 @@ Without pinned paths, every failed try gave a room that isn't valid. With them, 
 
 Seeds 1 to 12 at 16 x 16. Walls are dark, floor is pale, entrances are orange, and sealed-off floor is blue. The tile set is a placeholder.
 
-# Build it on a fresh Colab machine
+# Build it yourself
 
-Rattle needs x86-64 Linux with AVX2 and 16 GB of memory, so use a CPU machine with high RAM. Put no key, token, Drive mount or sign-in there.
+If you or an agent just want maps without building Rattle, prebuilt programs for x86-64 Linux with AVX2 are on GitHub Releases, each with a SHA-256.
+
+To build from source, use a fresh Colab High-RAM CPU machine or any throwaway x86-64 Linux machine with AVX2 and 16 GB of memory. Put no key, token, Drive mount or sign-in there.
 
 You need a Rattle compiler, and there are two:
 
-- **The official one, the default.** Rattle's own `bootstrap.sh` built it from Anthropic's source at commit `3237c149`, and we kept it in `~/opt/rattle-official/3237c149/`. That folder's README says how it was built: it took 7 hours on two Colab machines, and its last two builds matched byte for byte.
-- **[rattleup](https://github.com/mikamika06/rattleup), the quick one.** A stranger built it, and you download it in seconds. Use it if you don't want to spend hours building, but run it only on a machine that you will throw away.
+- **The official one, the default.** Rattle's own `bootstrap.sh` built it from Anthropic's source at commit `3237c149`. `rattle`, `checked.tar.gz`, and `notices.tar.gz` are available on the `compiler-3237c149` release (and kept in `~/opt/rattle-official/3237c149/`), and `tools/setup_official.sh` checks their fixed SHA-256s.
+- **[rattleup](https://github.com/mikamika06/rattleup), the quick one.** A stranger built it, and `tools/setup_colab.sh` downloads it in seconds. Use it if you don't want to download or keep the official compiler artifacts, but run it only on a machine that you will throw away.
 
 Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
 
@@ -521,7 +546,7 @@ Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
    git archive --prefix=rooms-src/ -o rooms.tgz HEAD
    ```
 
-2. Upload `rattle`, `checked.tar.gz` and `notices.tar.gz` from the kept folder to `/content/kept/`.
+2. Put `rattle`, `checked.tar.gz` and `notices.tar.gz` from the `compiler-3237c149` release (or the kept folder) into `/content/kept/`.
 
 3. Run this on the machine. The setup checks each file against a fixed SHA-256, and puts Rattle's source beside this folder.
 
@@ -549,7 +574,9 @@ Both give the same maps: Mine 4 and Dungeon 1 match byte for byte.
 
 5. Delete the machine.
 
-While you edit, `bazel run //layouts:layouts.dev` (or `rooms`, `builder`, `layout_builder`) checks again in seconds and prints each goal that has no proof. It gives no verdict, so finish with `bazel build`.
+## Quick edit loop
+
+While you edit, `bazel run //layouts:layouts.dev` (or `rooms`, `builder`, `layout_builder`, `tiled`, `tiled_builder`) checks again in seconds and prints each goal that has no proof. It gives no verdict, so finish with `bazel build`.
 
 The build takes the proofs of Rattle's own library as the compiler's maker recorded them: `checked.tar.gz` for the official one. To check those too, add `--define checked=off`, which takes 7 to 13 minutes on 8 cores.
 
@@ -571,6 +598,7 @@ The build takes the proofs of Rattle's own library as the compiler's maker recor
 | `room_text/` | Reads and writes rooms and their orders |
 | `check_room/`, `list_floor/`, `build_room/` | The command-line programs for rooms |
 | `export/` | The exporters, the kits, and their tests and checks: JavaScript, unproved |
+| `skills/everyroom/` | Agent skill for ordering, checking, and exporting maps |
 | `tools/` | The machine setup, the slow checks, the measurements, the drawing, and the planted bugs |
 | `*/proofs/` | The proofs, which Rattle checks so that nobody has to |
 | `rooms/specs/Search.antt`, `layouts/specs/Checks.antt` | What private functions promise each other; skip them |
