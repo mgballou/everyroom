@@ -42,7 +42,7 @@ function letter(char) {
 /** One line of lettering as an SVG. Each pen line is a path of length 1, so that CSS can draw it. */
 function lettering(text, tracking, name) {
   let x = 0, i = 0, body = "";
-  const kern = { "d,": -40, "ry": -40, "y ": -30, "ro": -30 };
+  const kern = { "Ev": -62, "d,": -40, "ry": -40, "y ": -30, "ro": -30 };
   [...text].forEach((char, n) => {
     const { width, paths } = letter(char);
     for (const [d, [mx, my]] of paths)
@@ -53,8 +53,8 @@ function lettering(text, tracking, name) {
 }
 
 const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
-  .replace("<!-- line 1 -->", lettering("Every room", -34, "l1"))
-  .replace("<!-- line 2 -->", lettering("can be reached.", -34, "l2"))
+  .replace("<!-- line 1 -->", lettering("Every room", -46, "l1"))
+  .replace("<!-- line 2 -->", lettering("can be reached.", -46, "l2"))
   .replace("<!-- line 3 -->", lettering("Proved, not just tested.", -10, "l3"));
 
 // --- The 3D scenes: the exporter's own .glb of each mine, taken apart into pieces and places ---

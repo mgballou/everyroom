@@ -70,8 +70,7 @@ function tellNotes() {
         : [`wall up this hall and\n${lost.length} rooms are lost`, `wall up this\nhall and ${lost.length}\nrooms are lost`]).map((text) => ({ text, ring, late }));
     }) },
     { when: 0.85, bend: -0.14, choices: phone
-      ? [...[`farthest room:\n${farthest.steps} steps`, `farthest\nroom:\n${farthest.steps} steps`].map((text) => ({ text, room: farthest.room })),
-        ...order.slice(1, -1).reverse().map(({ room, steps }) => ({ text: `${steps} steps\nfrom the start`, room }))]
+      ? [`farthest room:\n${farthest.steps} steps`, `farthest\nroom:\n${farthest.steps} steps`].map((text) => ({ text, room: farthest.room }))
       : [`the farthest room: ${farthest.steps} steps,\nand the line gets there`, `the farthest room:\n${farthest.steps} steps, and the\nline gets there`].map((text) => ({ text, room: farthest.room })) },
     !phone && item && { art: true, bend: 0.14, choices: [{ text: "same square,\nnew art each time", room: item.room }] },
   ].filter(Boolean);
@@ -136,7 +135,7 @@ function placeNotes(views, keep, room) {
         // An arrow keeps off the tick in the room.
         if (note.room) {
           const [ex, ey] = view.at(...route.ends.get(note.room.id).point);
-          if (Math.hypot(to[0] - ex - 5, to[1] - ey + 7) < (phone ? 16 : 24)) cost += 70;
+          if (Math.hypot(to[0] - ex - 5, to[1] - ey + 7) < (phone ? 16 : 28)) cost += 150;
         }
         for (let k = 1; k < 12; k++) {
           const [px, py] = [from[0] + ((to[0] - from[0]) * k) / 12, from[1] + ((to[1] - from[1]) * k) / 12], [gx, gy] = view.under(px, py);
@@ -204,13 +203,13 @@ function layout() {
   const phone = isPhone(), width = sheet.clientWidth, height = sheet.clientHeight;
   plan = drawingOf(facts, route, phone);
   const box = phone ? boxOf(stage) : { left: 30, top: 34, right: width - 34, bottom: height - 30 };
-  const room = phone ? { left: 12, right: width - 12, top: box.top, bottom: box.bottom } : box;
-  const keep = phone ? [] : [boxOf(document.querySelector(".words"), 16), boxOf(document.querySelector(".say p"), 18), boxOf(document.querySelector(".acts"), 20), boxOf($("rule"), 22), boxOf($("block"), 18), boxOf(document.querySelector(".name"), 4)];
+  const room = phone ? { left: 12, right: width - 12, top: box.top + 4, bottom: box.bottom - 2 } : box;
+  const keep = phone ? [] : [boxOf(document.querySelector(".words"), 30), boxOf(document.querySelector(".say p"), 18), boxOf(document.querySelector(".acts"), 20), boxOf($("rule"), 22), boxOf($("block"), 18), boxOf(document.querySelector(".name"), 4)];
   const points = [...plan.solid, ...plan.rim, ...plan.ends], onTip = plan.solid;
   // Turn the tipped map to whichever side lets it be larger.
   const turns = [TIPPED.turn, -TIPPED.turn].map((turn) => ({ turn, ...fit(facts.map, onTip, { ...TIPPED, turn }, room, keep, [0.55, 0.5]) }));
   const { turn, ...tipped } = turns[0].s >= turns[1].s * 0.97 ? turns[0] : turns[1];
-  places = { flat: fit(facts.map, points, FLAT, room, keep, [0.6, 0.5]), tipped, look: { ...TIPPED, turn } };
+  places = { flat: fit(facts.map, points, FLAT, room, keep, undefined, tipped), tipped, look: { ...TIPPED, turn } };
   placeTags(plan, places.flat.s);
   const ratio = Math.min(devicePixelRatio || 1, phone ? 2.5 : 2);
   size = { width, height, ratio, model: phone ? { left: 0, top: box.top - 20, width, height: Math.ceil(box.bottom - box.top + 40) } : { left: 0, top: 0, width, height } };
@@ -221,7 +220,7 @@ function layout() {
     canvas.style.height = `${height}px`;
   }
   Object.assign(canvases.model.style, { left: `${size.model.left}px`, top: `${size.model.top}px`, width: `${size.model.width}px`, height: `${size.model.height}px` });
-  placeNotes([viewOf(facts.map, FLAT, places.flat), viewOf(facts.map, places.look, places.tipped)], keep, phone ? { ...room, left: 7, right: width - 7 } : room);
+  placeNotes([viewOf(facts.map, FLAT, places.flat), viewOf(facts.map, places.look, places.tipped)], keep, phone ? { ...room, left: 18, right: width - 14 } : room);
   moveMark(true);
   wake();
   laidIn = Math.round(performance.now() - began);
@@ -242,10 +241,11 @@ function changeAt(t) {
 let shown = -1;
 function moveMark(now) {
   const button = document.querySelector(`[data-look="${shown}"]`), mark = $("mark");
-  if (!button?.offsetWidth) { mark.style.opacity = 0; return; }
-  const a = button.getBoundingClientRect(), b = mark.parentElement.getBoundingClientRect();
+  // The phone has no stop for the plan, so there the mark waits at the start of the rule.
+  const b = mark.parentElement.getBoundingClientRect();
   if (now || mark.style.opacity === "0") mark.style.transition = "none";
   mark.style.opacity = 1;
+  const a = button?.offsetWidth ? button.getBoundingClientRect() : { left: b.left, right: b.left };
   mark.style.transform = `translateX(${(a.left + a.right) / 2 - b.left}px)`;
   mark.offsetWidth;
   mark.style.transition = "";
@@ -261,7 +261,7 @@ function draw() {
   const front = (walked < 0.5 ? walked * 0.8 + walked * walked * 0.4 : walked) * route.length;
   const art = to >= 0 || (from >= 0 && p < 1) ? 1 : 0;
   const bare = (from < 0 ? 1 - clamp(p * 2.5) : 0) + (to < 0 ? clamp(p * 2.5 - 1.5) : 0);
-  drawSheet(pens.paper, ratio, width, height, view, plan, clamp(clock / DRAWN), Math.min(1, bare));
+  drawSheet(pens.paper, ratio, width, height, view, plan, clamp(clock / DRAWN), Math.min(1, bare), to < 0 || p < 1 ? Math.min(1, (to < 0 ? 1 : (1 - p) * 6), (from < 0 ? 1 : p * 6)) : 0);
   if (model && filled === seed) model.draw(view, size.model, Math.min(ratio, 2), from, to, p);
   // The map turns under the notes, so they lift off while it does.
   const calmly = 1 - smooth(clamp(Math.min(tip, 1 - tip) * 12));
@@ -271,7 +271,7 @@ function draw() {
     const [flat, tipped] = note.at, { w, h } = flat, x = flat.x + (tipped.x - flat.x) * tip, y = flat.y + (tipped.y - flat.y) * tip, box = { left: x, top: y, right: x + w, bottom: y + h };
     const target = targetOf(note, view, [x + w / 2, y + h / 2]);
     note.element.style.transform = `translate(${x}px, ${y}px) rotate(${note.tilt}deg)`;
-    note.element.classList.toggle("on", t > 0 && !(note.art && shown < 0));
+    note.element.classList.toggle("on", t > (note.ring ? 0.5 : 0) && !(note.art && shown < 0));
     note.element.style.color = `rgba(255, 194, 77, ${ink})`;
     note.element.style.textShadow = ink < 1 ? "none" : "";
     return { from: edgeOf(box, target), to: target, bend: note.bend, ink, t: note.art && shown < 0 ? 0 : t, n: note.n + 1, ring: note.ring && { ...note.ring, turn: Math.atan2(y - target[1], x - target[0]) } };

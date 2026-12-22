@@ -100,7 +100,8 @@ export async function createModel(canvas) {
     const middle = [], corner = [], spot = [], far = [], index = [];
     for (let y = -above; y < map.height; y++) for (let x = 0; x < map.width; x++) {
       const d = near(x, y, 2);
-      if (d === undefined) continue;
+      // Nothing is drawn behind the way out: only rock and dark lie there.
+      if (d === undefined || map.doors.some((door) => door.leads_to === null && door.side === "north" && y < door.y - 1 && y > door.y - 4 && x >= door.x - 1 && x <= door.x + door.width)) continue;
       const n = middle.length / 3;
       for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
         middle.push(x + 0.5, 0.015, y + 0.5);

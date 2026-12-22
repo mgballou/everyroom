@@ -2,7 +2,7 @@
 // a line and the wall that rises from it stay in the same place.
 
 /** How the page looks at a map: `tip` in degrees above the ground (90 is straight down) and `turn` about the upright. */
-export const FLAT = { tip: 90, turn: 0 }, TIPPED = { tip: 61, turn: -14 };
+export const FLAT = { tip: 90, turn: 0 }, TIPPED = { tip: 67, turn: -14 };
 
 const RADIANS = Math.PI / 180;
 
@@ -31,8 +31,9 @@ export const between = (a, b, t) => Object.fromEntries(Object.keys(a).map((key) 
 /**
  * The largest size, and the place, at which the whole map with its walls stays inside `room` and off every box in
  * `keep`. Boxes are { left, top, right, bottom } in pixels. `lean` says where to put it if there is a choice, from 0 to 1.
+ * `toward`, a point, says so instead: as near to it as can be.
  */
-export function fit(map, points, look, room, keep, lean = [0.5, 0.5]) {
+export function fit(map, points, look, room, keep, lean = [0.5, 0.5], toward) {
   const { at } = viewOf(map, look, { s: 1, x: 0, y: 0 });
   const dots = [...new Map(points.map((point) => [point.join(), point])).values()].map(([x, y, h]) => at(x, y, h));
   const [xs, ys] = [dots.map((d) => d[0]), dots.map((d) => d[1])];
@@ -54,7 +55,7 @@ export function fit(map, points, look, room, keep, lean = [0.5, 0.5]) {
     const step = 9, across = Math.max(1, Math.ceil((x1 - x0) / step)), down = Math.max(1, Math.ceil((y1 - y0) / step));
     for (let i = 0; i <= across; i++) for (let j = 0; j <= down; j++) {
       const x = mix(x0, x1, i / across), y = mix(y0, y1, j / down);
-      const off = Math.hypot(i / across - lean[0], j / down - lean[1]);
+      const off = toward ? Math.hypot(x - toward.x, y - toward.y) : Math.hypot(i / across - lean[0], j / down - lean[1]);
       if (best && best.off <= off) continue;
       if (!hitsAny(s, x, y)) best = { s, x, y, off };
     }

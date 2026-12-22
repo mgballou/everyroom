@@ -64,6 +64,7 @@ export function drawingOf(facts, route, small) {
 
 function clear(pen, ratio, width, height) {
   pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.globalAlpha = 1;
   pen.clearRect(0, 0, width, height);
 }
 
@@ -112,8 +113,9 @@ function lettering(pen, ratio, view, text, x, y, size, { align = "left", up = fa
   pen.restore();
 }
 
-/** t runs from 0 to 1 while the plan is drawn. seen is how strong the sizes are: they belong to the bare plan. */
-export function drawSheet(pen, ratio, width, height, view, plan, t, seen) {
+/** t runs from 0 to 1 while the plan is drawn. seen is how strong the sizes are: they belong to the
+ * bare plan. drawn is how strong the plan is: it goes once art covers it. */
+export function drawSheet(pen, ratio, width, height, view, plan, t, seen, drawn) {
   clear(pen, ratio, width, height);
   const { map } = plan, { at, under, place: { s } } = view;
   // The grid is the map's own: one light square is one square of the map, and every tenth line is heavier.
@@ -127,7 +129,8 @@ export function drawSheet(pen, ratio, width, height, view, plan, t, seen) {
     pen.strokeStyle = `rgba(${LINE}, ${heavy ? 0.17 : s < 13 ? 0.05 : 0.075})`;
     pen.stroke();
   }
-  if (!plan.edges || t <= 0) return;
+  if (!plan.edges || t <= 0 || drawn <= 0) return;
+  pen.globalAlpha = drawn;
 
   // Construction lines: each room's sides, run out across the sheet and then rubbed back to stubs.
   const shot = out(part(t, 0, 0.34)), rubbed = smooth(part(t, 0.5, 0.95));
@@ -315,7 +318,7 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
   for (const { from, to, bend, t, ring, n, ink } of pointers) {
     if (t <= 0) continue;
     pen.globalAlpha = ink;
-    const drawn = clamp(ring ? t * 2 : t * 1.25), points = [];
+    const drawn = clamp(ring ? t * 2 - 1 : t * 1.25), points = [];
     const [dx, dy] = [to[0] - from[0], to[1] - from[1]], long = Math.hypot(dx, dy), [nx, ny] = [-dy / long, dx / long];
     for (let i = 0; i <= 18; i++) {
       const k = i / 18, off = bend * long * 4 * k * (1 - k) + shake(n * 31 + i) * 0.45;
@@ -327,13 +330,13 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, h
       for (const turn of [2.6, -2.75]) handLine(pen, [q, [q[0] + Math.cos(way + turn) * 11 * k, q[1] + Math.sin(way + turn) * 11 * k]], 1, 1.7, false);
     }
     pen.globalAlpha = 1;
-    if (ring && t > 0.5) {
+    if (ring) {
       const [cx, cy, rx, ry] = [ring.x + ring.width / 2, ring.y + ring.height / 2, ring.width / 2 + 0.85, ring.height / 2 + 0.75], loop = [];
       for (let i = 0; i <= 46; i++) {
         const turn = ring.turn + (i / 46) * Math.PI * 2.28, grow = 0.94 + (i / 46) * 0.13 + shake(n * 7 + i) * 0.012;
         loop.push(at(cx + Math.cos(turn) * rx * grow, cy + Math.sin(turn) * ry * grow));
       }
-      handLine(pen, loop, smooth(clamp((t - 0.5) * 2)), 1.7);
+      handLine(pen, loop, smooth(clamp(t * 2)), 1.7);
     }
   }
 }
