@@ -1,0 +1,91 @@
+# Builds all five Rattle programs with proofs on a fresh Ubuntu runner, checks deterministic
+# map output, and runs the unproved JavaScript exporter tests.
+# This job runs with zero permissions and no token on disk.
+name: proofs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Get the code without a token
+        run: |
+          git init -q src && cd src
+          git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+
+      - name: Check the machine
+        run: |
+          nproc
+          free -m
+          df -h / | tail -1
+          if grep -q avx2 /proc/cpuinfo; then
+            echo "AVX2: yes"
+          else
+            echo "AVX2: no (required by Rattle)" >&2
+            exit 1
+          fi
+
+      - name: Set up Rattle
+        run: |
+          sudo touch /usr/local/bin/bazel && sudo chown "$USER" /usr/local/bin/bazel
+          mkdir -p /tmp/kept
+          base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/compiler-3237c149"
+          if curl -fsSL -o /tmp/kept/rattle "${base_url}/rattle" \
+            && curl -fsSL -o /tmp/kept/checked.tar.gz "${base_url}/checked.tar.gz" \
+            && curl -fsSL -o /tmp/kept/notices.tar.gz "${base_url}/notices.tar.gz"; then
+            cd src && time tools/setup_official.sh /tmp/kept
+            echo "Compiler: official source-built (3237c149, SHA-256 verified)"
+          else
+            rm -rf /tmp/kept
+            echo "Compiler release compiler-3237c149 not uploaded yet; falling back to SHA-256-pinned rattleup"
+            cd src && time tools/setup_colab.sh
+          fi
+
+      - name: Build all five programs, with proofs
+        run: |
+          cd src && time bazel build //check_room //list_floor //build_room //build_layout //build_tiled
+
+      - name: Check deterministic output on Mine 4, Dungeon 1, and build_tiled
+        run: |
+          cd src
+          if [ -d export ]; then
+            ref_mine=export/test/maps/mine-north-4.json
+            ref_dungeon=export/test/maps/dungeon-1.json
+          else
+            ref_mine=out/layouts-2/mine-north-4.json
+            ref_dungeon=out/layouts-2/dungeon-1.json
+          fi
+
+          test -f "$ref_mine" || { echo "Missing reference file: $ref_mine" >&2; exit 1; }
+          test -f "$ref_dungeon" || { echo "Missing reference file: $ref_dungeon" >&2; exit 1; }
+
+          { grep -v '^seed ' examples/layouts/mine-north.order; echo 'seed 4'; } | bazel-bin/build_layout/build_layout > /tmp/mine-north-4.json
+          cmp "$ref_mine" /tmp/mine-north-4.json
+          echo "Mine 4: same bytes as $ref_mine"
+
+          { grep -v '^seed ' examples/layouts/dungeon.order; echo 'seed 1'; } | bazel-bin/build_layout/build_layout > /tmp/dungeon-1.json
+          cmp "$ref_dungeon" /tmp/dungeon-1.json
+          echo "Dungeon 1: same bytes as $ref_dungeon"
+
+          { grep -v '^seed ' examples/layouts/mine-north.order; echo 'seed 4'; cat examples/tiles/sides.tiles; } | bazel-bin/build_tiled/build_tiled > /tmp/mine-north-4-tiled.json
+          test -s /tmp/mine-north-4-tiled.json
+          if [ "$(tr -d '[:space:]' < /tmp/mine-north-4-tiled.json)" = "null" ]; then
+            echo "build_tiled returned null for Mine 4" >&2
+            exit 1
+          fi
+          echo "Mine 4 tiled: non-empty JSON"
+
+      - name: Test the unproved JavaScript exporters
+        run: |
+          if [ -d src/export ]; then
+            cd src/export && node --test
+          fi

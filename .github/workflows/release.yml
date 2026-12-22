@@ -1,0 +1,159 @@
+# Builds prebuilt x86-64 Linux (AVX2) programs on a zero-permission runner and publishes them
+# to a GitHub release from a separate job that never runs the compiler.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions: {}
+    steps:
+      - name: Get the code without a token
+        run: |
+          git init -q src && cd src
+          git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+
+      - name: Check the machine
+        run: |
+          nproc
+          free -m
+          df -h / | tail -1
+          if grep -q avx2 /proc/cpuinfo; then
+            echo "AVX2: yes"
+          else
+            echo "AVX2: no (required by Rattle)" >&2
+            exit 1
+          fi
+
+      - name: Set up Rattle
+        run: |
+          sudo touch /usr/local/bin/bazel && sudo chown "$USER" /usr/local/bin/bazel
+          mkdir -p /tmp/dist /tmp/kept
+          base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/compiler-3237c149"
+          if curl -fsSL -o /tmp/kept/rattle "${base_url}/rattle" \
+            && curl -fsSL -o /tmp/kept/checked.tar.gz "${base_url}/checked.tar.gz" \
+            && curl -fsSL -o /tmp/kept/notices.tar.gz "${base_url}/notices.tar.gz"; then
+            cd src && time tools/setup_official.sh /tmp/kept
+            echo "official source-built 3237c149" > /tmp/dist/COMPILER.txt
+            echo "Compiler: official source-built (3237c149, SHA-256 verified)"
+          else
+            rm -rf /tmp/kept
+            echo "Compiler release compiler-3237c149 not uploaded yet; falling back to SHA-256-pinned rattleup"
+            cd src && time tools/setup_colab.sh
+            echo "rattleup prebuilt 3237c149" > /tmp/dist/COMPILER.txt
+          fi
+
+      - name: Build all five programs, with proofs
+        run: |
+          cd src && time bazel build //check_room //list_floor //build_room //build_layout //build_tiled
+
+      - name: Package release assets
+        run: |
+          stage=/tmp/stage/everyroom-linux-x86_64
+          mkdir -p "$stage" /tmp/dist
+          for bin in check_room list_floor build_room build_layout build_tiled; do
+            install -m 755 "src/bazel-bin/$bin/$bin" "$stage/$bin"
+            install -m 755 "src/bazel-bin/$bin/$bin" "/tmp/dist/$bin"
+          done
+          install -m 644 src/LICENSE "$stage/LICENSE"
+          install -m 644 src/LICENSE /tmp/dist/LICENSE
+          if [ -f /tmp/kept/notices.tar.gz ]; then
+            install -m 644 /tmp/kept/notices.tar.gz "$stage/notices.tar.gz"
+          fi
+          tar -czf /tmp/dist/everyroom-linux-x86_64.tar.gz -C /tmp/stage everyroom-linux-x86_64
+          cd /tmp/dist
+          sha256sum everyroom-linux-x86_64.tar.gz check_room list_floor build_room build_layout build_tiled > SHA256SUMS
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: everyroom-linux-x86_64
+          path: /tmp/dist/*
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: everyroom-linux-x86_64
+          path: assets
+
+      - name: Verify checksums and asset list
+        run: |
+          cd assets
+          sha256sum -c SHA256SUMS
+          for f in COMPILER.txt LICENSE SHA256SUMS build_layout build_room build_tiled check_room everyroom-linux-x86_64.tar.gz list_floor; do
+            test -f "$f" || { echo "Missing expected asset: $f" >&2; exit 1; }
+          done
+          for f in * .*; do
+            [ "$f" = "." ] || [ "$f" = ".." ] || [ "$f" = ".*" ] && continue
+            case "$f" in
+              COMPILER.txt|LICENSE|SHA256SUMS|build_layout|build_room|build_tiled|check_room|everyroom-linux-x86_64.tar.gz|list_floor) ;;
+              *) echo "Unexpected file in assets/: $f" >&2; exit 1 ;;
+            esac
+          done
+
+      - name: Write release notes
+        run: |
+          echo "Everyroom ${GITHUB_REF_NAME}" > NOTES.md
+          echo "" >> NOTES.md
+          echo "## Platform requirements" >> NOTES.md
+          echo "- Requires **x86-64 Linux with AVX2**." >> NOTES.md
+          echo "" >> NOTES.md
+          echo "## Build and proof status" >> NOTES.md
+          printf -- "- Compiler: %s\n" "$(cat assets/COMPILER.txt)" >> NOTES.md
+          cat <<'EOF' >> NOTES.md
+          - The Rattle checkers (`rooms`, `layouts`, `tiled`) are proved.
+          - Text reading and printing (`room_text`, `layout_text`, `tiled_text`) and the JavaScript exporters (`export/`) are **unproved**.
+
+          ## Checksums
+          Verify downloaded files against `SHA256SUMS`:
+          ```sh
+          sha256sum -c SHA256SUMS
+          ```
+          EOF
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release edit "${GITHUB_REF_NAME}" --notes-file NOTES.md
+            gh release upload "${GITHUB_REF_NAME}" --clobber \
+              assets/everyroom-linux-x86_64.tar.gz \
+              assets/check_room \
+              assets/list_floor \
+              assets/build_room \
+              assets/build_layout \
+              assets/build_tiled \
+              assets/COMPILER.txt \
+              assets/SHA256SUMS
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file NOTES.md \
+              assets/everyroom-linux-x86_64.tar.gz \
+              assets/check_room \
+              assets/list_floor \
+              assets/build_room \
+              assets/build_layout \
+              assets/build_tiled \
+              assets/COMPILER.txt \
+              assets/SHA256SUMS
+          fi
