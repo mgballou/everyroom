@@ -30,6 +30,21 @@ const INSIDE = {
 export const loadMap = async (path = fileURLToPath(new URL("../test/maps/dungeon-1.json", import.meta.url))) =>
   JSON.parse(await readFile(path, "utf8"));
 
+/** The same ring as a drafter would draw it: straight lines down the middle of each hallway. */
+const DRAWN = [[18.5, 21.5], [18.5, 31.5], [44.5, 31.5], [44.5, 22.5], [30.5, 22.5], [30.5, 21.5]];
+/** Spots along the drawn way, evenly spaced, `count` in all. It must stay on floor, clear of all that stands there. */
+export function drawnWay(json, count) {
+  const map = readMap(json), legs = DRAWN.map((a, i) => { const b = DRAWN[(i + 1) % DRAWN.length]; return { a, b, long: Math.hypot(b[0] - a[0], b[1] - a[1]) }; });
+  const total = legs.reduce((sum, { long }) => sum + long, 0), things = [...jobSpots(map), ...dressingSpots(map, { beside_walls: { share: 0.55 } }).beside];
+  return Array.from({ length: count }, (_, i) => {
+    let d = (i / count) * total, leg = 0;
+    while (d > legs[leg].long) d -= legs[leg++].long;
+    const { a, b, long } = legs[leg], [x, y] = [a[0] + ((b[0] - a[0]) * d) / long, a[1] + ((b[1] - a[1]) * d) / long];
+    if (!map.isFloor(Math.floor(x), Math.floor(y)) || things.some((t) => Math.hypot(t.x + 0.5 - x, t.y + 0.5 - y) < 0.9)) throw new Error(`The drawn way is blocked at ${x}, ${y}.`);
+    return [x, y];
+  });
+}
+
 /** The hallway between two rooms, and the middle of the edge where it opens into room `into`. */
 function mouth(map, from, into) {
   const hall = map.hallways.find((h) => [h.from, h.to].sort().join() === [from, into].sort().join());

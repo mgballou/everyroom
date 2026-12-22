@@ -40,6 +40,13 @@ function hash(bytes) {
   return `${bytes.length}:${h >>> 0}`;
 }
 
+/** A color such as "#6f9a3c" as glTF wants it: how much light it gives back, from 0 to 1. */
+function linear(color) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error(`A color must look like #6f9a3c, not ${color}.`);
+  return [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
+    .map((v) => +(v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).toFixed(5));
+}
+
 export class Glb {
   json = {
     asset: { version: "2.0", generator: "everyroom" }, scene: 0, scenes: [{ nodes: [] }],
@@ -51,8 +58,11 @@ export class Glb {
   #seen = new Map();
   #used = new Set();
 
-  /** matte: write every material as not metal. Some kits leave that out, and glTF then takes them for bare metal. */
-  constructor({ matte = false } = {}) { this.matte = matte; }
+  /**
+   * matte: write every material as not metal. Some kits leave that out, and glTF then takes them for bare metal.
+   * colors: gives a material, by its name, a color of our own, as on a web page: { grass: "#6f9a3c" }.
+   */
+  constructor({ matte = false, colors = {} } = {}) { this.matte = matte; this.colors = colors; }
 
   /** Adds a node under `parent`, or at the top, and gives its number. */
   node(node, parent) {
@@ -141,6 +151,8 @@ export class Glb {
     };
     fix(copy);
     if (this.matte) copy.pbrMetallicRoughness = { ...copy.pbrMetallicRoughness, metallicFactor: 0 };
+    const color = Object.hasOwn(this.colors, copy.name ?? "") && this.colors[copy.name];
+    if (color) copy.pbrMetallicRoughness = { ...copy.pbrMetallicRoughness, baseColorFactor: [...linear(color), 1] };
     return this.#same("materials", copy);
   }
 

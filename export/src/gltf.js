@@ -33,12 +33,12 @@ const partsOf = (choices) => (choices === undefined ? [] : [choices].flat());
 
 /** map: from readMap. kit: a kit file of kind "pieces". read(path): the bytes of a file that the kit names. */
 export async function toGlb(map, kit, read) {
-  const files = new Set([kit.floor, kit.wall, kit.corner_in, kit.corner_out, kit.door, ...Object.values(kit.things ?? {}),
+  const files = new Set([kit.floor, kit.wall, kit.foot, kit.corner_in, kit.corner_out, kit.door, ...Object.values(kit.things ?? {}),
     ...Object.values(kit.dressing ?? {}).map((d) => d.parts)]
     .flatMap(partsOf).map((part) => part.file));
   const pieces = new Map(await Promise.all([...files].map(async (file) => [file, await readPiece(file, read)])));
 
-  const glb = new Glb({ matte: kit.matte }), size = kit.square;
+  const glb = new Glb({ matte: kit.matte, colors: kit.colors }), size = kit.square;
   const put = (part, name, at, turn, parent, random, stretch) =>
     glb.place(pieces.get(part.file), { name, ...placed(part, at, turn, random, stretch) }, parent, part.leave_out);
   const root = glb.node({
@@ -61,13 +61,16 @@ export async function toGlb(map, kit, read) {
 
   // A wall stands wherever floor meets rock, inside the square of rock. Only the far end of a door stays open.
   // Each run of wall is laid along the sides of its squares, with the longest pieces that fit.
-  const walls = group("walls");
+  // A kit whose walls are deeply folded can have a foot: a strip for each square, in the rock, that shows in the folds.
+  const walls = group("walls"), feet = kit.foot && group("feet");
   SIDES.forEach((side, s) => {
     const [ax, ay] = [Math.abs(side.dy), Math.abs(side.dx)];
     const hasWall = (x, y) =>
       map.isFloor(x, y) && !map.isFloor(x + side.dx, y + side.dy) && map.doorAt(x, y)?.side !== side.name;
     for (let y = 0; y < map.height; y++)
       for (let x = 0; x < map.width; x++) {
+        if (feet && hasWall(x, y)) put(pick(kit.foot, 0), `foot_${side.name}_of_${x}_${y}`,
+          [(x + 0.5 + side.dx / 2) * size, 0, (y + 0.5 + side.dy / 2) * size], s * 90, feet, 0);
         if (!hasWall(x, y) || hasWall(x - ax, y - ay)) continue;
         let run = 0;
         while (hasWall(x + ax * run, y + ay * run)) run++;
