@@ -406,7 +406,7 @@ The JSON says only which room has the chest or the fight, so the exporter picks 
 
 **What we have opened.** In each tool, a script read back which squares are floor and which are solid, and every square matched the JSON. [`export/check/`](export/check/README.md) has the scripts.
 
-- **Godot 4.8:** two maps in 3D with the KayKit dungeon kit, as it is today. Three maps in 2D with Tiny Dungeon and the caves kit, through YATI 2.2.7.
+- **Godot 4.8:** all nine kits, as they are today. The six 3D kits on one map each, and the KayKit dungeon kit on two more. The three 2D kits on four maps, through YATI 2.2.7.
 - **Unity 6000.3.26f1:** three maps in 3D with the KayKit dungeon and Kenney space kits, through glTFast 6.7.1. That was before the 3D kits had furniture, and we have not opened one there since. Three maps in 2D with Tiny Dungeon and the caves kit, through SuperTiled2Unity 2.4.0.
 - **three.js r187:** twelve maps, and then one map in each of the six 3D kits as they are today.
 - **The Tiled app:** nobody has opened a map in it.
