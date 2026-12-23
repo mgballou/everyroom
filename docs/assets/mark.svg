@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Everyroom">
+    <rect width="512" height="512" rx="114" fill="#123a6e"/>
+    <path d="M88 88H240V132H380V272H424V424H272V272H316V196H240V240H88Z" fill="none" stroke="#eaf2ff" stroke-width="24" stroke-linejoin="round"/>
+    <path d="M164 164H348V292" fill="none" stroke="#ffc24d" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="164" cy="164" r="30" fill="#ffc24d"/>
+    <path d="M314 348l28 30 48-62" fill="none" stroke="#ffc24d" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

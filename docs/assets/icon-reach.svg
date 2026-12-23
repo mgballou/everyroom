@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#3f7fd4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Every room can be reached">
+    <path d="M10 6.500V10H2.500V2.500H10V4M20 14h1.500v7.500H14V14h1.500"/>
+    <path d="M6.250 6.250H17.750V17.250M15.500 15.250l2.250 2.500 2.250-2.500" stroke="#e8a020"/>
+    <circle cx="6.250" cy="6.250" r="1.100" fill="#e8a020" stroke="none"/>
+</svg>
