@@ -17,7 +17,7 @@ Build tile-game maps and rooms by writing a short text order and running a prove
 | `check_room` | Room text (`stdin`) | `valid` or `not valid` | Verify a room's text against `rooms::is_valid` |
 | `list_floor` | Room text (`stdin`) | Reachable `x y` coordinates | List every square walkable from the room's entrances (`rooms::reachable`) |
 
-## 2. Proved trust surface vs. unproved code
+## 2. What the proof covers
 
 **Proved** (checked by Rattle before any binary builds):
 - `layouts::is_as_ordered` (called by `build_layout`): reachability across all floor and paired doors, non-overlapping rooms, size limits, room counts and jobs (`start`, `exit` or `boss`), start farthest back on `exit` maps, `floor` matching rooms/hallways/doors, `longest_hallway` step bound, hallway isolation, and `wall` thickness.
@@ -25,7 +25,7 @@ Build tile-game maps and rooms by writing a short text order and running a prove
 - `rooms::is_valid` and `rooms::reachable` (called by `build_room`, `check_room`, `list_floor`): valid tile grid, edge-label matching, and entrance-to-entrance walkability.
 - Termination and no panics across the builders and checkers.
 
-**Unproved:**
+**Outside the proof:**
 - Parsing order text and printing JSON or room text (proofs cover memory safety only).
 - Seed variety, success rate, room/cut/loop distribution, and outer-border wall placement (tested by `tools/measure*.py`, not proved).
 - **All of `export/` is unproved JavaScript** (tested, not proved). `export/cli.js` reads `floor`, `rooms`, and `doors` from `build_layout`'s JSON and picks kit tiles or 3D pieces in JS; it ignores `build_tiled`'s `tiles` field.
@@ -57,7 +57,7 @@ tools/setup_official.sh /content/kept
 bazel build //check_room //list_floor //build_room //build_layout //build_tiled
 ```
 
-Built programs are at `bazel-bin/NAME/NAME`. Run the Rattle compiler only on that throwaway machine. The README's "Build it yourself" has every step.
+Built programs are at `bazel-bin/NAME/NAME`. Run the Rattle compiler only on that throwaway machine. `docs/build.md` has every step.
 
 ## 4. Writing an order & exit codes
 
@@ -102,12 +102,12 @@ Exit codes for `build_layout`, `build_tiled`, `build_room`, `check_room`, and `l
 - `1`: `null` / none found (or `not valid`) — try another `seed`, raise `retries`, or loosen `loops`, `wall`, `longest_hallway`, or `most_size`/`most_product`.
 - `2`: order or input text syntax error — fix the `.order` lines.
 
-## 5. Exporting to engines & custom art kits (unproved)
+## 5. Exporting to engines and custom art kits
 
 Requires Node.js (tested on Node 24; zero npm dependencies in `export/src/`). Run on `build_layout` output:
 
 ```sh
-# 2D Tiled JSON (.tmj): Godot with YATI. Nobody has opened one in the Tiled app yet (copy .tmj + sheet PNG together)
+# 2D Tiled JSON (.tmj): Godot with YATI (copy .tmj + sheet PNG together)
 node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj
 
 # 2D Tiled XML (.tmx): Unity with SuperTiled2Unity (copy .tmx + sheet PNG together)
