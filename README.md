@@ -7,8 +7,7 @@
 <p><strong>A dungeon generator that can't hand you a broken map.</strong></p>
 
 <p>Say how many rooms, how wide the hallways, how many loops.<br />
-Two milliseconds later you have a map for your 2D or 3D game,<br />
-with a proof that every room in it can be reached.</p>
+Get a map for your 2D or 3D game, with a proof that you can reach every room.</p>
 
 <p>
   <a href="#get-it"><strong>Get it&nbsp;→</strong></a>
@@ -76,7 +75,8 @@ corners, size limits, and doors in place of hallways.
 
 Four seeds each of three orders: a mine to walk through, a dungeon with two loops, and separate
 rooms whose doors lead to each other. S is the start, E the exit, B the boss, F the big fight
-and I an item. We ran 1,000 seeds of each of four orders, and every one gave a map.
+and I an item. We ran 1,000 seeds of each of four orders. Every one gave a map,
+in about two milliseconds.
 
 ---
 
