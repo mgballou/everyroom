@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up a throwaway Linux machine to build this folder. Run it there, and never on your own computer:
-# it installs a compiler that a stranger built.
+# it installs a compiler that another developer built.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 beside=$(dirname "$here")

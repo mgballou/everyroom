@@ -108,30 +108,32 @@ jobs:
       - name: Write release notes
         run: |
           {
-            echo "Programs that build dungeon maps and rooms for 2D and 3D games. They run on x86-64 Linux with AVX2."
+            echo "Dungeon maps for 2D and 3D games, with a way into every room. Five programs for x86-64 Linux with AVX2:"
             echo
-            echo "Take \`everyroom-linux-x86_64.tar.gz\`, which holds all five:"
+            echo "| Program | What it gives |"
+            echo "| --- | --- |"
+            echo "| \`build_layout\` | A map from an order |"
+            echo "| \`build_tiled\` | A map with your own tile set |"
+            echo "| \`build_room\` | One room from a tile set |"
+            echo "| \`check_room\`, \`list_floor\` | Checks a room, and lists every square one can walk to |"
             echo
             echo '```sh'
             echo "curl -fsSLO https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/everyroom-linux-x86_64.tar.gz"
-            echo "curl -fsSLO https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/SHA256SUMS"
-            echo "sha256sum --ignore-missing -c SHA256SUMS"
             echo "tar -xzf everyroom-linux-x86_64.tar.gz"
             echo '```'
             echo
-            echo "The [README](https://github.com/${GITHUB_REPOSITORY}#get-it) says what to do next. If you take a single program, make it runnable with \`chmod +x\`."
+            echo "[Get it](https://github.com/${GITHUB_REPOSITORY}#get-it) takes you from there to a map in Godot, Unity or three.js."
             echo
-            echo "## What is proved"
+            echo "## Proved"
             echo
-            echo "Rattle checked the proofs as it built these programs, and gives no program if one fails."
+            echo "Every map has a way from any square of floor to any other. Rooms keep apart, and the number of rooms, the longest hallway, the thinnest wall and the size are as ordered. Rattle checked the proofs as it built these programs. [What the proof covers](https://github.com/${GITHUB_REPOSITORY}#what-the-proof-covers) has the details."
             echo
-            echo "- **Proved:** the checkers of maps, tiled maps and rooms. Each builder asks its checker before it gives an answer."
-            echo "- **Unproved:** reading an order and printing the answer, and all of \`export/\`, which is JavaScript and isn't in these programs."
+            echo "## Files"
             echo
-            echo "## Compiler and licenses"
-            echo
-            echo "- Compiler: $(cat assets/COMPILER.txt). It is in the release [\`compiler-3237c149\`](https://github.com/${GITHUB_REPOSITORY}/releases/tag/compiler-3237c149)."
-            echo "- Everyroom is under the Apache License 2.0. The programs also hold parts of Rattle's library, whose notices are in \`notices.tar.gz\`."
+            echo "- \`everyroom-linux-x86_64.tar.gz\` holds all five programs. Each is also here by itself, and needs \`chmod +x\`."
+            echo "- \`SHA256SUMS\` has a checksum for each file."
+            echo "- \`COMPILER.txt\`: $(cat assets/COMPILER.txt). It is in the release [\`compiler-3237c149\`](https://github.com/${GITHUB_REPOSITORY}/releases/tag/compiler-3237c149)."
+            echo "- \`LICENSE\` is Apache 2.0, and \`notices.tar.gz\` has the notices of the parts of Rattle's library inside."
           } > NOTES.md
           cat NOTES.md
 
