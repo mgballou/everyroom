@@ -42,13 +42,33 @@ and three.js, or as a Tiled map for Godot and Unity.
 
 ## What every map gives you
 
-| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | | |
-| :-: | --- | --- |
-| <img src="docs/assets/icon-reach.svg" width="22" alt="" /> | **Every room can be reached** | From any square of floor you can walk to any other. |
-| <img src="docs/assets/icon-apart.svg" width="22" alt="" /> | **Rooms keep apart** | No two rooms overlap or touch, and a hallway touches only the two rooms it joins. |
-| <img src="docs/assets/icon-numbers.svg" width="22" alt="" /> | **Your numbers hold** | You get the rooms you asked for, with one start and one exit or boss. No hallway is longer, no wall thinner and no map larger than you said. |
-| <img src="docs/assets/icon-start.svg" width="22" alt="" /> | **The start is at the far end** | On a map with an exit, no room lies farther from the exit's side than the start. |
-| <img src="docs/assets/icon-tiles.svg" width="22" alt="" /> | **Your tiles fit** | Bring your own tile set, and each tile matches its neighbors. You can stand on a tile exactly where the map has floor. |
+<table>
+<tr>
+<td width="48" align="center"><img src="docs/assets/icon-reach.svg" width="22" alt="" /></td>
+<td><strong>Every room can be reached</strong></td>
+<td>From any square of floor you can walk to any other.</td>
+</tr>
+<tr>
+<td width="48" align="center"><img src="docs/assets/icon-apart.svg" width="22" alt="" /></td>
+<td><strong>Rooms keep apart</strong></td>
+<td>No two rooms overlap or touch, and a hallway touches only the two rooms it joins.</td>
+</tr>
+<tr>
+<td width="48" align="center"><img src="docs/assets/icon-numbers.svg" width="22" alt="" /></td>
+<td><strong>Your numbers hold</strong></td>
+<td>You get the rooms you asked for, with one start and one exit or boss. No hallway is longer, no wall thinner and no map larger than you said.</td>
+</tr>
+<tr>
+<td width="48" align="center"><img src="docs/assets/icon-start.svg" width="22" alt="" /></td>
+<td><strong>The start is at the far end</strong></td>
+<td>On a map with an exit, no room lies farther from the exit's side than the start.</td>
+</tr>
+<tr>
+<td width="48" align="center"><img src="docs/assets/icon-tiles.svg" width="22" alt="" /></td>
+<td><strong>Your tiles fit</strong></td>
+<td>Bring your own tile set, and each tile matches its neighbors. You can stand on a tile exactly where the map has floor.</td>
+</tr>
+</table>
 
 These hold for every map, from every seed. They are proved in
 [Rattle](https://github.com/anthropics/rattle), Anthropic's language for code with proofs, and
@@ -151,11 +171,9 @@ the map that comes back has every room in reach.
 
 ## What the proof covers
 
-| | |
-| --- | --- |
-| **Proved** | The checkers of maps, tiled maps and rooms, and that each builder gives only what its checker passes. None of them panics, and each one always ends. |
-| **Tested** | Reading an order and printing the map. Room sizes, hallway widths, loops and which room gets which job. The exporters in `export/`, which are unproved JavaScript: tests compare their floor and walls with the map. |
-| **Trusted** | Rattle's compiler and proof checker. See its [security notes](https://github.com/anthropics/rattle#security-considerations). |
+- **Proved:** The checkers of maps, tiled maps and rooms, and that each builder gives only what its checker passes. None of them panics, and each one always ends.
+- **Tested:** Reading an order and printing the map. Room sizes, hallway widths, loops and which room gets which job. The exporters in `export/`, which are unproved JavaScript: tests compare their floor and walls with the map.
+- **Trusted:** Rattle's compiler and proof checker. See its [security notes](https://github.com/anthropics/rattle#security-considerations).
 
 [`docs/proofs.md`](docs/proofs.md) has each promise in a sentence, beside the file that states it.
 
