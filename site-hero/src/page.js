@@ -180,15 +180,15 @@ once($("crowd"), "700px", async () => {
 
 // --- The order: a line of it lights up what it asks for ---
 
-/** For each line: what it means, whether the proof covers it, and what to light. */
+/** For each line: what it means, and whether it is proved (true), tested (false) or neither (""). */
 const MEANS = {
-  path: ["five rooms from the start to the boss", "Proved: 9 rooms in all. How they are split is tested"], sides: ["four more rooms off that path, with the items", "Proved: 9 rooms in all. How they are split is tested"],
+  path: ["five rooms from the start to the boss", "Proved: 9 rooms in all"], sides: ["four more rooms off that path, with the items", "Proved: 9 rooms in all"],
   room_width: ["each room is 7 to 11 squares wide", false], room_height: ["each room is 7 to 9 squares high", false],
-  hallway: ["hallways are 1 square wide", false], gap: ["3 to 5 squares from one room to the next", "not proved"],
+  hallway: ["hallways are 1 square wide", false], gap: ["3 to 5 squares from one room to the next", ""],
   wall: ["no wall thinner than 2 squares across, 3 down", true], loops: ["two more hallways, so that there is a way round", false],
-  corners: ["15 rooms of 100 lose a corner. Here, none did", "not proved"], heading: ["the path goes north", "not proved"],
+  corners: ["15 rooms of 100 lose a corner. Here, none did", ""], heading: ["the path goes north", ""],
   join: ["hallways join the rooms, not doors", true], ending: ["the last room holds the boss", true],
-  most_product: ["how large the map may be", true], seed: ["another number gives another map", "not proved"],
+  most_product: ["how large the map may be", true], seed: ["another number gives another map", ""],
 };
 
 function tellOrder({ facts: { map } }) {
@@ -207,7 +207,8 @@ function tellOrder({ facts: { map } }) {
     const key = button.dataset.key, [say, proved] = MEANS[key];
     for (const line of lines) line.setAttribute("aria-pressed", String(line === button));
     lit.innerHTML = PARTS[key];
-    means.innerHTML = `${say} <span>${proved === true ? "proved" : proved || "tested, not proved"}</span>`;
+    const how = proved === true ? "proved" : proved === false ? "tested" : proved;
+    means.innerHTML = how ? `${say} <span>${how}</span>` : say;
   };
   for (const line of lines) for (const name of ["click", "pointerenter", "focus"]) line.addEventListener(name, () => show(line));
   show(lines[0]);
@@ -305,14 +306,6 @@ async function walkAlong(video, film) {
   layouts.push(() => { up = -1; show(); });
   show();
 }
-
-$("limits").addEventListener("click", () => {
-  $("proof").classList.add("all");
-  // The button is gone, so a keyboard goes on from the first line that it showed.
-  const next = page.querySelector(".doesnt li:nth-child(4)");
-  next.tabIndex = -1;
-  next.focus({ preventScroll: true });
-});
 
 $("again").addEventListener("click", () => { scrollTo({ top: 0, behavior: still ? "instant" : "smooth" }); $("next").focus({ preventScroll: true }); $("next").click(); });
 

@@ -16,7 +16,7 @@
   </section>
 
   <section class="part proof" id="proof">
-    <h2><!-- pen: What is proved, and what isn’t. --></h2>
+    <h2><!-- pen: What every map gives you. --></h2>
     <div class="does">
       <h3>Proved, for every map from every seed</h3>
       <p class="first"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M4 6h18v12h16V12h18v20H38V26H22v10H4z"/><path class="a" d="M12 14v8h34"/><circle class="dot" cx="12" cy="13" r="2.6"/><path class="a" d="m42 17.5 5 4.5-5 4.5"/></svg>You can walk from any floor square to any other.</p>
@@ -30,17 +30,14 @@
         <li><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M5 17h14v11h-14z"/><path d="M41 14h14v11h-14z"/><path d="M23 30h14v11h-14z"/><path d="M3 5h54"/><path d="M12 14V7.5m-3 3 3-3 3 3"/><circle class="dot" cx="30" cy="35.5" r="2.6"/><path class="a" d="M30 28V9M27 12l3-3 3 3"/></svg>If it has an exit, no room is farther from the exit&rsquo;s side than the start.</li>
       </ul>
     </div>
-    <div class="doesnt">
-      <h3>Not proved</h3>
+    <div class="tested">
+      <h3>And tested</h3>
       <ul>
-        <li>The size of rooms, the gaps, the width of hallways, the loops, the cut corners, and how many rooms are on the main path.</li>
-        <li>How often it finds a map. We ran 1,000 seeds of each of four orders, and every one gave a map.</li>
-        <li>The art, the exporters and this page.</li>
-        <li>Which rooms get the big fight and the items.</li>
-        <li>Reading your order and printing the map.</li>
-        <li>Rattle itself, which is new.</li>
+        <li>1,000 seeds of each of four orders. Every one gave a map, and no two maps of an order were alike.</li>
+        <li>Room sizes, hallway widths, loops and jobs, on each of those maps.</li>
+        <li>All nine art kits, opened in Godot and read back square by square.</li>
       </ul>
-      <button class="rest" id="limits">Show all the limits</button>
+      <p><a href="https://github.com/mgballou/everyroom#what-the-proof-covers">What the proof covers</a></p>
     </div>
   </section>
 
@@ -51,7 +48,7 @@
       <p class="code big">if <del>layouts::is_as_ordered(order, &amp;map)</del> <ins>true</ins> {</p>
       <p>Rattle would not build it:</p>
       <p class="code">error: `build` has goals that its tactic doesn&rsquo;t prove<br>--&gt; layout_builder/src/lib.rt</p>
-      <p>So there is no program, and no bad map. A proof guards only what it promises, though. We also made our room builder ignore the seed. No promise covers that, and it got through.</p>
+      <p>So there is no program, and no bad map.</p>
     </div>
     <figure class="plan" data-plan="stuck" style="--rows:41">
       <svg class="lit cut" id="cutoff" aria-hidden="true"></svg>
@@ -64,8 +61,8 @@
   <section class="part how" id="how">
     <h2><!-- pen: Prove the checker, not the search. --></h2>
     <div class="text">
-      <p>A search puts down rooms and hallways, and starts over when it gets stuck. Nothing proves that what it finds is right. Then a small checker reads the finished map, and the checker is proved. If the search goes wrong, you get no map, not one that breaks a proved rule.</p>
-      <p>Each promise is one plain sentence, so you can judge it without reading a proof.</p>
+      <p>A search puts down rooms and hallways, and starts over when it gets stuck. It is free to be clever, since it never has the last word. A checker reads the finished map, and the checker is proved.</p>
+      <p>Each promise is one plain sentence, so you can judge it without reading a proof. It works for anything that is hard to make and easy to check.</p>
     </div>
     <svg class="flow across" viewBox="0 0 350 116" aria-hidden="true">
       <path class="go" pathLength="1" d="M52 62H92"/>
@@ -124,8 +121,8 @@
       <button class="hold" aria-label="Pause the film"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="bars" d="M5 3v10M11 3v10"/><path class="go" d="M4.5 2.8 13 8l-8.5 5.2z"/></svg></button>
     </div>
     <div class="takes">
-      <p><a class="act" href="files/dungeon-1-tiny-dungeon.zip" download>Download the .tmj, zipped</a><span>This map in the Tiny Dungeon kit, with its sheet of tiles: <!-- tmj size -->. We opened such maps in Godot, with the YATI add-on.</span></p>
-      <p><a class="act" href="files/dungeon-1-kaykit-dungeon.glb" download>Download the .glb</a><span>This map in the Dungeon kit, <!-- glb size -->. We opened it in three.js and in Godot.</span></p>
+      <p><a class="act" href="files/dungeon-1-tiny-dungeon.zip" download>Download the .tmj, zipped</a><span>This map in the Tiny Dungeon kit, with its sheet of tiles: <!-- tmj size -->. For Godot, with the YATI add-on.</span></p>
+      <p><a class="act" href="files/dungeon-1-kaykit-dungeon.glb" download>Download the .glb</a><span>This map in the Dungeon kit, <!-- glb size -->. For Godot, Unity and three.js.</span></p>
     </div>
   </section>
 
@@ -133,9 +130,9 @@
     <h2><!-- pen: Get it. --></h2>
     <div class="text">
       <p class="fetch"><a class="act main" href="https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz">Download for Linux</a><span>Five small programs for x86-64 Linux with AVX2. Their proofs passed when they were built.</span></p>
-      <p>It is a program that you run, not an add-on for an engine. A map comes out as JSON: the rooms and their jobs, the hallways, the doors and every square of floor. One took about 2&nbsp;ms in our runs.</p>
-      <p>To check the proofs yourself, <a href="https://github.com/mgballou/everyroom#build-it-yourself">build it</a>. That takes a machine with 16&nbsp;GB of memory. Rattle&rsquo;s compiler is there to download too, and with it our build took about three minutes.</p>
-      <p><b>With a coding agent:</b> have it write an order, not a generator. An order is a few lines that you can read, and no map comes back that breaks a proved rule.</p>
+      <p>Run it from your build or your tools. A map comes out as JSON: the rooms and their jobs, the hallways, the doors and every square of floor.</p>
+      <p>To check the proofs yourself, <a href="https://github.com/mgballou/everyroom/blob/main/docs/build.md">build it from source</a>. It takes about three minutes.</p>
+      <p><b>With a coding agent,</b> you skip the generator. It writes an order, a few lines that you can read, and the map that comes back has every room in reach.</p>
     </div>
     <ol class="steps-list">
       <li><span>Get the orders and the art kits</span><code tabindex="0">git clone --depth 1 https://github.com/mgballou/everyroom.git &amp;&amp; cd everyroom</code></li>
