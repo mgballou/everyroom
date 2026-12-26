@@ -4,6 +4,7 @@
 // For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds. ?debug=1 shows how the last 30
 // seconds went.
 import { STRAY, clamp, drawGrid, drawInk, drawSheet, drawingOf, placeTags, sidesOf, smooth, wobble } from "./draw.js";
+import { entrance } from "./entrance.ts";
 import { hallControls } from "./halls.ts";
 import { factsOf, routeOf, wayTo } from "./plan.js";
 import { FLAT, TIPPED, between, fit, isSolid, stagesOf, viewOf } from "./view.js";
@@ -116,7 +117,8 @@ async function fill() {
     if (lost) continue;
     built.add(look);
     tellWait(1);
-    if (up3D) draw();
+    if (model.inside) canvases.model.dispatchEvent(new Event("kitready"));
+    else if (up3D) draw();
     wake();
   }
   watcher?.say("all kits built");
@@ -366,6 +368,7 @@ function* placeNotes(view, keep, room) {
     [note.at, said] = best.spots[i];
     if (said) word(note, said);
     note.element.hidden = !note.at;
+    if (note.at?.loop && !note.at.loop.round) halls.invite(note.element, note.at.loop.cx, note.at.loop.cy);
     if (note.at?.loop) note.at.spin = Math.atan2(note.at.y - note.at.to[1], note.at.x - note.at.to[0]);
   });
   const { done } = best;
@@ -471,7 +474,7 @@ function walkAt(t, { from, to, p, into }) {
 function turnAt(t, { from, to, p }) {
   if (t < FIRST) return { now: 0, ink: 1 };
   const round = Math.floor((t - FIRST) / CYCLE);
-  if (pick || to >= 0) return { now: round % 2, ink: 1 };
+  if (pick || to >= 0) return { now: pick && to < 0 ? 0 : round % 2, ink: 1 };
   return { now: (round + (p < 0.5 ? 0 : 1)) % 2, ink: Math.abs(2 * p - 1) };
 }
 
@@ -569,6 +572,7 @@ function draw(alone = false) {
     const box = { left: x, top: y, right: x + w, bottom: y + h }, middle = [x + w / 2, y + h / 2];
     element.style.transform = `translate(${middle[0] - ow / 2}px, ${middle[1] - oh / 2}px) rotate(${note.tilt}deg)`;
     element.style.opacity = t > 0 ? ink : 0;
+    if (element.onclick) element.classList.toggle("invite", t === 1 && ink === 1);
     // First the loop, then its line, and then the words, one after the other, each with its mark.
     const a = (note.tilt * Math.PI) / 180, marks = [];
     let begin = loop ? 0.42 : 0;
@@ -646,6 +650,7 @@ function tick(now) {
 
 /** Moves the clock on and draws what has changed. Says whether another frame is wanted. */
 function advance(now) {
+  if (model?.inside) return false;
   // The clock keeps real time, so a slow phone sees fewer frames and not a slower pen. After a long stall it goes on
   // from where it was.
   const step = last === undefined ? 0 : clamp((now - last) / 1000 / LEAP) * LEAP;
@@ -682,6 +687,7 @@ addEventListener("pageshow", (event) => { if (event.persisted) { last = undefine
 /** Without 3D the drawing stands on its own. */
 let flat = false;
 function goFlat() {
+  visit.stop();
   flat = lost = true;
   model = pick = undefined;
   canvases.model.style.visibility = "hidden";
@@ -694,6 +700,7 @@ function goFlat() {
 // A phone that runs short of memory takes the 3D away from a page. The plan shows until it is given back.
 canvases.model.addEventListener("webglcontextlost", () => {
   lost = true;
+  visit.stop();
   up3D = false;
   watcher?.lost();
   watcher?.say("3D lost");
@@ -718,6 +725,7 @@ function setPlaying(on) {
 }
 
 for (const button of document.querySelectorAll("[data-look]")) button.addEventListener("click", () => {
+  visit.stop();
   halls.reset();
   const to = +button.dataset.look, { from: older, to: now, p } = changeAt(clock);
   setPlaying(false);
@@ -729,6 +737,7 @@ for (const button of document.querySelectorAll("[data-look]")) button.addEventLi
 });
 
 $("hold").addEventListener("click", () => {
+  visit.stop();
   halls?.reset();
   if (playing) {
     const { from, to, p } = changeAt(clock);
@@ -745,6 +754,7 @@ $("hold").addEventListener("click", () => {
 
 $("next").addEventListener("click", async () => {
   if (undo || pick?.done) return;
+  visit.stop();
   halls.reset();
   const next = SHELF[(SHELF.indexOf(seed) + 1) % SHELF.length];
   // The old map folds down to its plan, and the pen takes the plan back.
@@ -769,7 +779,7 @@ const steps = notes.parentElement.insertBefore(Object.assign(document.createElem
 const partOf = (points) => points.slice(1).map((to, i) => Math.hypot(to[0] - points[i][0], to[1] - points[i][1]));
 
 function ask(event) {
-  if (!viewNow || undo || clock < DRAWN || event.target.closest("a, button, .words, .rule, .say, .block, header")) { asking.wanted = 0; return wake(); }
+  if (!viewNow || undo || clock < DRAWN || (!event.target.closest(".halls") && event.target.closest("a, button, .words, .rule, .say, .block, header"))) { asking.wanted = 0; return wake(); }
   const box = sheet.getBoundingClientRect();
   askAt(event.clientX - box.left, event.clientY - box.top);
 }
@@ -824,7 +834,7 @@ sheet.addEventListener("pointermove", (event) => {
 sheet.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") { asking.wanted = peekTo = 0; wake(); } });
 sheet.addEventListener("pointerdown", (event) => { tapped = [event.clientX, event.clientY]; });
 sheet.addEventListener("pointerup", (event) => {
-  if (event.pointerType === "mouse" || !tapped || Math.hypot(event.clientX - tapped[0], event.clientY - tapped[1]) > 9) return;
+  if (event.target.closest(".halls") || event.pointerType === "mouse" || !tapped || Math.hypot(event.clientX - tapped[0], event.clientY - tapped[1]) > 9) return;
   ask(event);
   clearTimeout(rest);
   rest = setTimeout(() => { asking.wanted = 0; wake(); }, 4200);
@@ -842,6 +852,16 @@ addEventListener("resize", () => {
   if (size && size.width === sheet.clientWidth && size.height === sheet.clientHeight) return;
   cancelAnimationFrame(resized);
   resized = requestAnimationFrame(() => layout());
+});
+
+const visit = entrance($("inside"), () => ({
+  facts, model, view: viewNow, built, shown, lost, flat, busy: undo || pick?.done,
+  ready: isSolid(shown) && isBuilt(shown) && changeAt(clock).p === 1,
+}), (kit) => {
+  pick = { from: kit, to: kit, t: 9 };
+  peek = peekTo = 0;
+  if (!lost && !flat) draw();
+  wake();
 });
 
 // --- Start ---

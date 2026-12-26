@@ -1,6 +1,6 @@
 # The website
 
-One page, with no server behind it. All of it is JavaScript and CSS, unproved.
+One page, with no server behind it. The page is unproved. It uses JavaScript, strict TypeScript and CSS.
 
 ```sh
 cd site-hero
@@ -20,9 +20,24 @@ The page lands in `out/hero-dist/`, and any host for plain files can serve it, f
 
 The art comes from [`export/kits/`](../export/kits/). [three.js](https://github.com/mrdoob/three.js) (MIT) draws the 3D, and the build puts its license beside the page.
 
+## Try the maps
+
+Pick **Plan** and tap any hall to wall it up. Tap it again to open it. With a keyboard, Tab to a hall and press Space. Escape clears the walls. The dungeon below the order has loops, so try the hall just left of the start.
+
+The page counts again on a copy of the floor. It keeps the hall on the list and blocks its squares. Even if a loop keeps every room in reach, the floor no longer matches the listed halls. Everyroom would reject it. The experiment is unproved and runs entirely in the browser.
+
+Choose **Step inside** for a walk through the original mine. Drag up to walk and sideways to turn, or use WASD, the arrow keys and a mouse drag. Tap the corner plan and pick a room to walk there. Change kits along the way. **Back to map** or Escape takes you up. With reduced motion the camera skips the flight.
+
 ## Checks
 
-They run in Playwright's Chromium, which must be installed already. Serve the page first.
+Check types and walk six maps with Node 24. The walk starts afresh for each room. A separate search counts which rooms each wall cuts off.
+
+```sh
+node_modules/.bin/tsc -p .
+node check-walk.ts
+```
+
+The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first.
 
 ```sh
 P=$PWD/node_modules/playwright-core/index.mjs

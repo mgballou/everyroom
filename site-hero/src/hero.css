@@ -196,19 +196,35 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 }
 
 /* The hall itself is the switch. Leave the plan visible through its finger-sized target. */
+.note.invite { pointer-events: auto; cursor: pointer; }
 .halls button { position: absolute; transform: translate(-50%, -50%); touch-action: manipulation; }
 .halls button:focus-visible, .halls button:hover { outline: 1.5px dashed var(--amber); outline-offset: -3px; border-radius: 50%; }
-.walled #notes, .walled .promise, .walled #lit, .walled .experiment > span:first-child { display: none; }
+.walled #notes, .walled .promise, .walled #lit { visibility: hidden; }
+.how:has(.order button:is(:hover, :focus-visible)) .walled #lit { visibility: visible; }
+.walled .experiment > span:first-child { display: none; }
 .verdict { color: var(--line); font-size: 16px; line-height: 1.2; text-wrap: pretty; }
 .verdict b { font-weight: 400; color: var(--amber); }
 #verdict { margin-right: 42px; }
+.walled .hold { justify-self: end; }
+.sheet.walled .rule { grid-template-columns: 1fr auto; }
+.walled .promise { position: relative; }
+.walled .promise::before { position: absolute; left: 10px; top: 5px; content: "Tap the wall to reopen the hall"; color: var(--amber); font: 22px/.95 "Everyroom Hand",cursive; visibility: visible; }
 .walled .rule-title { visibility: hidden; }
 @media (max-width: 859px) {
   #verdict { height: 0; transform: translateY(-11px); }
 }
 @media (min-width: 860px) {
-  #verdict { position: absolute; left: var(--edge); bottom: calc(var(--foot) + 11px + 3.2vw + 42px); max-width: 45vw; font-size: clamp(17px,1.5vw,26px); }
+  #verdict { position: absolute; left: var(--edge); bottom: calc(var(--foot) + 11px + 3.2vw + 42px); max-width: 55vw; font-size: clamp(17px,1.5vw,26px); }
 }
 @media (min-width: 860px) and (max-width: 1239px) {
   #verdict { left: auto; right: calc(var(--edge) + 80px); width: calc(var(--ruler) - 80px); bottom: calc(var(--foot) + var(--strip) + 78px); }
+}
+
+.flat #inside { display: none; }
+#inside { color: var(--deep); background: var(--amber); border-color: var(--amber); }
+#inside:hover { background: #ffdc8a; }
+@media (max-width: 979px) {
+  .sheet .acts { gap: 8px; }
+  .sheet .acts .act { font-size: 16px; white-space: nowrap; padding: 0 6px; }
+  .sheet .acts a { border: 0; text-decoration: underline; text-underline-offset: 4px; }
 }

@@ -1,4 +1,4 @@
-import { wallUp, type Facts } from "./floor.ts";
+import { contains, wallUp, type Facts } from "./floor.ts";
 
 type View = { at(x: number, y: number): [number,number]; place: { s: number } };
 
@@ -14,6 +14,9 @@ export function hallControls(host: HTMLElement, result: HTMLElement, facts: Fact
     button.setAttribute("aria-label", `Wall up hall ${i + 1}`);
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => toggle(i));
+    button.addEventListener("focus", () => {
+      if (button.matches(":focus-visible")) changed();
+    });
     button.addEventListener("keydown", event => {
       if (event.key === "Escape") { shut.clear(); update(); }
     });
@@ -37,13 +40,18 @@ export function hallControls(host: HTMLElement, result: HTMLElement, facts: Fact
       const summary = n ? `${n} ${n === 1 ? "room" : "rooms"} lost.` : "A loop still gets you there.";
       const headline = document.createElement("b");
       headline.textContent = summary;
-      result.replaceChildren(headline, " The checker would reject this map. You’d never get it.");
+      result.replaceChildren(headline, n ? " The checker would reject this map. You’d never get it." :
+        " A listed hall is blocked. The checker says no. You’d never get this map.");
     }
     changed();
   }
 
   return {
     get cut() { return cut; },
+    invite(note: HTMLElement, x: number, y: number) {
+      const index = buttons.findIndex(({parts}) => parts.some(part => contains(part,x,y)));
+      if (index >= 0) note.onclick = () => toggle(index);
+    },
     reset() { if (cut) { shut.clear(); update(); } },
     remove() { layer.remove(); host.classList.remove("walled"); result.hidden = true; },
     place(view: View, dx = 0) {
