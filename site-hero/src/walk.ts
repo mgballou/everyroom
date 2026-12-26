@@ -7,6 +7,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
   const { model, facts, built } = visit;
   const canvas = document.querySelector<HTMLCanvasElement>("#model")!;
   const sheet = document.getElementById("sheet")!, page = document.getElementById("page")!;
+  const take = document.getElementById("take")!;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const walker = new Walker(facts);
   const camera = cameraFor(visit, walker, sheet.getBoundingClientRect().top);
@@ -47,7 +48,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     camera.restore();
     model.inside = false;
     sheet.insertBefore(canvas, document.getElementById("ink"));
-    sheet.inert = page.inert = false;
+    sheet.inert = take.inert = page.inert = false;
     document.documentElement.classList.remove("walking");
     root.remove();
     done(kit);
@@ -140,7 +141,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
   window.addEventListener("resize",wake,options);
   canvas.addEventListener("kitready",wake,options);
   model.inside = true;
-  sheet.inert = page.inert = true;
+  sheet.inert = take.inert = page.inert = true;
   document.documentElement.classList.add("walking");
   document.body.append(root);
   root.prepend(canvas);

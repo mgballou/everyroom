@@ -16,6 +16,7 @@
 .walk .above, .walk .chart { top: max(var(--pad), env(safe-area-inset-top)); }
 .walk .above { left: max(var(--pad), env(safe-area-inset-left)); padding: 0 14px; }
 .walk .chart { right: max(var(--pad), env(safe-area-inset-right)); width: clamp(104px,17vmin,166px); padding: 5px; color: var(--amber); }
+.chart svg { max-height: 25vh; }
 .chart svg, .detail svg { width: 100%; display: block; }
 .walk .total { display: block; margin-top: 2px; border-top: 1px solid var(--faint); padding-top: 4px; }
 .chart.complete .total::before { content: "✓ "; }

@@ -1,5 +1,5 @@
 // Builds the page into out/hero-dist: the page, its fonts, the headings' pen lines, and each mine as the builder printed
-// it beside the 3D scenes that export/ makes of it, with the films and the files to download. It writes over its last output and deletes nothing.
+// it, the map library and the kits, with the films and the files to download. It writes over its last output and deletes nothing.
 //
 //   node site-hero/build.mjs [--url <the page's public address>] [--out <folder>] [--seeds <folder of maps>]
 //     [--modules <folder with three>] [--esbuild <path to esbuild>]
@@ -13,7 +13,7 @@ import { brotliCompressSync, crc32, deflateSync } from "node:zlib";
 import { catalog } from "./catalog.ts";
 import { times, matrixOf, identity } from "./src/placements.ts";
 import { exportMap } from "../export/src/index.js";
-import { factsOf, loopsOf, routeOf } from "./src/plan.js";
+import { factsOf } from "./src/plan.js";
 import { zip } from "../export/src/zip.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), TREE = resolve(HERE, "..");
@@ -64,10 +64,9 @@ function heading(text) {
   const words = text.split(" ").map((word) => lettering(word, -46, "").replace(/--i:(\d+)/g, () => `--i:${n++}`));
   return `<span class="read">${text}</span><span class="pens" aria-hidden="true">${words.join("")}</span>`;
 }
-const orderText = readFileSync(join(TREE, "examples", "layouts", "dungeon.order"), "utf8").trim().split("\n").filter((line) => !line.startsWith("#"));
+for (const name of ["index.json", "maps"]) cpSync(join(HERE, "library", name), join(DIST, "library", name), { recursive: true });
 const lower = readFileSync(join(HERE, "src", "page.html"), "utf8")
-  .replace(/<!-- pen: (.+?) -->/g, (_, text) => heading(text))
-  .replace("<!-- order -->", `<div class="lines">${orderText.map((line) => `<button data-key="${line.split(" ")[0]}" aria-pressed="false">${line}</button>`).join("")}</div>`);
+  .replace(/<!-- pen: (.+?) -->/g, (_, text) => heading(text));
 
 const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
   .replace("<!-- line 1 -->", lettering("Every room", -46, "l1"))
@@ -192,18 +191,6 @@ for (const name of [...SOLID, ...TILES]) cpSync(join(KITS, name, "License.txt"),
 // --- What the rest of the page shows and gives ---
 
 const mapOf = (name) => JSON.parse(readFileSync(join(args.seeds, `${name}.json`), "utf8"));
-const withoutLast = (map) => {
-  const own = new Set(map.hallways.at(-1).parts.flatMap(({ x, y, width, height }) => Array.from({ length: width * height }, (_, i) => `${x + (i % width)},${y + Math.floor(i / width)}`)));
-  return { ...map, hallways: map.hallways.slice(0, -1), floor: map.floor.map((row, y) => [...row].map((c, x) => (own.has(`${x},${y}`) ? "#" : c)).join("")) };
-};
-// 36 maps to draw small. One of them, the one that the page draws large, has lost its last hallway.
-const ODD = 21, names = SEEDS.flatMap((n) => [`mine-east-${n}`, `dungeon-${n}`, `mine-north-${n}`]);
-names.splice(ODD, 0, ...names.splice(names.indexOf("mine-north-1"), 1));
-writeFileSync(join(DIST, "maps", "crowd.json"), JSON.stringify(names.map((name, n) => {
-  const facts = factsOf(n === ODD ? withoutLast(mapOf(name)) : mapOf(name)), { runs, length: long } = routeOf(facts), { width: w, height: h, rooms } = facts.map;
-  if ((facts.order.length < rooms.length) !== (n === ODD)) throw new Error(`${name}: ${facts.order.length} of ${rooms.length} rooms reached.`);
-  return { w, h, long, loops: loopsOf(facts.map).map((loop) => loop.flat()), runs: runs.flatMap(({ from, to, at }) => [...from, ...to, at]), ...(n === ODD && { odd: true }) };
-})));
 const dungeon = mapOf("dungeon-1"), kitOf = (name) => ({ kit: readFileSync(join(KITS, name, "kit.json"), "utf8"), read: async (path) => new Uint8Array(readFileSync(join(KITS, name, path))) });
 writeFileSync(join(DIST, "maps", "dungeon-1.json"), JSON.stringify(dungeon));
 const flat = await exportMap({ map: dungeon, ...kitOf("tiny-dungeon"), format: "tmj", name: "dungeon-1-tiny-dungeon" });
@@ -258,13 +245,13 @@ writeFileSync(join(DIST, "paper.png"), paper(320));
 // --- The page ---
 
 for (const file of readdirSync(join(HERE, "fonts"))) cpSync(join(HERE, "fonts", file), join(DIST, "fonts", file));
-const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: ["hero.css", "page.css"].map((file) => readFileSync(join(HERE, "src", file), "utf8")).join("\n") });
+const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: ["hero.css", "page.css", "order.css"].map((file) => readFileSync(join(HERE, "src", file), "utf8")).join("\n") });
 writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()).replace("<!-- tmj size -->", flatSize).replace("<!-- glb size -->", solidSize));
 execFileSync(args.esbuild, [
-  join(HERE, "src", "walk.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
-  "--legal-comments=eof", "--external:./walk.js", "--loader:.css=text", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
+  join(HERE, "src", "take.ts"), join(HERE, "src", "walk.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
+  "--legal-comments=eof", "--external:./walk.js", "--external:./take.js", "--loader:.css=text", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
 ], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
-for (const file of ["index.html", "main.js", "model.js", "page.js", "maps/crowd.json", "kit/pieces.bin", "maps/mine-8.json", "kit/catalog.json"]) {
+for (const file of ["index.html", "main.js", "model.js", "page.js", "kit/pieces.bin", "maps/mine-8.json", "kit/catalog.json"]) {
   const bytes = readFileSync(join(DIST, file));
   console.log(`${file}: ${bytes.length} bytes, ${brotliCompressSync(bytes).length} with brotli`);
 }

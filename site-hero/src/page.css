@@ -41,14 +41,10 @@ h2.reached::before { clip-path: inset(0 -2px 0 0); transition: clip-path .35s .1
 /* Drawings, and what a hand wrote on them. */
 .plan { position: relative; min-height: calc(var(--g) * var(--rows, 0)); }
 .kits .plan { aspect-ratio: 52 / 40; min-height: 0; }
-.crowd canvas { width: 100%; aspect-ratio: 1; }
 .page canvas { position: static; z-index: auto; display: block; }
 figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-width: 32em; text-wrap: pretty; }
 .hand { position: absolute; margin: 0; font: 21px/.9 "Everyroom Hand", "Bradley Hand", cursive; color: var(--amber); opacity: 0; transform: rotate(-3deg); transform-origin: 0 50%; text-shadow: 0 0 6px var(--blue), 0 0 3px var(--blue); white-space: nowrap; }
-.hand.pale { color: var(--line); transform: rotate(2deg); }
 .lit { position: absolute; overflow: visible; fill: none; stroke: var(--amber); stroke-width: .28; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.lit rect { fill: rgba(255, 194, 77, .3); stroke-width: .16; }
-.lit rect.line { fill: none; stroke-width: .5; }
 .cut path { stroke-width: .3; }
 .cut .off { stroke: none; opacity: 0; }
 .plan.on .off { opacity: .62; transition: opacity .35s calc(3.6s + var(--i) * .12s); }
@@ -79,16 +75,6 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 .code.on del { background-size: 100% 2px; transition: background-size .7s .5s; }
 .code.on ins { clip-path: inset(-20% -5% -20% 0); transition: clip-path .5s 1.2s; }
 
-/* The order, the loop that it goes through, and its map. */
-.order .lead { margin-top: calc(var(--g) * 4); color: var(--soft); }
-.lead .tap { display: none; }
-@media (hover: none) { .lead .tap { display: inline; } .lead .point { display: none; } }
-.lines { margin-top: 4px; }
-.lines button { display: block; width: 100%; min-height: 44px; text-align: left; white-space: nowrap; letter-spacing: .02em; }
-.lines button:hover, .lines button[aria-pressed="true"] { color: var(--amber); }
-.lines button[aria-pressed="true"] { text-decoration: underline 1.5px; text-underline-offset: 5px; }
-.means { min-height: 2.6em; margin-top: 4px; font: 27px/1 "Everyroom Hand", cursive; color: var(--amber); }
-.means span { display: block; margin-top: 5px; font: 14px/1.2 "Everyroom One", "Routed Gothic", sans-serif; color: var(--soft); }
 .flow { display: block; width: 100%; overflow: visible; fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .flow path { stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0; }
 .flow .ring, .flow .ticked { stroke: var(--amber); stroke-width: 3; }
@@ -104,11 +90,8 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 .across text { font-size: 17px; }
 .across .small { font-size: 19px; }
 .across .ticked { stroke-width: 3.4; }
-.downward { display: none; }
 .flow text { fill: var(--line); stroke: none; }
-.downward text { font-size: 25px; }
 .flow .small { font-family: "Everyroom Hand", cursive; }
-.downward .small { font-size: 27px; }
 
 /* The films. */
 .film { position: relative; margin: calc(var(--g) * 3) calc(var(--off) * -1) 0 calc(var(--in) * -1); }
@@ -169,9 +152,6 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 @media (max-width: 383px) { .page { --g: 7px; --h2: 45px; } }
 @media (max-width: 859px) {
   .plan { margin-top: calc(var(--g) * 4); }
-  .crowd { margin-top: calc(var(--g) * 3); }
-  .how .plan { margin-top: var(--g); }
-  .lines { display: grid; grid-template-rows: repeat(7, 44px); grid-auto-flow: column; grid-template-columns: max-content max-content; column-gap: 22px; font-size: 15.5px; }
   .end > div:nth-child(4), .end > div:nth-child(6) { border-left: 1px solid var(--faint); }
   .end > div:nth-child(7) { grid-column: 1 / -1; }
   .end > .wide { border-left: 0 !important; }
@@ -183,14 +163,11 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
   h2 .pen { stroke-width: 42px; }
   h2::before { left: calc(var(--trunk) - var(--in) + 5px); top: calc(var(--h2) * .5 - 24px); width: 23px; height: 26px; }
   .hand { font-size: clamp(30px, 2.5vw, 48px); }
-  .why, .bug { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--g) * var(--cols)); column-gap: calc(var(--g) * 4); align-items: start; }
-  .why { --cols: 45; grid-template-rows: auto auto 1fr; }
+  .bug { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--g) * var(--cols)); column-gap: calc(var(--g) * 4); align-items: start; }
   .bug { --cols: 38; }
-  .why > h2, .bug > h2 { grid-column: 1 / -1; }
-  .why > .plan { grid-column: 2; grid-row: 2 / 4; }
-  .why > .crowd { grid-column: 1; margin-top: calc(var(--g) * 3); }
+  .bug > h2 { grid-column: 1 / -1; }
   .bug > .plan { grid-column: 2; }
-  .why > .plan, .bug > .plan { margin-top: calc(var(--g) * 2.5); }
+  .bug > .plan { margin-top: calc(var(--g) * 2.5); }
   /* The words fill the height of the map beside them. */
   .bug > .text { align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; max-width: none; margin-top: calc(var(--g) * 2.5); padding-bottom: calc(var(--g) * 6); } /* The way to the map runs under them. */
   .bug .text p + p { margin: 0; }
@@ -203,17 +180,8 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
   .proof li { padding-left: 2.3em; }
   .does li { padding: .3em 0; gap: 1.1em; }
   .does svg { width: 3.75em; height: 2.75em; }
-  .how { display: grid; grid-template-columns: max-content minmax(0, 1fr) calc(var(--g) * 52); column-gap: calc(var(--g) * 2); }
-  .how > h2, .how > .text, .how > .across, .order .lead { grid-column: 1 / -1; }
-  .order { display: contents; }
   .how > .text { display: grid; grid-template-columns: 1.2fr 1fr; gap: calc(var(--g) * 5); max-width: none; }
   .how > .text p + p { margin: 0; }
-  .lines { grid-column: 1; grid-row: 5; margin-top: var(--g); }
-  .lines button { min-height: calc(var(--g) * 2.5); }
-  .crowd canvas { aspect-ratio: 9 / 4; }
-  .how .plan { grid-column: 3; grid-row: 5 / 7; margin-top: var(--g); }
-  .means { grid-column: 1 / 3; grid-row: 6; margin-top: var(--g); font-size: clamp(28px, 2.4vw, 46px); }
-  .means span { display: block; margin: .3em 0 0; font-size: clamp(15px, 1.15vw, 21px); }
   .kits { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--g) * 19); column-gap: calc(var(--g) * 3); }
   .kits > h2, .kits > .text { grid-column: 1 / -1; }
   .kits .film { margin: calc(var(--g) * 3) 0 0; }
@@ -247,8 +215,6 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 }
 @media (min-width: 1100px) {
   .page { --g: 12px; }
-  .across { display: none; }
-  .downward { display: block; grid-column: 2; grid-row: 5; max-width: 230px; justify-self: center; align-self: center; }
 }
 @media (min-width: 1340px) { .page { --g: 14px; } }
 @media (min-width: 1600px) { .page { --g: 16px; } }
@@ -257,6 +223,5 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 @media (prefers-reduced-motion: reduce) {
   .plan.on .off, .pair span, .branch.on path, h2.reached::before, .code.on del, .code.on ins, .flow.on path, .trunk::after { transition: none; }
 }
-.experiment { margin-top: calc(3 * var(--g)); min-height: 4em; }
-.experiment > span:first-child { color: var(--amber); font: 25px/1 "Everyroom Hand", cursive; }
-.experiment .verdict { font-size: 1em; }
+
+#run { white-space: pre; max-height: 12em; overflow: auto; }

@@ -22,7 +22,7 @@
 <style>/* css */</style>
 </head>
 <body>
-<main class="sheet" id="sheet">
+<main class="sheet ordering" id="sheet" aria-busy="true">
   <canvas id="grid" aria-hidden="true"></canvas>
   <canvas id="paper" aria-hidden="true"></canvas>
   <canvas id="model" aria-hidden="true"></canvas>
@@ -45,7 +45,9 @@
     </h1>
   </div>
 
-  <div class="stage" id="stage"></div>
+  <div class="stage" id="stage">
+    <div class="answer" role="status"><strong id="answer">Drawing…</strong><span id="suggestion"></span><button id="retry" class="act" hidden>Try again</button></div>
+  </div>
 
   <div id="verdict" class="verdict" role="status" hidden></div>
   <section class="rule" id="rule" aria-label="Show this map in another kit">
@@ -60,24 +62,36 @@
   </section>
 
   <div class="say">
-    <p>Testing can miss the one map with a room nobody can reach. Everyroom checks each map before you get it, and the checker is proved in <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic&rsquo;s language for code with proofs.</p>
+    <p id="example" hidden>This mine is an example. Tap a hall on the plan to wall it up, or step inside to walk through the rooms.</p>
+    <section id="order" aria-label="Order a map">
+      <div class="order-head">Your order <span id="summary" role="status"></span></div>
+      <div id="dials"></div>
+    </section>
     <div class="acts">
-      <button class="act main" id="inside">Step inside</button>
-      <button class="act" id="next">Try a map</button>
-      <a class="act" href="https://github.com/mgballou/everyroom">See the code</a>
+      <button class="act main" id="inside" disabled>Step inside</button>
+      <button class="act" id="next">Another map</button>
+      <button class="act" id="share">Copy link</button>
     </div>
+    <div id="feedback" role="status"></div>
   </div>
 
   <dl class="block" id="block">
     <div class="reached"><dt>Rooms reached</dt><dd><b id="count">0</b> of <span id="rooms">8</span></dd></div>
     <div><dt>Drawing</dt><dd><span id="title">Mine, seed 7</span><br><span id="size">45 × 41 squares</span></dd></div>
-    <div class="wide promise"><dt>Proved</dt><dd>A way to every room</dd></div>
-    <div class="wide"><dt>Speed</dt><dd>About 2&nbsp;ms a map</dd></div>
-    <div class="wide art"><dt>Art</dt><dd>Kenney and KayKit, all CC0</dd></div>
+    <div class="wide promise"><dt>On the plan</dt><dd>Tap a hall to wall it up</dd></div>
+    <div class="wide art"><dt>Download</dt><dd><button id="json" disabled>JSON</button><button id="tiled" disabled>Tiled · Tiny Dungeon</button></dd></div>
   </dl>
 </main>
+<p class="origin">The proved program made these 8,003 maps ahead of time.</p>
+<details id="take">
+  <summary>See the order &amp; command</summary>
+  <div><button id="copyOrder">Copy order</button><button id="copyRun">Copy command</button>
+    <pre id="command"></pre>
+    <a href="#get">Get Everyroom for Linux</a>
+  </div>
+</details>
 <!-- the rest of the page -->
-<noscript><style>#inside,.stage,.rule,#block .reached,.page canvas,.page .hand,.side,.means,.lead{display:none}h2 .pen path{animation:none!important}.code.big ins{clip-path:none!important} .page .plan, .crowd, .film video, .film .hold, .pair, .kits .side, .order .lead, .across, .copy, #again, .trunk { display: none !important; } .film img { display: block; width: 100%; } .kits { display: block !important; } .code del { background-size: 100% 2px !important; } .code ins { clip-path: none !important; } .downward path { opacity: 1 !important; stroke-dashoffset: 0 !important; }</style></noscript>
+<noscript><style>#inside,.stage,.rule,#block,.page canvas,.page .hand,.side,#take,.say{display:none}h2 .pen path{animation:none!important}.code.big ins{clip-path:none!important} .page .plan, .film video, .film .hold, .pair, .kits .side, .across, .copy, #again, .trunk { display: none !important; } .film img { display: block; width: 100%; } .kits { display: block !important; } .code del { background-size: 100% 2px !important; } .code ins { clip-path: none !important; }</style></noscript>
 <script type="module" src="main.js"></script>
 <script type="module" src="page.js"></script>
 </body>

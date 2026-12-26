@@ -199,9 +199,7 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 .note.invite { pointer-events: auto; cursor: pointer; }
 .halls button { position: absolute; transform: translate(-50%, -50%); touch-action: manipulation; }
 .halls button:focus-visible, .halls button:hover { outline: 1.5px dashed var(--amber); outline-offset: -3px; border-radius: 50%; }
-.walled #notes, .walled .promise, .walled #lit { visibility: hidden; }
-.how:has(.order button:is(:hover, :focus-visible)) .walled #lit { visibility: visible; }
-.walled .experiment > span:first-child { display: none; }
+.walled #notes, .walled .promise { visibility: hidden; }
 .verdict { color: var(--line); font-size: 16px; line-height: 1.2; text-wrap: pretty; }
 .verdict b { font-weight: 400; color: var(--amber); }
 #verdict { margin-right: 42px; }

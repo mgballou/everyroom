@@ -11,6 +11,7 @@ export function guide(root: HTMLElement, { map, order }: Facts, walker: Walker, 
   const chooser = root.querySelector<HTMLElement>(".choose")!;
   const sheet = root.querySelector<HTMLElement>(".detail")!;
   const finish = root.querySelector<HTMLElement>(".finish")!;
+  sheet.style.maxWidth = 72*across/down + "vh";
   sheet.style.aspectRatio = across + "/" + down;
   const drawing = (arrow: string) => `<svg aria-hidden="true" viewBox="-2 -2 ${across} ${down}">
     <path stroke="#eaf3ff" stroke-width=".52" fill="#456998" fill-rule="evenodd" d="${outline}"/>
