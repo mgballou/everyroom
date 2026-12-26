@@ -50,10 +50,12 @@ button:disabled { opacity: .4; cursor: default; }
   .ordering #next { flex: 1.22; }
   .ordering #share { flex: .85; }
 }
-@media (max-width: 360px) {
+@media (max-width: 379px) {
   .ordering { --edge: 12px; }
+  .ordering .made { font-size: 12px; letter-spacing: 0; }
+  .ordering .name { letter-spacing: .22em; }
   .dial output { width: 66px; }
-  .dial small { font-size: 12.5px; }
+  .dial small { font-size: 12px; letter-spacing: 0; }
   .ordering .acts .act { font-size: 14px; }
 }
 @media (min-width: 860px) {
@@ -70,9 +72,12 @@ button:disabled { opacity: .4; cursor: default; }
 }
 @media (min-width: 860px) and (max-width: 1239px) {
   .ordering { min-height: 800px; --big: 44px; --left: min(38vw,410px); }
+  .ordering .stage { bottom: 308px; }
+  .ordering .dial small { font-size: 13px; }
   .ordering .rule { width: calc(100vw - var(--edge)*2 - var(--left) - 32px); }
+  .ordering #verdict { left: calc(var(--edge) + var(--left) + 32px); right: calc(var(--edge) + 52px); width: auto; margin: 0; font-size: 16px; }
   .ordering .rule-title { font-size: 20px; }
-  .ordering .group button { font-size: clamp(12px,1.38vw,15px); padding-inline: 4px; }
+  .ordering .group button { min-width: 44px; font-size: clamp(12px,1.38vw,15px); padding-inline: 4px; }
   .ordering .acts { gap: 6px; }
   .ordering .acts .act { font-size: 15px; }
   .ordering #block { grid-template-columns: 1fr 1fr 1.3fr 2fr; }
