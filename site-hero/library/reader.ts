@@ -170,7 +170,11 @@ export async function openLibrary(read: Read): Promise<Library> {
   return {
     grid: index,
     has,
-    order: (ask) => orderText(index, ask),
+    order(ask) {
+      orderIndex(index, ask);
+      placeIn(index.seeds, ask.seed, "seed");
+      return orderText(index, ask);
+    },
     async map(ask) {
       if (!has(ask)) return "null\n";
       const { name, slot } = chunkOf(index, ask);

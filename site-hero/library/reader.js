@@ -123,7 +123,11 @@ export async function openLibrary(read) {
     return {
         grid: index,
         has,
-        order: (ask) => orderText(index, ask),
+        order(ask) {
+            orderIndex(index, ask);
+            placeIn(index.seeds, ask.seed, "seed");
+            return orderText(index, ask);
+        },
         async map(ask) {
             if (!has(ask))
                 return "null\n";

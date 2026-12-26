@@ -4,17 +4,23 @@
 
 Maps that `build_layout` made ahead, for a page that shows any order at once. The page doesn't run the builder. It picks the map that was made for the order, and it should say so.
 
-The builder is proved. The packer, the reader and the checks here are unproved. The checks compare every unpacked map with what the program printed, byte for byte.
+The builder is proved, but not everything that one picks here is. It proves the number of rooms, `path` and `sides` together. How the two share them, the room sizes, the hallway width and the loops are tested on every map here, not proved: see [What the proof covers](../../README.md#what-the-proof-covers).
+
+The packer, the reader and the checks here are unproved. The checks compare every unpacked map with what the program printed, byte for byte.
 
 ## Use it
 
+In a script that sits beside the `library/` folder, as its page does:
+
 ```js
-import { openLibrary } from "./reader.js";
-const library = await openLibrary(async (name) => new Uint8Array(await (await fetch(`library/${name}`)).arrayBuffer()));
+import { openLibrary } from "./library/reader.js";
+const library = await openLibrary(async (name) => { const got = await fetch(`library/${name}`); if (!got.ok) throw new Error(`${got.status} for ${name}`); return new Uint8Array(await got.arrayBuffer()); });
 const text = await library.map({ path: 5, sides: 3, loops: 1, size: "medium", hallway: 2, seed: 4 });
 ```
 
-`text` is what the program printed for that order: the map's JSON, or `null\n` where it found none. `library.has(ask)` says which without a fetch, `library.order(ask)` gives the order's text, and `library.grid` lists what one can ask for. In Node, pass a function that reads the file from this folder.
+`text` is what the program printed for that order: the map's JSON, or `null\n` where it found none. `library.has(ask)` says which without a fetch, `library.order(ask)` gives the order's text, and `library.grid` lists what one can ask for. The values are numbers, not the text of a form field, and one that the library doesn't hold throws. In Node, pass a function that reads the file from this folder.
+
+`build.mjs` doesn't copy this folder yet. A built page needs `reader.js`, `index.json` and `maps/`.
 
 ## What it holds
 
@@ -33,7 +39,7 @@ That is 10,368 orders: 8,003 gave a map and 2,365 gave none. The files take 1.12
 The rest of each order is that of [`examples/layouts/dungeon.order`](../../examples/layouts/dungeon.order), with two limits loosened:
 
 - `retries 2000`, not 200. It changes only orders that found no map in 200 tries.
-- `longest_hallway 30`, not 12, for orders with 2 or 3 loops, since 12 leaves fewer places for them.
+- `longest_hallway 30`, not 12, for orders with 2 or 3 loops, since 12 leaves fewer places for them. So a map here with the settings of `dungeon.order` isn't always the one that `dungeon.order` gives.
 
 Where an order gave no map, the library holds none, and no other order's map stands in for it. Loops are what mostly stop it:
 

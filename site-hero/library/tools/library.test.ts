@@ -76,4 +76,7 @@ test("a packed library gives each order its own map, and says which have none", 
   assert.ok(!library.order({ path: 4, sides: 0, loops: 0, size: "medium", hallway: 1, seed: 2 }).includes("longest_hallway"));
   assert.equal(orderIndex(grid, { path: 4, sides: 0, loops: 1, size: "medium", hallway: 1 }), 3);
   assert.throws(() => library.has({ path: 9, sides: 0, loops: 0, size: "medium", hallway: 1, seed: 1 }), /path/);
+  // An order that the library doesn't hold has no text either.
+  assert.throws(() => library.order({ path: 9, sides: 0, loops: 0, size: "medium", hallway: 1, seed: 1 }), /path/);
+  assert.throws(() => library.order({ path: 3, sides: 0, loops: 0, size: "medium", hallway: 1, seed: 44 }), /seed/);
 });
