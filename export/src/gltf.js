@@ -40,7 +40,7 @@ export async function toGlb(map, kit, read) {
 
   const glb = new Glb({ matte: kit.matte, colors: kit.colors });
   placeMap(map, kit, {
-    node: glb.node.bind(glb),
+    node(data, parent) { return glb.node(data, parent); },
     place: (part, node, parent) => glb.place(pieces.get(part.file), node, parent, part.leave_out),
   });
   return glb.bytes();
