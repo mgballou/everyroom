@@ -55,5 +55,9 @@ for (const name of ["mine-north-4", "mine-north-7", "mine-north-8", "mine-north-
     if (!lost.length) loops++;
   }
 }
+// The first hall in Mine 9 shifts one square sideways halfway along.
+const bend = new Walker(factsOf(readFileSync(new URL("maps/mine-north-9.json", import.meta.url), "utf8")));
+for (let frame=0; frame<180; frame++) bend.steer(1,0,1/60);
+assert.equal(bend.seen.size, 2, "walking straight should clear the first bend in Mine 9");
 assert(loops && halls>loops);
 console.log(`6 maps, walked to ${rooms} rooms. ${halls} halls blocked, ${loops} with a way round.`);

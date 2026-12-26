@@ -22,10 +22,17 @@ export class Walker {
 
   constructor({ map, from }: Facts) {
     this.map = map;
-    const hall = map.hallways.find(h => h.to === map.start || h.from === map.start)!.parts[0];
+    const { parts } = map.hallways.find(h => h.to === map.start || h.from === map.start)!;
+    const hall = parts[0];
     this.x = from.x + .5;
     this.y = from.y + .5;
-    const x = hall.x + hall.width / 2, y = hall.y + hall.height / 2;
+    // A bend can still have a straight strip through it, as in Mine 9.
+    const middle = (axis: "x" | "y", span: "width" | "height") => {
+      const first = Math.max(...parts.map(p => p[axis]));
+      const last = Math.min(...parts.map(p => p[axis]+p[span]));
+      return last > first ? (first+last)/2 : hall[axis]+hall[span]/2;
+    };
+    const x = middle("x","width"), y = middle("y","height");
     // Face straight down the first passage if the room opens onto it.
     if (hall.width < hall.height && clear(map, x, this.y)) this.x = x;
     if (hall.height < hall.width && clear(map, this.x, y)) this.y = y;
