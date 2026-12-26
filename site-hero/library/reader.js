@@ -18,7 +18,7 @@ export function orderIndex(grid, { path, sides, size, loops, hallway }) {
 }
 export function orderText(grid, ask) {
     const { room_width, room_height } = sizeOf(grid, ask.size);
-    return [...grid.fixed, `path ${ask.path}`, `sides ${ask.sides}`, `room_width ${room_width.join(" ")}`,
+    return [...grid.fixed, ...(grid.by_loops?.[ask.loops] ?? []), `path ${ask.path}`, `sides ${ask.sides}`, `room_width ${room_width.join(" ")}`,
         `room_height ${room_height.join(" ")}`, `hallway ${ask.hallway}`, `loops ${ask.loops}`, `seed ${ask.seed}`, ""].join("\n");
 }
 /** The file that holds an order's map, and the order's place in it. */

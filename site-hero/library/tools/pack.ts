@@ -89,8 +89,8 @@ export function packLibrary(grid: Grid, printed: (ask: Ask) => string): Map<stri
     push(chunk, record.length);
     for (const byte of record) chunk.push(byte);
   }
-  const { path, sides, loops, sizes, hallway, seeds, fixed } = grid;
-  const index: Index = { version: 1, path, sides, loops, sizes, hallway, seeds, fixed, made: Buffer.from(made).toString("base64") };
+  const { path, sides, loops, sizes, hallway, seeds, fixed, by_loops } = grid;
+  const index: Index = { version: 1, path, sides, loops, sizes, hallway, seeds, fixed, ...(by_loops && { by_loops }), made: Buffer.from(made).toString("base64") };
   const files = new Map<string, Uint8Array>([["index.json", new TextEncoder().encode(`${JSON.stringify(index)}\n`)]]);
   for (const [name, chunk] of chunks) files.set(name, Uint8Array.from(chunk));
   return files;

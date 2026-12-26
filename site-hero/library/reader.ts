@@ -13,6 +13,8 @@ export interface Grid {
   hallway: number[];
   seeds: number[];
   fixed: string[];
+  /** Lines that only orders with that many loops have, after the fixed ones. */
+  by_loops?: Record<string, string[]>;
 }
 
 /** index.json. `made` is base64 with one byte for each order, in `orderIndex` order: bit i is set if seeds[i] has a map. */
@@ -59,7 +61,7 @@ export function orderIndex(grid: Grid, { path, sides, size, loops, hallway }: Sh
 
 export function orderText(grid: Grid, ask: Ask): string {
   const { room_width, room_height } = sizeOf(grid, ask.size);
-  return [...grid.fixed, `path ${ask.path}`, `sides ${ask.sides}`, `room_width ${room_width.join(" ")}`,
+  return [...grid.fixed, ...(grid.by_loops?.[ask.loops] ?? []), `path ${ask.path}`, `sides ${ask.sides}`, `room_width ${room_width.join(" ")}`,
     `room_height ${room_height.join(" ")}`, `hallway ${ask.hallway}`, `loops ${ask.loops}`, `seed ${ask.seed}`, ""].join("\n");
 }
 

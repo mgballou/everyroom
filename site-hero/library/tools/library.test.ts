@@ -58,6 +58,7 @@ test("a packed library gives each order its own map, and says which have none", 
     path: [3, 4], sides: [0], loops: [0, 1], hallway: [1], seeds: [1, 2],
     sizes: [{ name: "medium", room_width: [7, 11], room_height: [7, 9] }],
     fixed: ["join hallways", "heading north", "ending boss"],
+    by_loops: { "1": ["longest_hallway 30"] },
   };
   const sample = readFileSync(join(SITE, "maps", "dungeon-1.json"), "utf8");
   // The sample stands for every order here, with its seed changed. One order gives none.
@@ -71,7 +72,8 @@ test("a packed library gives each order its own map, and says which have none", 
     assert.equal(library.has(ask), !(path === 4 && loops === 1));
   }
   assert.equal(library.order({ path: 4, sides: 0, loops: 1, size: "medium", hallway: 1, seed: 2 }),
-    "join hallways\nheading north\nending boss\npath 4\nsides 0\nroom_width 7 11\nroom_height 7 9\nhallway 1\nloops 1\nseed 2\n");
+    "join hallways\nheading north\nending boss\nlongest_hallway 30\npath 4\nsides 0\nroom_width 7 11\nroom_height 7 9\nhallway 1\nloops 1\nseed 2\n");
+  assert.ok(!library.order({ path: 4, sides: 0, loops: 0, size: "medium", hallway: 1, seed: 2 }).includes("longest_hallway"));
   assert.equal(orderIndex(grid, { path: 4, sides: 0, loops: 1, size: "medium", hallway: 1 }), 3);
   assert.throws(() => library.has({ path: 9, sides: 0, loops: 0, size: "medium", hallway: 1, seed: 1 }), /path/);
 });

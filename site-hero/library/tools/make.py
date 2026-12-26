@@ -28,10 +28,11 @@ def asks(grid, seeds):
         yield {"path": path, "sides": sides, "size": size, "loops": loops, "hallway": hallway, "seed": seed}
 
 
-def order_text(fixed, ask):
-    """The same text as orderText in reader.ts."""
+def order_text(grid, ask, extra=()):
+    """The same text as orderText in reader.ts, with any extra lines after the fixed ones."""
     size = ask["size"]
-    return "\n".join([*fixed, f"path {ask['path']}", f"sides {ask['sides']}",
+    by_loops = grid.get("by_loops", {}).get(str(ask["loops"]), [])
+    return "\n".join([*grid["fixed"], *extra, *by_loops, f"path {ask['path']}", f"sides {ask['sides']}",
         "room_width {} {}".format(*size["room_width"]), "room_height {} {}".format(*size["room_height"]),
         f"hallway {ask['hallway']}", f"loops {ask['loops']}", f"seed {ask['seed']}", ""])
 
@@ -54,7 +55,7 @@ def sample(program, grid, variants):
     wanted = list(asks(grid, grid["seeds"][:2]))
     for name, extra in variants.items():
         began = time.monotonic()
-        made = run_all(program, [order_text(grid["fixed"] + extra, ask) for ask in wanted])
+        made = run_all(program, [order_text(grid, ask, extra) for ask in wanted])
         print(f"\n== {name} {extra}: {sum(m['exit'] for m in made)} of {len(made)} gave no map, "
             f"{time.monotonic() - began:.0f} s, slowest run {max(m['ms'] for m in made):.0f} ms")
         for key in ("path", "sides", "size", "loops", "hallway"):
@@ -78,7 +79,7 @@ def main():
     if sys.argv[3] == "--sample":
         return sample(program, grid, json.load(open(sys.argv[4])))
     began = time.monotonic()
-    made = run_all(program, [order_text(grid["fixed"], ask) for ask in asks(grid, grid["seeds"])])
+    made = run_all(program, [order_text(grid, ask) for ask in asks(grid, grid["seeds"])])
     with gzip.open(sys.argv[3], "wt", compresslevel=9) as out:
         for each in made:
             out.write(json.dumps(each) + "\n")

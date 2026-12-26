@@ -13,6 +13,8 @@ export interface Grid {
     hallway: number[];
     seeds: number[];
     fixed: string[];
+    /** Lines that only orders with that many loops have, after the fixed ones. */
+    by_loops?: Record<string, string[]>;
 }
 /** index.json. `made` is base64 with one byte for each order, in `orderIndex` order: bit i is set if seeds[i] has a map. */
 export interface Index extends Grid {
