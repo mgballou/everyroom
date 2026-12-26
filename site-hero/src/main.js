@@ -4,6 +4,7 @@
 // For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds. ?debug=1 shows how the last 30
 // seconds went.
 import { STRAY, clamp, drawGrid, drawInk, drawSheet, drawingOf, placeTags, sidesOf, smooth, wobble } from "./draw.js";
+import { hallControls } from "./halls.ts";
 import { factsOf, routeOf, wayTo } from "./plan.js";
 import { FLAT, TIPPED, between, fit, isSolid, stagesOf, viewOf } from "./view.js";
 
@@ -32,7 +33,7 @@ const boxOf = (element, pad = 0, a = element.getBoundingClientRect()) => {
 };
 
 let seed = +(asked.get("mine") ?? (isPhone() ? 4 : 7));
-let plan, facts, route, model, mapFile, size, places, told = [], noted = true;
+let halls, plan, facts, route, model, mapFile, size, places, told = [], noted = true;
 let clock = 0, last, playing = !calm.matches, pick, raf = 0, stale = true, peek = 0, peekTo = 0, undo, viewNow;
 // What went wrong last, for ?debug=1. The page goes on.
 let wrong;
@@ -51,6 +52,14 @@ async function load(next) {
   seed = next;
   built.clear();
   facts = factsOf(mapFile);
+  halls?.remove();
+  halls = hallControls(sheet, $("verdict"), facts, () => {
+    setPlaying(false);
+    pick = { from: -1, to: -1, t: 9 };
+    clock = FIRST - 0.01;
+    Object.assign(asking, { way: undefined, ink: 0, wanted: 0 });
+    wake();
+  });
   route = routeOf(facts);
   $("title").textContent = `Mine, seed ${seed}`;
   $("size").textContent = `${facts.map.width} × ${facts.map.height} squares`;
@@ -135,9 +144,8 @@ function tellNotes() {
   const ruler = Math.round(Math.hypot(farthest.spot.x - from.x, farthest.spot.y - from.y));
   told = [
     cuts.length > 0 && { when: phone ? 3.2 : 3.8, takes: 1.5, bend: 0.13, tilt: 3, choices: cuts.flatMap(({ hall, lost }) => {
-      const [gone, lose] = lost.length === 1 ? ["a room", "is lost"] : [`${lost.length} rooms`, "are lost"];
       const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 30);
-      return [["wall up this hall and", ["under", `${gone} ${lose}`]], ["wall up this", "hall and", ["under", `${gone} ${lose}`]], ["wall up", "this hall", `and ${gone}`, ["under", lose]]]
+      return [["tap to wall up", ["under", "this hall"]], ["tap this hall", ["under", "to block it"]], ["tap to", "wall up", ["under", "this hall"]]]
         .map((lines, i) => ({ lines, loops: loopsRound(hall), late: late + i * 8 }));
     }) },
     { when: 3.1, takes: 1.6, bend: -0.16, tilt: -4, choices: (phone
@@ -398,6 +406,7 @@ function layout(early) {
     return fit(facts.map, plan.stands, [between(FLAT, places.look, tip)], room, keep, undefined, straight, straight.s);
   }), tipped];
   placeTags(plan, places.flat.s);
+  halls.place(viewOf(facts.map, FLAT, places.flat));
   const ratio = Math.min(devicePixelRatio || 1, phone ? 2.5 : 2);
   // The 3D canvas starts on a whole pixel, as the ink over it does, so that the two are never drawn a pixel apart.
   size = { width, height, ratio, model: phone ? { left: 0, top: Math.floor(box.top - 20), width, height: Math.ceil(box.bottom - box.top + 40) } : { left: 0, top: 0, width, height } };
@@ -523,6 +532,8 @@ function draw(alone = false) {
   look.turn += peek * tip;
   const view = viewNow = Object.assign(viewOf(map, look, placeAt(tip)), { top: size.model.top }), { width, height } = size, moving = moves();
   const ratio = moving ? Math.max(1, size.ratio * rough) : size.ratio, high = size.model.height;
+  const cut = halls.cut, path = cut?.route ?? route;
+  halls.show(!undo && clock >= DRAWN && to < 0 && p === 1);
   const walk = walkAt(clock, change), span = WALK[1] - WALK[0], front = clamp(walk.walked / span) * route.length * back;
   const ticked = (at) => (undo ? clamp((front - at) / 2) : clamp((walk.walked - (at / route.length) * span) / TICK));
   const art = to >= 0 || (from >= 0 && p < 1) ? 1 : 0, art3D = Boolean(art && model && !lost && isBuilt(from) && isBuilt(to));
@@ -552,7 +563,7 @@ function draw(alone = false) {
   const kept = clamp(back * 2 - 1), plain = kept * (from < 0 && to < 0 ? 1 : from < 0 ? 1 - clamp(p * 10) : to < 0 ? clamp(p * 5 - 4) : 0);
   if (plain > 0 && clock >= FIRST - 0.01) noted = true;
   const loops = told.filter((note) => note.at && note.turn !== undefined).length, turned = turnAt(clock, change);
-  drawnNotes = placing ? [] : told.filter((note) => note.at).map((note) => {
+  drawnNotes = placing || cut ? [] : told.filter((note) => note.at).map((note) => {
     const here = note.turn === undefined || loops < 2 ? 1 : note.turn === turned.now ? turned.ink : 0;
     const ink = plain * here, t = clamp((clock - note.when) / note.takes), { x, y, bend, to: target, loop, spin } = note.at, { wide: w, high: h, own: [ow, oh] } = note.said, { element } = note;
     const box = { left: x, top: y, right: x + w, bottom: y + h }, middle = [x + w / 2, y + h / 2];
@@ -576,11 +587,12 @@ function draw(alone = false) {
   });
   const hidden = !art3D ? 0 : turns ? clamp(rise * 4) : isSolid(to) ? 1 : 0;
   sharpen(canvases.ink, width, high, ratio);
-  drawInk(pens.ink, ratio, width, high, view, route, plan, {
-    front, ticked, hidden, art: art * (from < 0 ? p : 1), pale: (from === 0 ? 1 - p : 0) + (to === 0 ? p : 0), way: walk.ink, asking,
+  drawInk(pens.ink, ratio, width, high, view, path, cut ? { ...plan, order: cut.order } : plan, {
+    front: cut ? Infinity : front, ticked: cut ? () => 1 : ticked, hidden, art: art * (from < 0 ? p : 1), pale: (from === 0 ? 1 - p : 0) + (to === 0 ? p : 0), way: walk.ink, asking,
   }, drawnNotes);
+  if (cut) halls.paint(pens.ink, view);
   showSteps(view);
-  const reached = facts.order.filter(({ room }) => walk.ink > 0.5 && front > 0 && front >= route.ends.get(room.id).at - 0.01).length;
+  const reached = cut ? cut.order.length : facts.order.filter(({ room }) => walk.ink > 0.5 && front > 0 && front >= route.ends.get(room.id).at - 0.01).length;
   if ($("count").textContent !== String(reached)) $("count").textContent = $("tally").textContent = reached;
   // The mark moves when the art lands, or at once if one picked it.
   const up = pick || p > (turns ? 0.45 : 0.3) ? to : from;
@@ -706,6 +718,7 @@ function setPlaying(on) {
 }
 
 for (const button of document.querySelectorAll("[data-look]")) button.addEventListener("click", () => {
+  halls.reset();
   const to = +button.dataset.look, { from: older, to: now, p } = changeAt(clock);
   setPlaying(false);
   if (clock < FIRST) clock = FIRST;
@@ -716,6 +729,7 @@ for (const button of document.querySelectorAll("[data-look]")) button.addEventLi
 });
 
 $("hold").addEventListener("click", () => {
+  halls?.reset();
   if (playing) {
     const { from, to, p } = changeAt(clock);
     if (clock >= FIRST) pick = { from, to, t: p * lengthOf(from, to) };
@@ -731,6 +745,7 @@ $("hold").addEventListener("click", () => {
 
 $("next").addEventListener("click", async () => {
   if (undo || pick?.done) return;
+  halls.reset();
   const next = SHELF[(SHELF.indexOf(seed) + 1) % SHELF.length];
   // The old map folds down to its plan, and the pen takes the plan back.
   if (!calm.matches) {
@@ -761,16 +776,16 @@ function ask(event) {
 
 /** Asks for the way to the square under a point of the page. */
 function askAt(px, py) {
-  const [gx, gy] = viewNow.under(px, py);
+  const [gx, gy] = viewNow.under(px, py), source = halls.cut ?? facts;
   let best;
   for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) {
     const [i, j] = [Math.floor(gx) + x, Math.floor(gy) + y], off = Math.hypot(i + 0.5 - gx, j + 0.5 - gy);
-    if (facts.steps.has(`${i},${j}`) && off < 1.5 && (!best || off < best.off)) best = { i, j, off };
+    if (source.steps.has(`${i},${j}`) && off < 1.5 && (!best || off < best.off)) best = { i, j, off };
   }
   if (!best) { asking.wanted = 0; return wake(); }
   const key = `${best.i},${best.j}`;
   if (asking.key !== key || !asking.way) {
-    const way = wayTo(facts, best.i, best.j), old = asking.ink > 0.05 && asking.way ? asking.way.points : [];
+    const way = wayTo(source, best.i, best.j), old = asking.ink > 0.05 && asking.way ? asking.way.points : [];
     // Keep what the old way and the new one share, and draw on from there.
     const same = way.points.findIndex((at, i) => String(at) !== String(old[i])), parts = partOf(way.points);
     const kept = parts.slice(0, Math.max(0, (same < 0 ? way.points.length : same) - 1)).reduce((sum, long) => sum + long, 0);

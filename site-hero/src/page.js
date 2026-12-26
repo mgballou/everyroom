@@ -2,6 +2,7 @@
 // the same pen. One amber way comes down the margin as one reads, and goes in at the door of each map it comes to.
 // A drawing is drawn once, when it comes into view. A film loads as it comes near, and plays only in sight.
 import { clamp, drawInk, drawSheet, drawingOf, placeTags, smooth, wobble } from "./draw.js";
+import { hallControls } from "./halls.ts";
 import { factsOf, routeOf } from "./plan.js";
 import { FLAT, viewOf } from "./view.js";
 
@@ -47,6 +48,12 @@ async function planOf(figure) {
   const enter = [sill, [sill[0], first[1]], first].slice(1).map((to, i) => ({ from: i ? [sill[0], first[1]] : sill, to, at: 0 }));
   let size, view, plan, t = still ? Infinity : 0, began, raf = 0;
 
+  const halls = figure.dataset.plan === "made" && hallControls(figure, figure.querySelector(".verdict"), facts, () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    began = t = Infinity;
+    draw();
+  });
   function layout() {
     const g = grid(), wide = figure.clientWidth, { map: { width: w, height: h } } = facts;
     const s = Math.min(g * (figure.dataset.scale ?? 1), wide / w), left = figure.getBoundingClientRect().left + scrollX, top = figure.getBoundingClientRect().top + scrollY - page.offsetTop;
@@ -63,11 +70,13 @@ async function planOf(figure) {
     view = viewOf(facts.map, FLAT, { s, x: past + x + (w * s) / 2, y: y + (h * s) / 2 });
     plan = { ...drawingOf(facts, { ...route, runs: [...route.runs, ...enter] }, isPhone()), clear: true, sizes: [] };
     placeTags(plan, s);
+    if (halls) halls.place(view, -past);
     for (const lit of figure.querySelectorAll(".lit")) { lit.setAttribute("viewBox", `0 0 ${w} ${h}`); Object.assign(lit.style, { left: `${x}px`, top: `${y}px`, width: `${w * s}px`, height: `${h * s}px` }); }
     for (const hand of hands) { const [a, b] = ((grid() <= 10 && hand.dataset.small) || hand.dataset.at).split(",").map(Number); Object.assign(hand.style, { left: `${x + a * s}px`, top: `${y + b * s}px` }); }
   }
 
   function draw() {
+    const cut = halls && halls.cut;
     const { ratio, width, height, s } = size, walk = clamp((t - DRAW) / WALKED), front = walk * route.length, marked = clamp((t - DRAW - (route.length ? WALKED : 0.5)) / MARK);
     drawSheet(pen, ratio, width, height, view, plan, clamp(t / DRAW), plain ? 0 : 1, 1);
     if (made.gone && t > DRAW * 0.8) {
@@ -89,11 +98,12 @@ async function planOf(figure) {
         legs.forEach(([a, b], i) => { const k = long[i] ? clamp(left / long[i]) : 1; if (left > 0) pen.lineTo(...view.at(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)); left -= long[i]; });
         pen.stroke();
       }
-      drawInk(pen, ratio, width, height, view, route, { ...plan, clear: true }, { front: walk > 0 ? Math.max(0.01, front) : 0, ticked: (at) => clamp((front - at) / 3 + (walk === 1 ? 1 : 0)), hidden: 0, art: 0, pale: 0, way: 1, asking: { ink: 0 } },
+      drawInk(pen, ratio, width, height, view, cut?.route ?? route, { ...plan, order: cut?.order ?? plan.order, clear: true }, { front: cut ? Infinity : walk > 0 ? Math.max(0.01, front) : 0, ticked: (at) => cut ? 1 : clamp((front - at) / 3 + (walk === 1 ? 1 : 0)), hidden: 0, art: 0, pale: 0, way: 1, asking: { ink: 0 } },
         [...loops.map(({ loop, n }) => ({ loop: { ...loop, turn: -2.4 }, looped: marked, held: 1, ink: 0, n, marks: [], drawn: 0 })),
           ...points.map(({ from, to, bend, n }) => ({ from: view.at(...from), to: view.at(...to), bend, n, ink: 1, held: 0, marks: [], drawn: clamp((t - DRAW - WALKED - 1.1) / 0.6) }))]);
     }
     pen.restore();
+    if (cut) halls.paint(pen, view);
     for (const [i, hand] of hands.entries()) hand.style.opacity = clamp((t - DRAW - (route.length ? WALKED : 0.5) - 0.5 - i * 0.4) * 3);
   }
 

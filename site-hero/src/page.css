@@ -257,3 +257,6 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 @media (prefers-reduced-motion: reduce) {
   .plan.on .off, .pair span, .branch.on path, h2.reached::before, .code.on del, .code.on ins, .flow.on path, .trunk::after { transition: none; }
 }
+.experiment { margin-top: calc(3 * var(--g)); min-height: 4em; }
+.experiment > span:first-child { color: var(--amber); font: 25px/1 "Everyroom Hand", cursive; }
+.experiment .verdict { font-size: 1em; }
