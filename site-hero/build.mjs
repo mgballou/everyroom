@@ -269,8 +269,8 @@ for (const file of readdirSync(join(HERE, "fonts"))) cpSync(join(HERE, "fonts", 
 const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: ["hero.css", "page.css"].map((file) => readFileSync(join(HERE, "src", file), "utf8")).join("\n") });
 writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()).replace("<!-- tmj size -->", flatSize).replace("<!-- glb size -->", solidSize));
 execFileSync(args.esbuild, [
-  join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
-  "--legal-comments=eof", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
+  join(HERE, "src", "walk.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
+  "--legal-comments=eof", "--external:./walk.js", "--loader:.css=text", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
 ], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
 for (const file of ["index.html", "main.js", "model.js", "page.js", "maps/crowd.json", "kit/pieces.bin", "maps/mine-8.json", "maps/mine-8-scenes.json"]) {
   const bytes = readFileSync(join(DIST, file));

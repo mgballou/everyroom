@@ -273,6 +273,7 @@ export async function createModel(canvas, files, rest) {
       });
       shape.setAttribute("far", new InstancedBufferAttribute(far, 1));
       mesh.frustumCulled = false;
+      mesh.userData.kind = list[0][1];
       mesh.receiveShadow = true;
       mesh.castShadow = mesh.userData.casts = !isFloor;
       mesh.customDepthMaterial = dark;
@@ -452,6 +453,7 @@ export async function createModel(canvas, files, rest) {
       await Promise.race([renderer.compileAsync(looks[i].group, camera, scene), new Promise((done) => setTimeout(done, 4000))]);
       await rest();
       if (stop()) return;
+      if (this.inside) return;
       renderer.setScissorTest(true);
       renderer.setScissor(0, 0, 1, 1);
       this.draw(view, place, ratio, i, looks[i].solid ? -1 : i, looks[i].solid ? 0.35 : 1);
@@ -462,7 +464,7 @@ export async function createModel(canvas, files, rest) {
     clear() { renderer.clear(); },
 
     /** Draws look `to` coming in over look `from`, at `p` from 0 to 1. A look of -1 is the bare plan. */
-    draw(view, { left: ox, top: oy, width, height }, ratio, from, to, p) {
+    draw(view, { left: ox, top: oy, width, height }, ratio, from, to, p, frame) {
       // Setting it throws the canvas away and makes a new one, so only when it changes.
       if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
       const { x: w, y: h } = renderer.getSize({ x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; } });
@@ -507,6 +509,7 @@ export async function createModel(canvas, files, rest) {
       // On a phone the shadows move at half the rate of the rest. At the end of a change they are always drawn.
       odd = !odd;
       renderer.shadowMap.autoUpdate = !sparing || odd || p <= 0.02 || p >= 0.98;
+      frame?.({ renderer, camera, paper, group: looks[to].group, ribbons: world.children.slice(0, 4) });
       renderer.render(scene, camera);
     },
   };
