@@ -1,0 +1,19 @@
+{
+  "name": "everyroom-library",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Everyroom maps made ahead by the proved build, packed small, and a reader for them.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "types": "tsc -p tsconfig.tools.json",
+    "test": "node --test 'tools/*.test.ts'"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}
