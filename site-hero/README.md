@@ -25,7 +25,7 @@ The art comes from [`export/kits/`](../export/kits/). [three.js](https://github.
 
 Use **−** and **+** under **Your order** to change the path, side rooms, loops, room size, hallway width or seed. **Another map** advances the seed and wraps from 8 to 1. Each change draws the plan for that order. Of the 10,368 orders in the library, 2,365 gave no map. Try the suggested change or edit the order again.
 
-Pick **Plan** and tap any hall to wall it up. Tap it again to open it. With a keyboard, Tab to a hall and press Space. Escape clears the walls.
+Pick **Plan**, or **Wall up a hall on the plan** in the box, and tap any hall to wall it up. Tap it again to open it. With a keyboard, Tab to a hall and press Space. Escape clears the walls. They also come down when you step inside or pick a kit, and the page says so.
 
 The page counts again on a copy of the floor. It keeps the hall on the list and blocks its squares. Even if a loop keeps every room in reach, the floor no longer matches the listed halls. Everyroom would reject it. The experiment is unproved and runs entirely in the browser.
 
@@ -44,10 +44,12 @@ node_modules/.bin/tsc -p .
 node check-walk.ts
 ```
 
-The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first. The order check compares 200 random choices with the library, then checks touch and keyboard controls, downloads, copying and a shared link.
+The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first. The order check compares 200 random choices with the library, then checks touch and keyboard controls, downloads, copying and a shared link. The visit check moves the mouse while **Step inside** says Entering, and every kit must still load. It also reads what the page says about walls, the proof and the code. Name a part, such as `restless`, to run it alone.
 
 ```sh
 node check-order.ts http://localhost:8788/
+node check-visit.ts http://localhost:8788/ 1366x850
+node check-visit.ts http://localhost:8788/ 393x852
 P=$PWD/node_modules/playwright-core/index.mjs
 node check-page.mjs --playwright $P --url http://localhost:8788/ --size 393x852
 node check-start.mjs --playwright $P --url http://localhost:8788/ --size 393x852

@@ -199,6 +199,20 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 .note.invite { pointer-events: auto; cursor: pointer; }
 .halls button { position: absolute; transform: translate(-50%, -50%); touch-action: manipulation; }
 .halls button:focus-visible, .halls button:hover { outline: 1.5px dashed var(--amber); outline-offset: -3px; border-radius: 50%; }
+/* A finger taps and a mouse clicks. */
+:root { --reopen: "Click the wall to reopen the hall"; }
+@media (pointer: coarse) { :root { --reopen: "Tap the wall to reopen the hall"; } }
+.block .press { color: inherit; }
+/* The box says "a hall" only while one can be walled up. On a kit it leads back to the plan. */
+.block .promise { padding-block: 0; }
+.promise dd { display: grid; place-items: center; min-height: 44px; }
+.promise dd > * { grid-area: 1 / 1; visibility: hidden; }
+.sheet.open:not(.walled) .promise span, .sheet.kitted .promise button { visibility: visible; }
+h1 a { position: absolute; left: 0; top: calc(var(--big) * 1.8); width: calc(var(--big) * 2.02); height: max(44px, calc(var(--big) * .8)); }
+h1 a:hover ~ .scrawl { stroke-width: 4; }
+.leads a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline 1px var(--faint); text-underline-offset: 5px; }
+.leads a:hover { color: var(--amber); }
+.leads .fate { display: none; }
 .walled #notes, .walled .promise { visibility: hidden; }
 .verdict { color: var(--line); font-size: 16px; line-height: 1.2; text-wrap: pretty; }
 .verdict b { font-weight: 400; color: var(--amber); }
@@ -206,10 +220,16 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 .walled .hold { justify-self: end; }
 .sheet.walled .rule { grid-template-columns: 1fr auto; }
 .walled .promise { position: relative; }
-.walled .promise::before { position: absolute; left: 10px; top: 5px; content: "Tap the wall to reopen the hall"; color: var(--amber); font: 22px/.95 "Everyroom Hand",cursive; visibility: visible; }
+.walled .promise::before { position: absolute; left: 10px; top: 5px; content: var(--reopen); color: var(--amber); font: 22px/.95 "Everyroom Hand",cursive; visibility: visible; }
 .walled .rule-title { visibility: hidden; }
 @media (max-width: 859px) {
   #verdict { height: 0; transform: translateY(-11px); }
+  .promise { display: flex; align-items: center; }
+  .promise dd { flex: 1; }
+  /* There is room here for two lines, so what becomes of the walls is said under the button that takes them down. */
+  #verdict .fate { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .walled .leads a { display: none; }
+  .walled .leads .fate { display: flex; align-items: center; min-height: 44px; color: var(--amber); }
 }
 @media (min-width: 860px) {
   #verdict { position: absolute; left: var(--edge); bottom: calc(var(--foot) + 11px + 3.2vw + 42px); max-width: 55vw; font-size: clamp(17px,1.5vw,26px); }

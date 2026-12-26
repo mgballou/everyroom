@@ -28,6 +28,9 @@ const ROUND = [2, 0, 5, 6, 4, 3, 1], CYCLE = ROUND.length * BEAT + AGAIN;
 const lengthOf = (from, to) => (isSolid(from) === isSolid(to) ? 1.4 : isSolid(to) ? (from < 0 ? 2.7 : 2.1) : 1.6);
 const mine = asked.has("mine");
 
+// A finger taps and a mouse clicks.
+const press = matchMedia("(pointer: coarse)").matches ? "tap" : "click";
+for (const each of document.querySelectorAll(".press")) each.textContent = press === "tap" ? "Tap" : "Click";
 const isPhone = () => innerWidth < 860;
 const boxOf = (element, pad = 0, a = element.getBoundingClientRect()) => {
   const b = sheet.getBoundingClientRect();
@@ -151,7 +154,7 @@ function tellNotes() {
   told = [
     cuts.length > 0 && { when: phone ? 3.2 : 3.8, takes: 1.5, bend: 0.13, tilt: 3, choices: cuts.flatMap(({ hall, lost }) => {
       const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 30);
-      return [["tap to wall up", ["under", "this hall"]], ["tap this hall", ["under", "to block it"]], ["tap to", "wall up", ["under", "this hall"]]]
+      return [[`${press} to wall up`, ["under", "this hall"]], [`${press} this hall`, ["under", "to block it"]], [`${press} to`, "wall up", ["under", "this hall"]]]
         .map((lines, i) => ({ lines, loops: loopsRound(hall), late: late + i * 8 }));
     }) },
     { when: 3.1, takes: 1.6, bend: -0.16, tilt: -4, choices: (phone
@@ -537,7 +540,10 @@ function draw(alone = false) {
   const view = viewNow = Object.assign(viewOf(map, look, placeAt(tip)), { top: size.model.top }), { width, height } = size, moving = moves();
   const ratio = moving ? Math.max(1, size.ratio * rough) : size.ratio, high = size.model.height;
   const cut = halls.cut, path = cut?.route ?? route;
-  halls.show(!redraw && clock >= DRAWN && to < 0 && p === 1);
+  const open = !redraw && clock >= DRAWN && to < 0 && p === 1;
+  halls.show(open);
+  sheet.classList.toggle("open", open);
+  sheet.classList.toggle("kitted", to >= 0);
   const walk = walkAt(clock, change), span = WALK[1] - WALK[0], front = clamp(walk.walked / span) * route.length * back;
   const ticked = (at) => (redraw ? clamp((front - at) / 2) : clamp((walk.walked - (at / route.length) * span) / TICK));
   const art = to >= 0 || (from >= 0 && p < 1) ? 1 : 0, art3D = Boolean(art && model && !lost && isBuilt(from) && isBuilt(to));
@@ -617,6 +623,8 @@ const isHeld = () => !playing && !flat && !pick && !redraw;
 
 /** Whether the page moves at this time. Between two changes nothing does, and nothing is drawn. */
 function moves() {
+  // The walk stops the clock, so a lean toward the mouse would never end. The kits that are still to come wait for rest.
+  if (model?.inside) return false;
   if (Math.abs(peekTo - peek) > 0.05 || redraw) return true;
   if (pick) return isBuilt(pick.to) && pick.t < lengthOf(pick.from, pick.to);
   if (clock < FIRST) return clock < quietAt() && !isHeld();
@@ -737,6 +745,13 @@ for (const button of document.querySelectorAll("[data-look]")) button.addEventLi
   if (to !== now) { const from = p < 0.5 && older !== to ? older : now; pick = { from, to, t: calm.matches ? lengthOf(from, to) : 0 }; }
   else if (!pick) pick = { from: older, to: now, t: p * lengthOf(older, now) };
   wake();
+});
+
+$("toplan").addEventListener("click", () => {
+  document.querySelector('[data-look="-1"]').click();
+  // On a phone the plan is above the box. A keyboard goes on from the plan, since this button goes away.
+  if (stage.getBoundingClientRect().top < 0) sheet.scrollIntoView({ behavior: calm.matches ? "instant" : "smooth" });
+  document.querySelector('[data-look="-1"]').focus({ preventScroll: true });
 });
 
 $("hold").addEventListener("click", () => {

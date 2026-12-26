@@ -118,6 +118,7 @@ export async function liveOrder(hero: Hooks) {
   function address(look: number) {
     kit = look;
     const url = new URL(location.href);
+    url.hash = "";
     for (const key of keys) url.searchParams.set(key, String(ask[key]));
     url.searchParams.set("kit", kits[look + 1]);
     history.replaceState(null, "", url);

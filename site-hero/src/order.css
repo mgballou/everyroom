@@ -42,7 +42,8 @@ button:disabled { opacity: .4; cursor: default; }
 @media (max-width: 859px) {
   .ordering .stage { height: clamp(230px, calc(100svh - 535px), 425px); }
   .ordering .say { gap: 10px; }
-  .ordering .acts { order: 1; }
+  .ordering .acts, .leads { order: 1; }
+  .leads { display: flex; justify-content: space-evenly; margin-block: -6px; }
 
   .ordering #block { margin-top: 20px; }
   .ordering .rule-title { font-size: min(5vw,21px); }
@@ -59,6 +60,8 @@ button:disabled { opacity: .4; cursor: default; }
   .ordering .acts .act { font-size: 14px; }
 }
 @media (min-width: 860px) {
+  .sheet:not(.ordering) .leads { display: none; }
+  .leads { position: absolute; top: 22px; right: calc(100% - var(--edge) - var(--left)); display: flex; gap: 22px; }
   .ordering { --big: clamp(42px,min(4.8vw,6.5vh),94px); --left: clamp(350px,33vw,580px); min-height: 835px; }
   .ordering .words { flex: 1 0 auto; justify-content: center; padding-bottom: 16px; }
   .ordering .stage { position: absolute; left: calc(var(--edge) + var(--left) + 32px); right: 30px; top: 36px; bottom: 215px; }
@@ -71,6 +74,7 @@ button:disabled { opacity: .4; cursor: default; }
   .ordering #block .promise { text-align: center; }
 }
 @media (min-width: 860px) and (max-width: 1239px) {
+  .leads a:first-child { display: none; }
   .ordering { min-height: 800px; --big: 44px; --left: min(38vw,410px); }
   .ordering .stage { bottom: 308px; }
   .ordering .dial small { font-size: 13px; }

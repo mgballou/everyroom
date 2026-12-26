@@ -40,8 +40,11 @@ export function hallControls(host: HTMLElement, result: HTMLElement, facts: Fact
       const summary = n ? `${n} ${n === 1 ? "room" : "rooms"} lost.` : "A loop still gets you there.";
       const headline = document.createElement("b");
       headline.textContent = summary;
-      result.replaceChildren(headline, n ? " The checker would reject this map. You’d never get it." :
-        " A listed hall is blocked. The checker says no. You’d never get this map.");
+      const fate = document.createElement("span");
+      fate.className = "fate";
+      fate.textContent = " Your walls come down inside, or in a kit.";
+      result.replaceChildren(headline, n ? " The checker would reject this map." :
+        " A listed hall is blocked, so the checker would say no.", fate);
     }
     changed();
   }
