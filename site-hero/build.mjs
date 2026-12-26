@@ -10,6 +10,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { brotliCompressSync, crc32, deflateSync } from "node:zlib";
+import { catalog } from "./catalog.ts";
+import { times, matrixOf, identity } from "./src/placements.ts";
 import { exportMap } from "../export/src/index.js";
 import { factsOf, loopsOf, routeOf } from "./src/plan.js";
 import { zip } from "../export/src/zip.js";
@@ -78,7 +80,7 @@ const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
   })
   .replace("<!-- the rest of the page -->", () => lower);
 
-// --- The 3D scenes: the exporter's own .glb of each mine, taken apart into pieces and places ---
+// --- The 3D scenes: one copy of each piece and its local transform ---
 
 const KITS = join(TREE, "export", "kits"), SOLID = ["kaykit-dungeon", "kaykit-restaurant", "kenney-holiday", "kenney-town", "kenney-nature"], TILES = ["tiny-dungeon", "kenney-caves"];
 const pieces = new Map(), pictures = new Map(), chunks = [], paint = { n: undefined, colors: [] };
@@ -99,18 +101,7 @@ const squeeze = (array, wide) => {
   return [...store(Uint16Array.from(array, (v, i) => (step[i % wide] ? Math.round((v - low[i % wide]) / step[i % wide]) : 0))), low, step];
 };
 
-const times = (a, b) => { // 4 by 4 matrices, column by column
-  const out = Array(16).fill(0);
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
-  return out;
-};
-const matrixOf = ({ translation: [x, y, z] = [0, 0, 0], rotation: [a, b, c, w] = [0, 0, 0, 1], scale: [i, j, k] = [1, 1, 1] }) => [
-  (1 - 2 * (b * b + c * c)) * i, 2 * (a * b + c * w) * i, 2 * (a * c - b * w) * i, 0,
-  2 * (a * b - c * w) * j, (1 - 2 * (a * a + c * c)) * j, 2 * (b * c + a * w) * j, 0,
-  2 * (a * c + b * w) * k, 2 * (b * c - a * w) * k, (1 - 2 * (a * a + b * b)) * k, 0, x, y, z, 1,
-];
-
-async function sceneOf(map, name) {
+async function packKit(name) {
   const kit = JSON.parse(readFileSync(join(KITS, name, "kit.json"), "utf8"));
   const read = async (path) => new Uint8Array(readFileSync(join(KITS, name, path)));
   // The kit's own lights, so that the page can paint their glow on the floor.
@@ -118,7 +109,7 @@ async function sceneOf(map, name) {
     const glb = readFileSync(join(KITS, name, file));
     return JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12))).meshes.map((mesh) => mesh.name);
   }));
-  const { files: [{ bytes }] } = await exportMap({ map, kit, read, format: "glb" });
+  const bytes = await catalog(kit, read);
   const glb = Buffer.from(bytes), text = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + text));
   const data = glb.subarray(28 + text);
   const numbers = (i) => {
@@ -149,38 +140,39 @@ async function sceneOf(map, name) {
     return Float32Array.from({ length: count * 2 }, (_, i) => (i % 2 ? 0.5 : (paint.colors.indexOf(color) + 0.5) / 64));
   };
 
-  const places = [];
+  const templates = {};
   const visit = (i, under, group) => {
     const node = json.nodes[i], at = times(under, matrixOf(node));
     if (node.mesh !== undefined) {
-      const mesh = json.meshes[node.mesh], key = `${name} ${mesh.name}`;
+      const mesh = json.meshes[node.mesh], key = `${name} ${node.mesh}`;
       if (!pieces.has(key)) pieces.set(key, mesh.primitives.map(({ attributes: a, indices, material }) => ({
         n: count++, picture: picture(material), position: squeeze(numbers(a.POSITION), 3),
         normal: store(Int8Array.from(numbers(a.NORMAL), (v) => Math.round(v * 127))),
         uv: squeeze(json.materials[material].pbrMetallicRoughness.baseColorTexture ? numbers(a.TEXCOORD_0) : spotOf(material, json.accessors[a.POSITION].count), 2), index: store(Uint16Array.from(numbers(indices))),
         ...(lamps.has(mesh.name) && { lamp: true }),
       })));
-      const place = [group[0], ...at.filter((_, k) => k % 4 !== 3).map((v) => +v.toFixed(3))];
-      for (const { n } of pieces.get(key)) places.push([n, ...place]);
+      for (const { n } of pieces.get(key)) templates[group].push({ n, local: at });
     }
     for (const child of node.children ?? []) visit(child, at, group);
   };
   const root = json.nodes[json.scenes[0].nodes[0]];
-  const still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  for (const child of root.children) visit(child, still, json.nodes[child].name);
-  return places;
+  for (const child of root.children) {
+    const key = json.nodes[child].name;
+    templates[key] = [];
+    visit(child, identity, key);
+  }
+  return { kit, templates };
 }
+
+const catalogs = [];
+for (const name of SOLID) catalogs.push(await packKit(name));
+writeFileSync(join(DIST, "kit", "catalog.json"), JSON.stringify(catalogs));
 
 for (const seed of SEEDS) {
   const map = JSON.parse(readFileSync(join(args.seeds, `mine-north-${seed}.json`), "utf8"));
   const facts = factsOf(map);
   if (facts.order.length !== map.rooms.length) throw new Error(`Mine ${seed}: some room is out of reach.`);
-  const scenes = [];
-  for (const name of SOLID) scenes.push(await sceneOf(map, name));
   writeFileSync(join(DIST, "maps", `mine-${seed}.json`), JSON.stringify(map));
-  writeFileSync(join(DIST, "maps", `mine-${seed}-scenes.json`), JSON.stringify(scenes));
-  console.log(`mine ${seed}: ${map.width} x ${map.height}, ${facts.order.length} of ${map.rooms.length} rooms reached, ` +
-    `farthest ${facts.farthest.steps} steps, ${scenes.map((scene) => scene.length).join(" and ")} pieces`);
 }
 if (paint.n !== undefined) {
   const row = Buffer.from([0, ...Array.from({ length: 64 }, (_, i) => (paint.colors[i] ?? "0,0,0").split(",").map(Number)).flat()]);
@@ -272,7 +264,7 @@ execFileSync(args.esbuild, [
   join(HERE, "src", "walk.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
   "--legal-comments=eof", "--external:./walk.js", "--loader:.css=text", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
 ], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
-for (const file of ["index.html", "main.js", "model.js", "page.js", "maps/crowd.json", "kit/pieces.bin", "maps/mine-8.json", "maps/mine-8-scenes.json"]) {
+for (const file of ["index.html", "main.js", "model.js", "page.js", "maps/crowd.json", "kit/pieces.bin", "maps/mine-8.json", "kit/catalog.json"]) {
   const bytes = readFileSync(join(DIST, file));
   console.log(`${file}: ${bytes.length} bytes, ${brotliCompressSync(bytes).length} with brotli`);
 }

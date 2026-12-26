@@ -38,9 +38,19 @@ export async function toGlb(map, kit, read) {
     .flatMap(partsOf).map((part) => part.file));
   const pieces = new Map(await Promise.all([...files].map(async (file) => [file, await readPiece(file, read)])));
 
-  const glb = new Glb({ matte: kit.matte, colors: kit.colors }), size = kit.square;
+  const glb = new Glb({ matte: kit.matte, colors: kit.colors });
+  placeMap(map, kit, {
+    node: glb.node.bind(glb),
+    place: (part, node, parent) => glb.place(pieces.get(part.file), node, parent, part.leave_out),
+  });
+  return glb.bytes();
+}
+
+/** The page and the file share every placement, down to the props. */
+export function placeMap(map, kit, glb) {
+  const size = kit.square;
   const put = (part, name, at, turn, parent, random, stretch) =>
-    glb.place(pieces.get(part.file), { name, ...placed(part, at, turn, random, stretch) }, parent, part.leave_out);
+    glb.place(part, { name, ...placed(part, at, turn, random, stretch) }, parent);
   const root = glb.node({
     name: "map",
     extras: {
@@ -161,5 +171,4 @@ export async function toGlb(map, kit, read) {
       put(pick(underfoot.parts, roll(x, y, "foot")), `under_${x}_${y}`, [mx + off("across"), 0, my + off("down")], 0, props, roll(x, y, "turn"));
     }
   }
-  return glb.bytes();
 }

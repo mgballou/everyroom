@@ -7,6 +7,7 @@ import { LessDepth,
   InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshDepthMaterial,
   MeshLambertMaterial, PCFShadowMap, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TextureLoader, WebGLRenderer,
 } from "three";
+import { placements } from "./placements.ts";
 import { readMap } from "../../export/src/map.js";
 import { toTiled } from "../../export/src/tiled.js";
 import { TALL, WALL, isOpen } from "./draw.js";
@@ -207,7 +208,10 @@ export async function createModel(canvas, files, rest) {
    */
   async function solidLook(map, near, places, light, shared, rest, stop, tell) {
     const group = new Group(), byPiece = new Map(), lamps = [];
-    for (const place of places) byPiece.set(place[0], [...(byPiece.get(place[0]) ?? []), place]);
+    for (const place of places) {
+      if (!byPiece.has(place[0])) byPiece.set(place[0], []);
+      byPiece.get(place[0]).push(place);
+    }
     for (const [n, , ...m] of places) if (parts[n].lamp) {
       const [x, y, dx, dy] = [m[9] / 2, m[11] / 2, m[6], m[8]], long = Math.hypot(dx, dy) || 1;
       const spot = [1, -1].map((way) => [x + (dx / long) * 0.35 * way, y + (dy / long) * 0.35 * way]).find(([a, b]) => map.isFloor(Math.floor(a), Math.floor(b)));
@@ -418,7 +422,12 @@ export async function createModel(canvas, files, rest) {
         if (best === undefined && loose) best = facts.most;
         return best === undefined ? undefined : best / facts.most;
       };
-      if (world) { scene.remove(world); looks.forEach((look) => look.free()); walls.free(); }
+      if (world) {
+        scene.remove(world);
+        for (const ribbon of world.children.slice(0, 4)) { ribbon.geometry.dispose(); ribbon.material.dispose(); }
+        looks.forEach((look) => look.free());
+        walls.free();
+      }
       world = new Group();
       looks = [];
       walls = wallsLook(map, near, small);
@@ -435,9 +444,9 @@ export async function createModel(canvas, files, rest) {
       box.updateProjectionMatrix();
     },
 
-    /** Builds look i. scenes are the 3D exports of this map. `stop` says whether another map has been asked for. */
-    async add(i, scenes, rest, stop, tell) {
-      const solid = isSolid(i), look = solid ? await solidLook(map, near, scenes[i - TILES.length], LIGHTS[i - TILES.length], shared, rest, stop, tell) : tileLook(map, near, sheets[i]);
+    /** Builds look i. The catalog holds the meshes for every piece. `stop` says whether another map has been asked for. */
+    async add(i, catalogs, rest, stop, tell) {
+      const solid = isSolid(i), look = solid ? await solidLook(map, near, placements(map, catalogs[i - TILES.length]), LIGHTS[i - TILES.length], shared, rest, stop, tell) : tileLook(map, near, sheets[i]);
       if (!look) return;
       if (looks[i]) { world.remove(looks[i].group); looks[i].free(); }
       looks[i] = look;

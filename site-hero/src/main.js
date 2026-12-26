@@ -90,9 +90,9 @@ async function still() {
 
 /** Loads the 3D and builds every kit for this map. The files come while the pen draws. All work waits until it is done. */
 async function fill() {
-  const mine = seed, gone = () => mine !== seed || flat;
+  const current = facts, gone = () => current !== facts || flat;
   files ??= { parts: jsonOf("kit/pieces.json"), bytes: fetch("kit/pieces.bin", { priority: "low" }).then((answer) => { if (!answer.ok) throw new Error(`kit/pieces.bin: ${answer.status}`); return answer.arrayBuffer(); }) };
-  const scenes = jsonOf(`maps/mine-${mine}-scenes.json`);
+  const scenes = files.catalog ??= jsonOf("kit/catalog.json");
   for (const each of [files.parts, files.bytes, scenes]) each.catch(() => {});
   await still();
   if (gone()) return;
