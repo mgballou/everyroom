@@ -2,7 +2,7 @@
 
 # The map library
 
-Maps that `build_layout` made ahead, for a page that shows any order at once. The page doesn't run the builder. It picks the map that was made for the order, and it should say so.
+Maps that `build_layout` made ahead, for a page that shows any order at once. The page looks up the map for the order.
 
 The builder is proved, but not everything that one picks here is. It proves the number of rooms, `path` and `sides` together. How the two share them, the room sizes, the hallway width and the loops are tested on every map here, not proved: see [What the proof covers](../../README.md#what-the-proof-covers).
 
@@ -20,7 +20,7 @@ const text = await library.map({ path: 5, sides: 3, loops: 1, size: "medium", ha
 
 `text` is what the program printed for that order: the map's JSON, or `null\n` where it found none. `library.has(ask)` says which without a fetch, `library.order(ask)` gives the order's text, and `library.grid` lists what one can ask for. The values are numbers, not the text of a form field, and one that the library doesn't hold throws. In Node, pass a function that reads the file from this folder.
 
-`build.mjs` doesn't copy this folder yet. A built page needs `reader.js`, `index.json` and `maps/`.
+The website build bundles the reader with the page and copies `index.json` and `maps/` to `library/`.
 
 ## What it holds
 

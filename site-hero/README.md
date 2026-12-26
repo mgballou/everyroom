@@ -14,7 +14,7 @@ The page lands in `out/hero-dist/`, and any host for plain files can serve it, f
 | Path | What it is |
 |---|---|
 | `src/` | The page. `page.html` has the words |
-| `maps/` | 36 maps to show: seeds 1 to 12 of `mine-north`, `mine-east` and `dungeon`, as `build_layout` printed them |
+| `maps/` | 36 examples for the films, diagrams and mine previews, seeds 1 to 12 of `mine-north`, `mine-east` and `dungeon`, as `build_layout` printed them |
 | `library/` | [8,003 maps made ahead](library/README.md), packed small, and a reader for them |
 | `media/` | The films, made by [`export/films/`](../export/films/), their stills, and `preview.jpg` for shared links |
 | `fonts/`, `lettering/` | The letters, and [where they are from](fonts/SOURCE.md) |
@@ -23,11 +23,17 @@ The art comes from [`export/kits/`](../export/kits/). [three.js](https://github.
 
 ## Try the maps
 
-Pick **Plan** and tap any hall to wall it up. Tap it again to open it. With a keyboard, Tab to a hall and press Space. Escape clears the walls. The dungeon below the order has loops, so try the hall just left of the start.
+Use **−** and **+** under **Your order** to change the path, side rooms, loops, room size, hallway width or seed. **Another map** advances the seed and wraps from 8 to 1. Each change draws the plan for that order. Of the 10,368 orders in the library, 2,365 gave no map. Try the suggested change or edit the order again.
+
+Pick **Plan** and tap any hall to wall it up. Tap it again to open it. With a keyboard, Tab to a hall and press Space. Escape clears the walls.
 
 The page counts again on a copy of the floor. It keeps the hall on the list and blocks its squares. Even if a loop keeps every room in reach, the floor no longer matches the listed halls. Everyroom would reject it. The experiment is unproved and runs entirely in the browser.
 
-Choose **Step inside** for a walk through the original mine. Drag up to walk and sideways to turn, or use WASD, the arrow keys and a mouse drag. Tap the corner plan and pick a room to walk there. Change kits along the way. **Back to map** or Escape takes you up. With reduced motion the camera skips the flight.
+Choose **Step inside** for a walk through the map you ordered. Drag up to walk and sideways to turn, or use WASD, the arrow keys and a mouse drag. Tap the corner plan and pick a room to walk there. Change kits along the way. **Back to map** or Escape takes you up. With reduced motion the camera skips the flight.
+
+**Copy link** opens the same order, seed and kit. Walls you put up stay local. **JSON** saves the original map. **Tiled** packs it with Tiny Dungeon, or with Caves if you select that kit. The .glb lower down is a sample.
+
+Open **See the order & command** to copy the order or run it with the Linux download. Run the command beside the unpacked `everyroom-linux-x86_64` folder. It writes `map.json`.
 
 ## Checks
 
@@ -38,9 +44,10 @@ node_modules/.bin/tsc -p .
 node check-walk.ts
 ```
 
-The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first.
+The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first. The order check compares 200 random choices with the library, then checks touch and keyboard controls, downloads, copying and a shared link.
 
 ```sh
+node check-order.ts http://localhost:8788/
 P=$PWD/node_modules/playwright-core/index.mjs
 node check-page.mjs --playwright $P --url http://localhost:8788/ --size 393x852
 node check-start.mjs --playwright $P --url http://localhost:8788/ --size 393x852
