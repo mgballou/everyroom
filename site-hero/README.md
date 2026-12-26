@@ -15,6 +15,7 @@ The page lands in `out/hero-dist/`, and any host for plain files can serve it, f
 |---|---|
 | `src/` | The page. `page.html` has the words |
 | `maps/` | 36 maps to show: seeds 1 to 12 of `mine-north`, `mine-east` and `dungeon`, as `build_layout` printed them |
+| `library/` | [8,003 maps made ahead](library/README.md), packed small, and a reader for them |
 | `media/` | The films, made by [`export/films/`](../export/films/), their stills, and `preview.jpg` for shared links |
 | `fonts/`, `lettering/` | The letters, and [where they are from](fonts/SOURCE.md) |
 
