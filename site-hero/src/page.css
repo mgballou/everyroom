@@ -166,7 +166,7 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
   h2::before { left: calc(var(--trunk) - var(--in) + 5px); top: calc(var(--h2) * .5 - 24px); width: 23px; height: 26px; }
   .hand { font-size: clamp(30px, 2.5vw, 48px); }
   .bug { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--g) * var(--cols)); column-gap: calc(var(--g) * 4); align-items: start; }
-  .bug { --cols: 38; }
+  .bug { --cols: 42; }
   .bug > h2 { grid-column: 1 / -1; }
   .bug > .plan { grid-column: 2; }
   .bug > .plan { margin-top: calc(var(--g) * 2.5); }

@@ -27,8 +27,8 @@ function withoutLast(json) {
 }
 
 const PLANS = {
-  // The start that lost its only hallway.
-  stuck: { map: "mine-4", cut: true, marks: (_, gone) => gone.parts.map(({ x, y, width, height }) => ({ loop: { cx: x + width / 2, cy: y + height / 2, rx: 3, ry: height / 2 + 0.2 }, n: 5 })) },
+  // The side room that lost its only hallway.
+  stuck: { map: "missed", cut: true, marks: (_, gone) => gone.parts.map(({ x, y, width, height }) => ({ loop: { cx: x + width / 2, cy: y + height / 2, rx: 3, ry: height / 2 + 0.2 }, n: 5 })) },
   walked: { map: "dungeon-1", plain: true },
 };
 const DRAW = 2.2, WALKED = 2.4, MARK = 0.9;
@@ -119,7 +119,9 @@ for (const figure of page.querySelectorAll(".plan")) once(figure, "900px", async
 
 /** Hatches each room that the bug cut off, one after another. */
 function cutOff({ facts: { map } }) {
-  const lost = map.rooms.filter((room) => room.id !== map.start).sort((a, b) => b.y - a.y);
+  const met = new Set([map.start]);
+  for (let size = 0; size < met.size;) { size = met.size; for (const { from, to } of map.hallways) if (met.has(from) || met.has(to)) met.add(from).add(to); }
+  const lost = map.rooms.filter((room) => !met.has(room.id)).sort((a, b) => b.y - a.y);
   const floor = ({ x, y, width, height }) => Array.from({ length: width * height }, (_, i) => [x + (i % width), y + Math.floor(i / width)]).filter(([a, b]) => map.floor[b][a] !== "#").map(([a, b]) => `M${a} ${b}h1v1h-1z`).join("");
   $("cutoff").innerHTML = `<defs><pattern id="hatch" width="1.1" height="1.1" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V1.1"/></pattern></defs>` + lost.map((room, i) => `<path class="off" style="--i:${i}" fill="url(#hatch)" d="${floor(room)}"/>`).join("");
 }
