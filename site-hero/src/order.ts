@@ -131,7 +131,7 @@ export async function liveOrder(hero: Hooks) {
     text = "";
     const sheet = byId("sheet");
     const order = library.order(ask);
-    const command = "everyroom-linux-x86_64/build_layout > map.json <<'ORDER'\n" + order + "ORDER\n";
+    const command = "everyroom map --order - --out map.json <<'ORDER'\n" + order + "ORDER\n";
     for (const update of dials) update(ask, grid);
     kit = look;
     byId("command").textContent = byId("run").textContent = command;

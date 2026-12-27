@@ -96,17 +96,17 @@
   <section class="part get" id="get">
     <h2><!-- pen: Get it. --></h2>
     <div class="text">
-      <p class="fetch"><a class="act main" href="https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz">Download for Linux</a><span>Five small programs for x86-64 Linux with AVX2. Their proofs passed when they were built.</span></p>
+      <p class="fetch"><a class="act main" href="https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz">Download for Linux</a><span>For x86-64 Linux with AVX2, and Node 20 or newer. The proofs passed when its programs were built.</span></p>
       <p>Run it from your build or your tools. A map comes out as JSON: the rooms and their jobs, the hallways, the doors and every square of floor.</p>
       <p>To check the proofs yourself, <a href="https://github.com/mgballou/everyroom/blob/main/docs/build.md">build it from source</a>. It takes about three minutes.</p>
       <p><b>With a coding agent,</b> you skip the generator. It writes an order, a few lines that you can read, and the map that comes back has every room in reach.</p>
     </div>
     <ol class="steps-list">
-      <li><span>Get the orders and the art kits</span><code tabindex="0">git clone --depth 1 https://github.com/mgballou/everyroom.git &amp;&amp; cd everyroom</code></li>
-      <li><span>Get the programs</span><code tabindex="0">curl -fsSL https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz | tar -xz</code></li>
-      <li><span>Run your order</span><code tabindex="0" id="run">everyroom-linux-x86_64/build_layout &lt; examples/layouts/dungeon.order &gt; map.json</code></li>
-      <li><span>Turn it into a Tiled map</span><code tabindex="0">node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj</code></li>
-      <li><span>Or into a 3D scene</span><code tabindex="0">node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb</code></li>
+      <li><span>Download and unpack it</span><code tabindex="0">curl -fsSL https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz | tar -xz</code></li>
+      <li><span>Put it on your PATH</span><code tabindex="0">cd everyroom-linux-x86_64 &amp;&amp; export PATH="$PWD:$PATH"</code></li>
+      <li><span>Run your order</span><code tabindex="0" id="run">everyroom map <span>--order examples/layouts/dungeon.order</span> <span>--out map.json</span></code></li>
+      <li><span>Turn it into a Tiled map</span><code tabindex="0">everyroom export <span>--map map.json</span> <span>--kit tiny-dungeon</span> <span>--out map.tmj</span></code></li>
+      <li><span>Or into a 3D scene</span><code tabindex="0">everyroom export <span>--map map.json</span> <span>--kit kaykit-dungeon</span> <span>--out map.glb</span></code></li>
     </ol>
     <button class="copy" id="copy">Copy the commands</button>
     <dl class="block end" id="end">

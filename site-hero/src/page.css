@@ -139,7 +139,9 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 .steps-list { counter-reset: step; margin-top: calc(var(--g) * 4); }
 .steps-list li + li { margin-top: calc(var(--g) * 2); }
 .steps-list span { display: block; color: var(--soft); }
-.steps-list code { display: block; margin-top: 7px; padding: 11px 14px; border: 1px solid var(--faint); background: rgba(8, 28, 60, .28); font: 15px/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.steps-list code { display: block; margin-top: 7px; padding: 11px 14px; border: 1px solid var(--faint); background: rgba(8, 28, 60, .28); font: 15px/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A flag stays on one line with its value. */
+.steps-list code span { display: inline; color: inherit; white-space: nowrap; }
 .end { position: relative; margin-top: calc(var(--g) * 6); font-size: 16px; background: rgba(18, 58, 110, .82); }
 .end .title, .end .link { border-top: 0; }
 .end .title dt { font-size: 24px; letter-spacing: .3em; text-transform: uppercase; color: var(--line); }
@@ -223,5 +225,3 @@ figcaption { margin-top: var(--g); font-size: .94em; color: var(--soft); max-wid
 @media (prefers-reduced-motion: reduce) {
   .plan.on .off, .pair span, .branch.on path, h2.reached::before, .code.on del, .code.on ins, .flow.on path, .trunk::after { transition: none; }
 }
-
-#run { white-space: pre; max-height: 12em; overflow: auto; }

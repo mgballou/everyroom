@@ -60,7 +60,7 @@ try {
     assert.equal(got.disabled, none);
     assert.equal(got.visible, !none);
     assert.equal(got.overflow, false);
-    assert.equal(got.command, "everyroom-linux-x86_64/build_layout > map.json <<'ORDER'\n" + library.order(ask) + "ORDER\n");
+    assert.equal(got.command, "everyroom map --order - --out map.json <<'ORDER'\n" + library.order(ask) + "ORDER\n");
     assert.deepEqual(got.dials, Object.fromEntries(Object.entries(ask).map(([k,v]) => [k,String(v)])));
     return !none;
   };

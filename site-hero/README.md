@@ -14,7 +14,7 @@ The page lands in `out/hero-dist/`, and any host for plain files can serve it, f
 | Path | What it is |
 |---|---|
 | `src/` | The page. `page.html` has the words |
-| `maps/` | 36 examples for the films, diagrams and mine previews, seeds 1 to 12 of `mine-north`, `mine-east` and `dungeon`, as `build_layout` printed them |
+| `maps/` | 36 examples for the films, diagrams and mine previews, seeds 1 to 12 of `mine-north`, `mine-east` and `dungeon`, as `everyroom map` gives them |
 | `library/` | [8,003 maps made ahead](library/README.md), packed small, and a reader for them |
 | `media/` | The films, made by [`export/films/`](../export/films/), their stills, and `preview.jpg` for shared links |
 | `fonts/`, `lettering/` | The letters, and [where they are from](fonts/SOURCE.md) |
@@ -33,7 +33,7 @@ Choose **Step inside** for a walk through the map you ordered. Drag up to walk a
 
 **Copy link** opens the same order, seed and kit. Walls you put up stay local. **JSON** saves the original map. **Tiled** packs it with Tiny Dungeon, or with Caves if you select that kit. The .glb lower down is a sample.
 
-Open **See the order & command** to copy the order or run it with the Linux download. Run the command beside the unpacked `everyroom-linux-x86_64` folder. It writes `map.json`.
+Open **See the order & command** to copy the order or run it with the Linux download. Run the command with `everyroom` on your PATH, as in [Get it](../README.md#get-it). It writes `map.json`.
 
 ## Checks
 
