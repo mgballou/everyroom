@@ -121,7 +121,7 @@ async function calm() {
   const page = await open({ calm: true });
   if (kind === "a") await page.waitForSelector(".live.on", { timeout: 40000 }); else await solid(page);
   await page.waitForTimeout(800);
-  const look = () => page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".live"); return [document.getElementById("inside")!.getAnimations({ subtree: true }).filter(a => a.playState === "running").length, document.getElementById("inside")!.getAttribute("style"), c?.toDataURL().length, c?.toDataURL().slice(-400)].join(); });
+  const look = () => page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".live"); return [document.getElementById("inside")!.getAnimations({ subtree: true }).filter(a => a.playState === "running").length, document.getElementById("inside")!.getAttribute("style"), getComputedStyle(document.querySelector(".slide") ?? document.body).transform, c?.toDataURL().slice(-400)].join(); });
   const first = await look();
   await page.waitForTimeout(1500);
   check(first.startsWith("0,") && first === await look(), "with reduced motion the way in holds still");

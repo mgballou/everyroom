@@ -882,7 +882,7 @@ function putBack() {
  * Draws what a visitor would see from `pose` into a small canvas, with the same renderer. It works only while the map
  * rests. A 3D map on the page is copied first, and the copy stands in for it until the map is next drawn.
  */
-function glimpse(picture, pose) {
+function glimpse(picture, pose, lens) {
   if (!facts || !model || model.inside || lost || flat || frozen || redraw || moves() || (clock < FIRST - 0.02 && !pick)) return false;
   const kit = isSolid(shown) && isBuilt(shown) ? shown : ROUND.find((each) => isSolid(each) && isBuilt(each));
   if (kit === undefined) return false;
@@ -905,7 +905,7 @@ function glimpse(picture, pose) {
     canvas.hidden = false;
     canvases.model.style.visibility = "hidden";
   }
-  const ok = small.view.draw(kit, pose, picture, size.model, model.ratio);
+  const ok = small.view.draw(kit, pose, picture, size.model, model.ratio, lens);
   if (!kept?.on) model.clear();
   return ok;
 }

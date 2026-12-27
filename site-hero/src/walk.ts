@@ -8,11 +8,11 @@ export function glimpses(visit: Visit) {
   const walker = new Walker(visit.facts), camera = cameraFor(visit, walker, 0);
   let kit = -1, clean = true;
   return {
-    draw(look: number, pose: Pose, picture: HTMLCanvasElement, box: Rect, ratio: number) {
+    draw(look: number, pose: Pose, picture: HTMLCanvasElement, box: Rect, ratio: number, lens: number) {
       const width = Math.min(picture.clientWidth, box.width), height = Math.min(picture.clientHeight, box.height);
       if (!width || !height) return false;
       Object.assign(walker, pose);
-      camera.glimpse(look, width, height, box, ratio, clean || kit !== look);
+      camera.glimpse(look, width, height, box, ratio, clean || kit !== look, lens);
       kit = look;
       picture.dataset.kit = String(look);
       clean = false;

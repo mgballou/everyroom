@@ -99,7 +99,7 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
     }
   }
 
-  function project(camera: Camera, width: number, height: number, progress: number, rect: Rect = { left: 0, top: 0, width, height }) {
+  function project(camera: Camera, width: number, height: number, progress: number, rect: Rect = { left: 0, top: 0, width, height }, lens = Math.max(rect.height*.64,rect.width*.49)) {
     const { far, place, mx, my } = view;
     const t = smooth(progress), centre = smooth(Math.min(1,progress*1.7));
     const start = Math.asin(view.sr), turn = walker.yaw-start;
@@ -111,7 +111,7 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
     const x = mix(mx,walker.x,centre)-s*retreat;
     const y = mix(my,walker.y,centre)+c*retreat;
     const h = distance*up + .78*t;
-    const focal = mix(place.s*far, Math.max(rect.height*.64,rect.width*.49), t);
+    const focal = mix(place.s*far, lens, t);
     const cx = mix(2*place.x/width-1, (2*rect.left+rect.width)/width-1, centre);
     const cy = mix(1-2*(place.y+offset)/height, 1-(2*rect.top+rect.height)/height, centre);
     const near = .035, end = far*2;
@@ -126,7 +126,7 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
     /** From here on the camera flies to where the map stands now. */
     turnBack() { view = home ?? view; },
     /** Draws what the walker sees into the top left corner of a canvas `box` large, and leaves the rest alone. */
-    glimpse(kit: number, width: number, height: number, box: Rect, ratio: number, fresh: boolean) {
+    glimpse(kit: number, width: number, height: number, box: Rect, ratio: number, fresh: boolean, lens: number) {
       if (active !== kit) { restore(); active = kit; }
       model.draw(view, box, ratio, kit, kit, 1, frame => {
         current = frame;
@@ -136,7 +136,7 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
         frame.renderer.shadowMap.autoUpdate = fresh;
         frame.renderer.setScissor(0, box.height-height, width, height);
         frame.renderer.setScissorTest(true);
-        project(frame.camera, box.width, box.height, 1, { left: 0, top: 0, width, height });
+        project(frame.camera, box.width, box.height, 1, { left: 0, top: 0, width, height }, lens);
       });
       current?.renderer.setScissorTest(false);
     },
