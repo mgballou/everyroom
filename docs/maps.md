@@ -4,7 +4,7 @@
 
 ## What a map as ordered is
 
-`build_layout` turns an order into a map of rooms joined by hallways or doors. These hold for every map that it gives, and [`layouts/specs/Meaning.antt`](../layouts/specs/Meaning.antt) states each one:
+`everyroom map` turns an order into a map of rooms joined by hallways or doors. These hold for every map that it gives, and [`layouts/specs/Meaning.antt`](../layouts/specs/Meaning.antt) states each one:
 
 1. **One can get to every room.** There is a way from each floor square to each other one, so from the start to every room and back. One walks left, right, up or down, or goes through a door and comes out of the door that it leads to. That door leads back. Rooms are joined only as ordered: by hallways, by doors, or not at all.
 2. **No two rooms overlap.** They don't touch either: there is a wall between them.
@@ -62,11 +62,19 @@ A short `longest_hallway` or a thick `wall` leaves fewer places for loops, so th
 
 A map with loops may have a way to the end that is shorter than its main path. For a single room, write `path 1`, `sides 0` and `join single`. The builder gives none for more than 256 rooms, or a map of more than 1,048,576 squares.
 
-```
-everyroom-linux-x86_64/build_layout < examples/layouts/dungeon.order > my.json
+```sh
+everyroom map --order examples/layouts/dungeon.order --out my.json
 ```
 
-If you [built it yourself](build.md), the program is `bazel-bin/build_layout/build_layout`. It exits with 0 for a map, 1 for none and 2 for an order that it can't read. Beside the map, it says how many tries got stuck.
+| Flag | What it does |
+|---|---|
+| `--order FILE` | Reads your order. `-` reads it from standard input |
+| `--seed 7` | Replaces the order's seed |
+| `--out FILE` | Writes the map there. Without it, the map is printed |
+
+It exits with 0 for a map, 1 for none and 2 for an order that it can't read or a mistake in what you typed. It writes a file only when there is a map, and says how many tries got stuck.
+
+[Get it](../README.md#get-it) puts `everyroom` on your `PATH`. The program behind it is `build_layout`, in the same folder. It reads an order from standard input and prints the map, with the same exit codes.
 
 ## What it prints
 

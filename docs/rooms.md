@@ -4,7 +4,7 @@
 
 ## What a valid room is
 
-`build_room` fills one room with tiles that fit. [`rooms/specs/Meaning.antt`](../rooms/specs/Meaning.antt) states what a valid room is, and [`builder/specs/Lib.antt`](../builder/specs/Lib.antt) what "as ordered" means. A room is valid if:
+`everyroom room` fills one room with tiles that fit. [`rooms/specs/Meaning.antt`](../rooms/specs/Meaning.antt) states what a valid room is, and [`builder/specs/Lib.antt`](../builder/specs/Lib.antt) what "as ordered" means. A room is valid if:
 
 - **It is well formed.** There are `width * height` cells, and each names a tile of the set.
 - **It fits.** Each tile's right label equals the left label of the tile on its right, and its bottom label equals the top label of the tile below.
@@ -46,13 +46,13 @@ seed 1
 | `row` | The tiles of one row of a room. Tiles count from 0 in the order listed |
 | `#` | A comment, if a space follows |
 
-```
-everyroom-linux-x86_64/build_room < examples/plain.order > my.room
-everyroom-linux-x86_64/check_room < my.room
-everyroom-linux-x86_64/list_floor < my.room
+```sh
+everyroom room --order examples/plain.order --out my.room
+everyroom check --room my.room
+everyroom floor --room my.room
 ```
 
-`build_room` prints a room in the same form, `check_room` prints `valid` or `not valid`, and `list_floor` prints the column and row of each place one can walk to. Each exits with 0 for a valid room, 1 for none or one that isn't valid, and 2 for text that it can't read.
+`everyroom room` gives a room in the same form, `everyroom check` prints `valid` or `not valid`, and `everyroom floor` prints the column and row of each place one can walk to. Each exits with 0 for a valid room, 1 for none or one that isn't valid, and 2 for text that it can't read. `--seed 7` replaces the order's seed, and `everyroom floor` takes `--out` too. The programs behind them are `build_room`, `check_room` and `list_floor`.
 
 ## How it works with tiles
 

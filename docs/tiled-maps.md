@@ -4,7 +4,7 @@
 
 ## What a tiled map as ordered is
 
-`build_tiled` takes an order and a tile set, and gives a map with a tile on each square. These hold for every tiled map that it gives, and [`tiled/specs/Meaning.antt`](../tiled/specs/Meaning.antt) states each one:
+`everyroom tiled` takes an order and a tile set, and gives a map with a tile on each square. These hold for every tiled map that it gives, and [`tiled/specs/Meaning.antt`](../tiled/specs/Meaning.antt) states each one:
 
 1. **The map keeps all of its promises.** It is a [map as ordered](maps.md#what-a-map-as-ordered-is).
 2. **Each square of the map has one tile.** The tiles are as wide and as high as the map, and each names a tile of the set that was ordered.
@@ -20,12 +20,12 @@ The checker asks the map checker about the map. It asks the room checker about t
 
 - **How often it gives a tiled map.** `tools/measure_tiled.py` measures it, [below](#how-it-works).
 - **Which wall tile goes where.** Any tile that one can't stand on and that fits will do.
-- **Reading the order and printing the JSON.** As for maps. `tools/measure_tiled.py` checks what was printed, and that the map's fields are those that `build_layout` prints for the same order, byte for byte.
+- **Reading the order and printing the JSON.** As for maps. `tools/measure_tiled.py` checks what was printed, and that the map's fields are those that `everyroom map` gives for the same order, byte for byte.
 - **The same points for [maps](maps.md#outside-the-proof) and [rooms](rooms.md#outside-the-proof).**
 
 ## Ask for a tiled map
 
-Write an [order for a map](maps.md#ask-for-a-map), and add the tile set with the same `tile` lines as for a [room](rooms.md#ask-for-a-room). One more line may say how often to start over with the tiles:
+Write an [order for a map](maps.md#ask-for-a-map), and a tile set with the same `tile` lines as for a [room](rooms.md#ask-for-a-room). One more line may say how often to start over with the tiles:
 
 | Line | What it says | Without it |
 |---|---|---|
@@ -34,15 +34,15 @@ Write an [order for a map](maps.md#ask-for-a-map), and add the tile set with the
 
 Two tile sets are in [`examples/tiles/`](../examples/tiles/). `sides.tiles` has 32 tiles: each says whether it is floor, and which of the four squares beside it are floor, so that a wall tile knows where to show a face. `plain.tiles` is the room builder's placeholder set.
 
-```
-cat examples/layouts/dungeon.order examples/tiles/sides.tiles | everyroom-linux-x86_64/build_tiled > my.json
+```sh
+everyroom tiled --order examples/layouts/dungeon.order --tiles examples/tiles/sides.tiles --out my.json
 ```
 
-It exits with 0 for a tiled map, 1 for none, and 2 for an order that it can't read. Beside the map, it says how many tries at the map and at the tiles were lost.
+Leave out `--tiles` if the order holds the `tile` lines itself. `--seed` and `--out` work as for [maps](maps.md#ask-for-a-map). It exits with 0 for a tiled map, 1 for none, and 2 for an order that it can't read. It says how many tries at the map and at the tiles were lost.
 
 ## What it prints
 
-The JSON of `build_layout` for the same order, with the same fields in the same order, and two more:
+The JSON of `everyroom map` for the same order, with the same fields in the same order, and two more:
 
 | Field | What it holds |
 |---|---|
@@ -58,7 +58,7 @@ The JSON of `build_layout` for the same order, with the same fields in the same 
 
 Step 4 is why the promises hold, so steps 2 and 3 need no proof. It gives none for a map of more than 65,536 squares, or more than 4,194,304 squares times tiles.
 
-Here are 1,000 seeds of each example order with each tile set, and at most 20 retries for the tiles. A time is for a whole run of `build_tiled`, map included:
+Here are 1,000 seeds of each example order with each tile set, and at most 20 retries for the tiles. A time is for a whole run of the program behind it, `build_tiled`, map included:
 
 | Order | Tiles | Gave a tiled map | Tiles on the first try | Most retries | Mean time | Slowest |
 |---|---|---|---|---|---|---|

@@ -35,6 +35,8 @@ These steps are for Colab. On a Linux machine of your own, skip the packing and 
 
    The setup and the first build take about three minutes. If the build exits with 0, the proofs passed. If it fails, ignore any program in `bazel-bin`, since it's from an earlier build.
 
+   `./everyroom map --order examples/layouts/dungeon.order` now runs the program that you built. It needs [Node](https://nodejs.org) 20 or newer. To pack a download like ours, see `tools/pack.sh`.
+
 4. Check the answers, measure the builders, and watch the planted bugs get refused, which takes about 70 minutes on 8 threads:
 
    ```sh

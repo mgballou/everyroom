@@ -142,21 +142,26 @@ So there is no program, and no map with a room that nobody can reach.
 
 ## Get it
 
-You need x86-64 Linux with AVX2, and [Node](https://nodejs.org) to turn a map into a game file.
+You need x86-64 Linux with AVX2, and [Node](https://nodejs.org) 20 or newer.
 
 ```sh
-git clone --depth 1 https://github.com/mgballou/everyroom.git && cd everyroom
 curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz
 tar -xzf everyroom-linux-x86_64.tar.gz
+cd everyroom-linux-x86_64
+export PATH="$PWD:$PATH"
 ```
 
 Ask for a map, then turn it into a 3D scene and a Tiled map:
 
 ```sh
-everyroom-linux-x86_64/build_layout < examples/layouts/dungeon.order > map.json
-node export/cli.js map.json export/kits/kaykit-dungeon/kit.json out/map.glb
-node export/cli.js map.json export/kits/tiny-dungeon/kit.json out/map.tmj
+everyroom map --order examples/layouts/dungeon.order --out map.json
+everyroom export --map map.json --kit kaykit-dungeon --out map.glb
+everyroom export --map map.json --kit tiny-dungeon --out map.tmj
 ```
+
+The `PATH` line lasts until you close the terminal. Add the folder to your shell's own `PATH` to
+type `everyroom` anywhere. `everyroom --help` lists the rest: your own tile set, single rooms,
+and a check for them.
 
 `map.json` has the rooms and their jobs, the hallways, the doors and every square of floor, so
 your own code can read it too. To check the proofs yourself, [build from source](docs/build.md).
@@ -172,7 +177,7 @@ the map that comes back has every room in reach.
 ## What the proof covers
 
 - **Proved:** The checkers of maps, tiled maps and rooms, and that each builder gives only what its checker passes. None of them panics, and each one always ends.
-- **Tested:** Reading an order and printing the map. Room sizes, hallway widths, loops and which room gets which job. The exporters in `export/`, which are unproved JavaScript: tests compare their floor and walls with the map.
+- **Tested:** Reading an order and printing the map. Room sizes, hallway widths, loops and which room gets which job. The `everyroom` command and the exporters in `export/`, which are unproved: tests check that the command passes on a map byte for byte, and that an export has the floor and walls of its map.
 - **Trusted:** Rattle's compiler and proof checker. See its [security notes](https://github.com/anthropics/rattle#security-considerations).
 
 [`docs/proofs.md`](docs/proofs.md) has each promise in a sentence, beside the file that states it.
@@ -187,7 +192,7 @@ the map that comes back has every room in reach.
 | [`docs/proofs.md`](docs/proofs.md), [`docs/build.md`](docs/build.md) | The promises, the planted bugs, and building from source |
 | `layouts/`, `tiled/`, `rooms/` | The checkers and their proofs. `specs/` says what each one promises |
 | `layout_builder/`, `tiled_builder/`, `builder/` | The searches |
-| `export/`, `site-hero/` | The exporters and kits, and the website |
+| `cli/`, `export/`, `site-hero/` | The `everyroom` command, the exporters and kits, and the website |
 
 ## License
 

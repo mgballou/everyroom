@@ -10,14 +10,14 @@ Mine 4 in Godot, with KayKit's Dungeon Remastered. There is also a [17-second wa
 
 ## Export a map
 
-You need [Node](https://nodejs.org), and nothing else. We used version 24. Run this in the top folder, with a [map](maps.md) in `my.json`:
+With a [map](maps.md) in `my.json`:
 
-```
-node export/cli.js my.json export/kits/tiny-dungeon/kit.json out/my.tmj
-node export/cli.js my.json export/kits/kaykit-dungeon/kit.json out/my.glb
+```sh
+everyroom export --map my.json --kit tiny-dungeon --out my.tmj
+everyroom export --map my.json --kit kaykit-dungeon --out my.glb
 ```
 
-The end of the last name picks the format:
+`--kit` takes the name of a kit that comes with Everyroom, or the path to [your own](#bring-your-own-art) `kit.json`. `everyroom export --help` lists the names. The end of `--out` picks the format:
 
 | Ending | What it is | Who reads it |
 |---|---|---|
@@ -25,7 +25,7 @@ The end of the last name picks the format:
 | `.tmx` | The same map as XML | Unity with SuperTiled2Unity |
 | `.glb` | A 3D scene with its art inside | three.js, Godot, Unity and most 3D tools |
 
-`export/test/maps/` has 12 maps to try this on. A Tiled map needs its sheet of tiles beside it, so the command copies that too. If a kit has no tile for some square, the command puts in a near one and says what is missing.
+In a checkout, `./everyroom export` needs only [Node](https://nodejs.org) 20 or newer, and `export/test/maps/` has 12 maps to try it on. A Tiled map needs its sheet of tiles beside it, so the command copies that too. If a kit has no tile for some square, the command puts in a near one and says what is missing.
 
 A web page can do the same with `export/src/index.js`, which needs no other package:
 
@@ -83,7 +83,7 @@ The Tiled app itself is still to be tried.
 
 ## Bring your own art
 
-A **kit file** says which picture or 3D piece is what. To use your own, write one; the code stays as it is. Sizes, weights and turns have the same form in both kinds:
+A **kit file** says which picture or 3D piece is what. To use your own, write one, and type `--kit path/to/kit.json`; the code stays as it is. Sizes, weights and turns have the same form in both kinds:
 
 - **A list** means "pick one of these at random". `"weight": 3` makes one come three times as often as a weight of 1.
 - **`"turn": 90`** turns it clockwise, seen from above.
@@ -145,17 +145,17 @@ If a piece stands otherwise, `"move": [x, y, z]`, `"turn"`, `"tip"` (forward or 
 
 ## Kits and packages
 
-| Kit | By | License | From |
-|---|---|---|---|
-| [Tiny Dungeon](../export/kits/tiny-dungeon/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/tiny-dungeon) |
-| [Roguelike Caves & Dungeons](../export/kits/kenney-caves/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/roguelike-caves-dungeons-pack) |
-| [Modular Space Kit](../export/kits/kenney-space/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/modular-space-kit) |
-| [Tiny Town](../export/kits/tiny-town/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/tiny-town) |
-| [Fantasy Town Kit](../export/kits/kenney-town/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/fantasy-town-kit) |
-| [Nature Kit](../export/kits/kenney-nature/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/nature-kit) |
-| [Holiday Kit](../export/kits/kenney-holiday/SOURCE.md) | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/holiday-kit) |
-| [Space Station Kit](../export/kits/kenney-space/SOURCE.md), for the props | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/space-station-kit) |
-| [Dungeon Remastered](../export/kits/kaykit-dungeon/SOURCE.md) | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) |
-| [Restaurant Bits](../export/kits/kaykit-restaurant/SOURCE.md) | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0) |
+| Kit | `--kit` | By | License | From |
+|---|---|---|---|---|
+| [Tiny Dungeon](../export/kits/tiny-dungeon/SOURCE.md) | `tiny-dungeon` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/tiny-dungeon) |
+| [Roguelike Caves & Dungeons](../export/kits/kenney-caves/SOURCE.md) | `kenney-caves` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/roguelike-caves-dungeons-pack) |
+| [Modular Space Kit](../export/kits/kenney-space/SOURCE.md) | `kenney-space` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/modular-space-kit) |
+| [Tiny Town](../export/kits/tiny-town/SOURCE.md) | `tiny-town` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/tiny-town) |
+| [Fantasy Town Kit](../export/kits/kenney-town/SOURCE.md) | `kenney-town` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/fantasy-town-kit) |
+| [Nature Kit](../export/kits/kenney-nature/SOURCE.md) | `kenney-nature` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/nature-kit) |
+| [Holiday Kit](../export/kits/kenney-holiday/SOURCE.md) | `kenney-holiday` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/holiday-kit) |
+| [Space Station Kit](../export/kits/kenney-space/SOURCE.md), for the props | `kenney-space` | Kenney | CC0 | [OpenGameArt](https://opengameart.org/content/space-station-kit) |
+| [Dungeon Remastered](../export/kits/kaykit-dungeon/SOURCE.md) | `kaykit-dungeon` | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) |
+| [Restaurant Bits](../export/kits/kaykit-restaurant/SOURCE.md) | `kaykit-restaurant` | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0) |
 
 The exporters use no package. The checks use [three.js](https://github.com/mrdoob/three.js) (MIT), [playwright-core](https://github.com/microsoft/playwright) (Apache 2.0) and [gltf-validator](https://github.com/KhronosGroup/glTF-Validator) (Apache 2.0). The importers belong in your project, not here: YATI (MIT), SuperTiled2Unity (MIT) and glTFast (Apache 2.0).
