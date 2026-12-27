@@ -213,3 +213,34 @@ test("other programs can unpack the zip", async (t) => {
 test("the library uses nothing that a browser lacks", () => {
   for (const file of readdirSync(here("../src"))) assert.doesNotMatch(readFileSync(here(`../src/${file}`), "utf8"), /node:|require\(|Buffer|process\./);
 });
+
+test("a piece with a face on each side of a board shows one side at a time", async () => {
+  // Where a model has both faces, a material that is drawn from both sides puts the two in the same place, and they flicker.
+  for (const kit of kits.filter((k) => k.json.kind === "pieces")) {
+    const { files: [{ bytes }] } = await run(maps[0], kit, "glb");
+    const { gltf } = boxesOf(bytes), start = 28 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
+    const list = (i) => {
+      const { bufferView, byteOffset = 0, count, type, componentType } = gltf.accessors[i], view = gltf.bufferViews[bufferView];
+      const [wide, size, read] = [type === "VEC3" ? 3 : 1, ...{ 5126: [4, "getFloat32"], 5125: [4, "getUint32"], 5123: [2, "getUint16"], 5121: [1, "getUint8"] }[componentType]];
+      const data = new DataView(bytes.buffer, bytes.byteOffset + start + (view.byteOffset ?? 0) + byteOffset);
+      return Array.from({ length: count }, (_, n) => Array.from({ length: wide }, (_, k) => data[read](n * (view.byteStride ?? wide * size) + k * size, true)));
+    };
+    for (const { name, primitives } of gltf.meshes) for (const { attributes, indices, material } of primitives) {
+      if (!gltf.materials[material].doubleSided) continue;
+      const spots = list(attributes.POSITION).map((p) => p.map((v) => v.toFixed(4)).join()), index = list(indices).flat(), faces = new Set();
+      for (let i = 0; i < index.length; i += 3) {
+        const face = index.slice(i, i + 3).map((n) => spots[n]);
+        if (new Set(face).size < 3) continue;
+        const key = face.sort().join(" ");
+        assert.ok(!faces.has(key), `${kit.name}: ${name} has two faces in one place, both drawn`);
+        faces.add(key);
+      }
+    }
+  }
+});
+
+test("walls that cross have their tops at two heights", async () => {
+  const kit = kits.find((k) => k.name === "kenney-town"), { files: [{ bytes }] } = await run(maps[0], kit, "glb");
+  const { boxes } = boxesOf(bytes), tops = (side) => new Set(boxes.filter((b) => b.name.startsWith(`wall_${side}_`)).map((b) => b.hi[1].toFixed(4)));
+  for (const a of ["north", "south"]) for (const b of ["east", "west"]) for (const top of tops(a)) assert.ok(!tops(b).has(top), `${a} and ${b} both reach ${top}`);
+});

@@ -5,7 +5,9 @@
   "license": "CC0 1.0",
   "source": "https://opengameart.org/content/fantasy-town-kit",
   "square": 2,
+  "step": 0.006,
   "floor": { "file": "road.glb", "scale": 2 },
+  "foot": { "file": "road.glb", "scale": [2, 2, 0.4], "move": [0, 0, -0.18] },
   "wall": [
     { "file": "wall.glb", "squares": 2, "weight": 3, "scale": 4, "turn": 270, "move": [0, 0, 1.6] },
     { "file": "wall-window-shutters.glb", "squares": 2, "weight": 3, "scale": 4, "turn": 270, "move": [0, 0, 1.6] },
@@ -14,12 +16,12 @@
   ],
   "corner_in": { "file": "pillar-wood.glb", "scale": [3.6, 4.1, 3.6], "move": [-0.15, 0, -0.15] },
   "corner_out": { "file": "pillar-wood.glb", "scale": [4, 4.1, 4], "move": [-0.25, 0, -0.25] },
-  "door": { "file": "wall-doorway-square.glb", "scale": [4, 4, 2], "turn": 270, "move": [0, 0, 1.6] },
+  "door": { "file": "wall-doorway-square.glb", "scale": [4, 4, 2.02], "turn": 270, "move": [0, 0, 1.59] },
   "things": {
     "start": { "file": "cart.glb", "scale": 1.4 },
-    "item": { "file": "fountain-round-detail.glb", "scale": 0.85 },
+    "item": { "file": "fountain-round-detail.glb", "scale": 0.85, "move": [0, 0.03, 0] },
     "fight": { "file": "rock-small.glb", "scale": 1.2 },
-    "boss": { "file": "fountain-square-detail.glb", "scale": 0.95 }
+    "boss": { "file": "fountain-square-detail.glb", "scale": 0.95, "move": [0, 0.03, 0] }
   },
   "dressing": {
     "beside_walls": {

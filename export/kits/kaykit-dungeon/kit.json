@@ -19,7 +19,7 @@
   ],
   "corner_in": { "file": "pillar.gltf.glb", "move": [-0.5, 0, -0.5] },
   "corner_out": { "file": "pillar.gltf.glb", "move": [-0.5, 0, -0.5] },
-  "door": { "file": "wall_open_scaffold.gltf.glb", "squares": 2, "stretch": true, "move": [0, 0, -0.5] },
+  "door": { "file": "wall_open_scaffold.gltf.glb", "squares": 2, "stretch": true, "scale": [1.01, 1, 1], "move": [0, 0, -0.51] },
   "things": {
     "start": { "file": "bed_floor.gltf.glb" },
     "item": { "file": "chest.glb" },

@@ -90,8 +90,9 @@ export function placeMap(map, kit, glb) {
           const longest = Math.max(...fits.map((part) => part.squares ?? 1));
           if (!fits.length) throw new Error("The kit needs a piece of wall that is 1 square long.");
           const part = pick(fits.filter((part) => (part.squares ?? 1) === longest), chance(map.seed, i, j, side.name));
+          // Where two walls cross, their tops may lie in one plane and flicker. `step` lifts the walls on the east and west by a hair.
           const at = [
-            (i + 0.5 + side.dx / 2 + (ax * (longest - 1)) / 2) * size, 0,
+            (i + 0.5 + side.dx / 2 + (ax * (longest - 1)) / 2) * size, (s % 2) * (kit.step ?? 0),
             (j + 0.5 + side.dy / 2 + (ay * (longest - 1)) / 2) * size,
           ];
           put(part, `wall_${side.name}_of_${i}_${j}`, at, s * 90, walls, 0);

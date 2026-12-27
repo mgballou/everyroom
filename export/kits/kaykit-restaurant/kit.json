@@ -26,9 +26,9 @@
       "share": 0.55,
       "parts": [
         { "file": "fridge_A_decorated.gltf", "weight": 2, "scale": 0.95 },
-        { "file": "oven.gltf", "weight": 1 },
+        { "file": "oven.gltf", "weight": 1, "move": [0, 0, 0.035], "scale": [0.96, 0.985, 0.965] },
         { "file": "kitchencounter_sink_backsplash.gltf", "weight": 1, "scale": 0.95 },
-        { "file": "kitchencounter_straight_A_decorated.gltf", "weight": 2, "scale": 0.95 },
+        { "file": "kitchencounter_straight_A_decorated.gltf", "weight": 2, "scale": [0.93, 0.95, 0.95] },
         { "file": "stove_multi_decorated.gltf", "weight": 1, "scale": 0.95 },
         { "file": "crate_carrots.gltf", "weight": 2, "scale": 0.8 },
         { "file": "crate_lettuce.gltf", "weight": 1, "scale": 0.8 }

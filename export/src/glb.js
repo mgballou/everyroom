@@ -31,7 +31,15 @@ export async function readPiece(path, read) {
   })));
   const needs = (json.extensionsRequired ?? []).filter((name) => name !== "KHR_texture_transform");
   if (needs.length) throw new Error(`${path} needs ${needs.join(", ")}, which this exporter can't copy. Save it without compression.`);
-  return { path, json, images, viewBytes };
+  /** The numbers of an accessor, one list for each corner or index. */
+  const numbers = (i) => {
+    const { bufferView, byteOffset = 0, count, type, componentType } = json.accessors[i], bytes = viewBytes(bufferView);
+    const wide = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type], stride = json.bufferViews[bufferView].byteStride;
+    const [size, get] = { 5120: [1, "getInt8"], 5121: [1, "getUint8"], 5122: [2, "getInt16"], 5123: [2, "getUint16"], 5125: [4, "getUint32"], 5126: [4, "getFloat32"] }[componentType];
+    const view = new DataView(bytes.buffer, bytes.byteOffset + byteOffset);
+    return Array.from({ length: count }, (_, n) => Array.from({ length: wide }, (_, k) => view[get](n * (stride ?? wide * size) + k * size, true)));
+  };
+  return { path, json, images, viewBytes, numbers };
 }
 
 function hash(bytes) {
@@ -131,7 +139,7 @@ export class Glb {
           return {
             attributes: Object.fromEntries(kept.map(([name, a]) => [name, this.#accessor(piece, a, VERTICES)])),
             ...(indices !== undefined && { indices: this.#accessor(piece, indices, TRIANGLES) }),
-            ...(material !== undefined && { material: this.#material(piece, material) }),
+            ...(material !== undefined && { material: this.#material(piece, material, this.#twoFaced(piece, attributes.POSITION, indices, mode)) }),
             ...(mode !== undefined && { mode }),
           };
         }),
@@ -139,8 +147,26 @@ export class Glb {
     });
   }
 
-  #material(piece, i) {
+  /**
+   * Whether a mesh has two faces with the same corners, one for each side. Some kits have such meshes and also ask for each
+   * face to show from both sides. Then the two lie in one place, and flicker.
+   */
+  #twoFaced(piece, position, indices, mode = 4) {
+    if (indices === undefined || mode !== 4 || piece.json.accessors[position].sparse) return false;
+    const spots = piece.numbers(position).map((spot) => spot.map((v) => v.toFixed(4)).join()), index = piece.numbers(indices).flat(), seen = new Set();
+    for (let i = 0; i < index.length; i += 3) {
+      const face = [spots[index[i]], spots[index[i + 1]], spots[index[i + 2]]].sort();
+      if (face[0] === face[1] || face[1] === face[2]) continue;
+      const key = face.join(" ");
+      if (seen.has(key)) return true;
+      seen.add(key);
+    }
+    return false;
+  }
+
+  #material(piece, i, oneSided) {
     const copy = structuredClone(piece.json.materials[i]);
+    if (oneSided) delete copy.doubleSided;
     const fix = (value) => {
       if (!value || typeof value !== "object") return;
       for (const [key, inner] of Object.entries(value)) {

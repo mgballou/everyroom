@@ -141,7 +141,7 @@ A tile can be `"mirror": true` too. No tile can be both wall and something to wa
 | `door` | Like a wall, but one can walk through it. `squares` says how wide it is, and `stretch` makes it fit other widths. For a gate with thick posts, give the width of its opening, such as 1.2 |
 | `things` | On the floor, with its middle at 0, 0, 0 |
 
-If a piece stands otherwise, `"move": [x, y, z]`, `"turn"`, `"tip"` (forward or back, in degrees) and `"scale"` put it right. `"leave_out": ["name"]` drops a part of it, such as a door leaf. Corners and doors may be left out.
+If a piece stands otherwise, `"move": [x, y, z]`, `"turn"`, `"tip"` (forward or back, in degrees) and `"scale"` put it right. `"leave_out": ["name"]` drops a part of it, such as a door leaf. Corners and doors may be left out. If the tops of two walls that cross flicker, `"step": 0.006` lifts the walls on the east and west by 6 mm.
 
 ## Kits and packages
 
