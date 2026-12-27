@@ -70,7 +70,7 @@ Wave function collapse only looks at neighbors, so nothing in it connects the en
 
 It gives none for a room of more than 65,536 places, or more than 4,194,304 places times tiles.
 
-Here are 1,000 seeds at each size, with the placeholder tiles, three entrances and at most 20 retries:
+Here are 1,000 seeds at each size, with the tiles of `examples/plain.order`, three entrances and at most 20 retries:
 
 | Size | Pins | Gave a room | On the first try | Mean time |
 |---|---|---|---|---|
@@ -88,4 +88,4 @@ Without pinned paths, every failed try gave a room that isn't valid. With them, 
 
 ![12 rooms](../examples/plain.png)
 
-Seeds 1 to 12 at 16 x 16. Walls are dark, floor is pale, entrances are orange, and sealed-off floor is blue. The tile set is a placeholder.
+Seeds 1 to 12 at 16 x 16. Walls are dark, floor is pale, entrances are orange, and sealed-off floor is blue.

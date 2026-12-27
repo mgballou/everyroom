@@ -28,13 +28,13 @@ The same promises in AnTT, the language of Rattle's contracts: [tiled maps](../t
 
 ## How it works
 
-Each builder has two parts. A search does the clever work, and a proved checker has the last word: the builder starts over until the checker says yes. So a bug in the search can lose a map or a room, but it can't let a wrong one out. Rattle also proves that the search never panics and always ends.
+Each builder has two parts. A search puts the map or room together, and a proved checker reads the result. If the checker says no, the builder starts over. So a bug in the search can lose a map or a room, but it can't let a wrong one out. Rattle also proves that the search never panics and always ends.
 
 The proofs only need to say what a right answer is and how to check one. They say nothing about how the search finds it, and that keeps the project small. Other Rattle users can use the same idea for anything that is hard to make and easy to check.
 
 ## Bugs that the build refused
 
-To test the proofs, `tools/plant_bugs.py` plants one bug at a time and builds again. Here are three. The error text is what the build printed. Since then, each of these functions has moved down by one line.
+To test the proofs, `tools/plant_bugs.py` plants one bug at a time and builds again. Here are three, with the error text that the build printed. Each of these functions now starts one line lower.
 
 **A hallway may be one step too long.** The map checker lost one `=`, and the search changed to match:
 
