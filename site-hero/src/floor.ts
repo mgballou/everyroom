@@ -8,6 +8,7 @@ export type Floor = {
   width: number; height: number; start: number;
   rooms: Room[];
   hallways: { parts: Rect[]; from: number; to: number }[];
+  doors: (Rect & { side: string; leads_to: number | null })[];
   isFloor(x: number, y: number): boolean;
 };
 export type Facts = {

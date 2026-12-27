@@ -81,6 +81,7 @@
     <div class="wide art"><dt>Download</dt><dd><button id="json" disabled>JSON</button><button id="tiled" disabled>Tiled · Tiny Dungeon</button></dd></div>
   </dl>
 </main>
+<script>{const way=new URLSearchParams(location.search).get("in"),sheet=document.getElementById("sheet"),button=document.getElementById("inside");if(/^[abc]$/.test(way)){sheet.classList.add("way","way-"+way);if(way!=="c")document.getElementById("stage").after(button)}}</script>
 <p class="origin">The proved program made these 8,003 maps ahead of time.</p>
 <details id="take">
   <summary>See the order &amp; command</summary>

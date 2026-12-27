@@ -4,8 +4,16 @@ import type { Walker } from "./travel.ts";
 
 type View = { mx: number; my: number; far: number; sr: number; st: number; place: { s: number; x: number; y: number } };
 type Frame = { renderer: WebGLRenderer; camera: Camera; paper: Mesh; group: Group; ribbons: Mesh[] };
+export type Rect = { left: number; top: number; width: number; height: number };
+export type Pose = { x: number; y: number; yaw: number };
+/** A finger that is already down: where it began, and where it is. */
+export type Drag = { id: number; x: number; y: number; at: number; to: number };
+/** How the walk opens. `rect` is the picture that it grows out of. Without one the camera flies down from the map. */
+export type Way = { rect?: () => Rect; pose?: Pose; thumb?: () => Drag | undefined };
 export type Visit = {
   facts: Facts; built: Set<number>; shown: number; view: View;
+  /** The view to fly back to, if it isn't the one that the walk began from. */
+  home?: View; way?: Way;
   model: {
     inside?: boolean;
     draw(view: View, box: { left: number; top: number; width: number; height: number },
@@ -17,7 +25,7 @@ const mix = (a: number, b: number, k: number) => a + (b-a)*k;
 const smooth = (t: number) => t*t*(3-2*t);
 
 // The plan and the walk use one camera. Move over the room before dipping below the walls.
-export function cameraFor({ view, model }: Visit, walker: Walker, offset: number) {
+export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: number) {
   const originals = new Map<InstancedMesh, Float32Array>();
   let active = -1, current: Frame | undefined;
   const lines = new Map<Mesh, Float32Array>();
@@ -91,7 +99,7 @@ export function cameraFor({ view, model }: Visit, walker: Walker, offset: number
     }
   }
 
-  function project(camera: Camera, width: number, height: number, progress: number) {
+  function project(camera: Camera, width: number, height: number, progress: number, rect: Rect = { left: 0, top: 0, width, height }) {
     const { far, place, mx, my } = view;
     const t = smooth(progress), centre = smooth(Math.min(1,progress*1.7));
     const start = Math.asin(view.sr), turn = walker.yaw-start;
@@ -103,8 +111,9 @@ export function cameraFor({ view, model }: Visit, walker: Walker, offset: number
     const x = mix(mx,walker.x,centre)-s*retreat;
     const y = mix(my,walker.y,centre)+c*retreat;
     const h = distance*up + .78*t;
-    const focal = mix(place.s*far, Math.max(height*.64,width*.49), t);
-    const cx = (2*place.x/width-1)*(1-centre), cy = (1-2*(place.y+offset)/height)*(1-centre);
+    const focal = mix(place.s*far, Math.max(rect.height*.64,rect.width*.49), t);
+    const cx = mix(2*place.x/width-1, (2*rect.left+rect.width)/width-1, centre);
+    const cy = mix(1-2*(place.y+offset)/height, 1-(2*rect.top+rect.height)/height, centre);
     const near = .035, end = far*2;
     camera.projectionMatrix.set(2*focal/width,0,-cx,0, 0,2*focal/height,-cy,0, 0,0,(end+near)/(near-end),2*end*near/(near-end), 0,0,-1,0);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -114,7 +123,24 @@ export function cameraFor({ view, model }: Visit, walker: Walker, offset: number
 
   return {
     restore,
-    draw(kit: number, progress: number, dt: number) {
+    /** From here on the camera flies to where the map stands now. */
+    turnBack() { view = home ?? view; },
+    /** Draws what the walker sees into the top left corner of a canvas `box` large, and leaves the rest alone. */
+    glimpse(kit: number, width: number, height: number, box: Rect, ratio: number, fresh: boolean) {
+      if (active !== kit) { restore(); active = kit; }
+      model.draw(view, box, ratio, kit, kit, 1, frame => {
+        current = frame;
+        dress(frame, fresh, 1);
+        // The map's own shadows and shaders serve here too, so that nothing is built twice.
+        frame.renderer.shadowMap.enabled = true;
+        frame.renderer.shadowMap.autoUpdate = fresh;
+        frame.renderer.setScissor(0, box.height-height, width, height);
+        frame.renderer.setScissorTest(true);
+        project(frame.camera, box.width, box.height, 1, { left: 0, top: 0, width, height });
+      });
+      current?.renderer.setScissorTest(false);
+    },
+    draw(kit: number, progress: number, dt: number, rect?: Rect) {
       if (dt > .042 && ++slow >= 5 && detail > 0) { detail--; slow = 0; }
       const changed = active !== kit;
       if (changed) { restore(); active = kit; }
@@ -123,7 +149,7 @@ export function cameraFor({ view, model }: Visit, walker: Walker, offset: number
       model.draw(view, {left:0, top:0, width, height}, ratio, kit, kit, 1, frame => {
         current = frame;
         dress(frame, changed, progress);
-        project(frame.camera,width,height,progress);
+        project(frame.camera,width,height,progress,rect);
       });
     },
   };

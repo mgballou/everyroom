@@ -2,7 +2,7 @@
 // from one kit to the next on an even beat. Everything is a function of the time, so any moment can be drawn again.
 //
 // For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds. ?debug=1 shows how the last 30
-// seconds went.
+// seconds went. ?in=a, ?in=b and ?in=c try other ways into the walk.
 import { STRAY, clamp, drawGrid, drawInk, drawSheet, drawingOf, placeTags, sidesOf, smooth, wobble } from "./draw.js";
 import { liveOrder } from "./order.ts";
 import { entrance } from "./entrance.ts";
@@ -27,6 +27,9 @@ const ROUND = [2, 0, 5, 6, 4, 3, 1], CYCLE = ROUND.length * BEAT + AGAIN;
 /** How long a change takes. The plan standing up is the longest. */
 const lengthOf = (from, to) => (isSolid(from) === isSolid(to) ? 1.4 : isSolid(to) ? (from < 0 ? 2.7 : 2.1) : 1.6);
 const mine = asked.has("mine");
+// One of the other ways in, if the page was asked for one, and the small picture of the walk that the first of them shows.
+const wayKind = document.querySelector(".way") && asked.get("in");
+let ways, small, kept;
 
 // A finger taps and a mouse clicks.
 const press = matchMedia("(pointer: coarse)").matches ? "tap" : "click";
@@ -399,6 +402,8 @@ function layout(early) {
   plan = drawingOf(facts, route, phone);
   const box = !mine || phone ? boxOf(stage) : { left: 30, top: 34, right: width - 27, bottom: height - 30 };
   const room = phone ? { left: 16, right: width - 16, top: box.top + 4, bottom: box.bottom - 2 } : box;
+  // The figure stands below the map, at the door that leads in.
+  if (wayKind === "b" && !flat) room.bottom -= phone ? 44 : 50;
   const keep = !mine || phone ? [] : [...[...document.querySelectorAll(".words .pen, .acts, #example")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
   const points = [...plan.solid, ...plan.rim, ...plan.ends], leans = phone ? [0] : [-LEAN, 0, LEAN];
   // Turn the tipped map to whichever side lets it be larger. It leans to a mouse, and has room for that.
@@ -419,7 +424,8 @@ function layout(early) {
   for (const name of ["paper", "model", "ink"]) Object.assign(canvases[name].style, { left: `${size.model.left}px`, top: `${size.model.top}px`, width: `${size.model.width}px`, height: `${size.model.height}px` });
   Object.assign(canvases.grid.style, { width: `${width}px`, height: `${height}px` });
   onGrid = onPaper = undefined;
-  placing = told.length ? placeNotes(viewOf(facts.map, FLAT, places.flat), keep, phone ? { ...room, left: 20, right: width - 20 } : room) : undefined;
+  const apart = ways?.map(viewOf(facts.map, FLAT, places.flat), { left: 8, right: width - 8, top: 0, bottom: box.bottom + (phone ? 6 : 0) }) ?? [];
+  placing = told.length ? placeNotes(viewOf(facts.map, FLAT, places.flat), [...keep, ...apart], phone ? { ...room, left: 20, right: width - 20 } : room) : undefined;
   if (placing && (!early || calm.matches || asked.has("at"))) placeOn(Infinity);
   moveMark(true);
   wake();
@@ -532,6 +538,7 @@ function moveMark(now) {
 
 /** alone: only the ink has changed, so the paper and the 3D scene can stay. */
 function draw(alone = false) {
+  if (!alone) putBack();
   const change = changeAt(clock), { from, to, p } = change, map = facts.map, back = redraw ? smooth(clamp(redraw.t)) : 1;
   const { tip, rise, turns } = stagesOf(from, to, p), look = between(FLAT, places.look, tip);
   look.turn += peek * tip;
@@ -600,6 +607,7 @@ function draw(alone = false) {
     front: cut ? Infinity : front, ticked: cut ? () => 1 : ticked, hidden, art: art * (from < 0 ? p : 1), pale: (from === 0 ? 1 - p : 0) + (to === 0 ? p : 0), way: walk.ink, asking,
   }, drawnNotes);
   if (cut) halls.paint(pens.ink, view);
+  ways?.draw(view);
   showSteps(view);
   const reached = cut ? cut.order.length : facts.order.filter(({ room }) => walk.ink > 0.5 && front > 0 && front >= route.ends.get(room.id).at - 0.01).length;
   if ($("count").textContent !== String(reached)) $("count").textContent = $("tally").textContent = reached;
@@ -696,7 +704,13 @@ function goFlat() {
   visit.stop();
   flat = lost = true;
   model = pick = undefined;
+  putBack();
   canvases.model.style.visibility = "hidden";
+  if (wayKind) {
+    sheet.classList.remove(`way-${wayKind}`);
+    document.querySelector(".acts").prepend($("inside"));
+    ways?.plain();
+  }
   $("rule").hidden = true;
   sheet.classList.add("flat");
   setPlaying(false);
@@ -707,6 +721,8 @@ function goFlat() {
 canvases.model.addEventListener("webglcontextlost", () => {
   lost = true;
   visit.stop();
+  putBack();
+  small = undefined;
   up3D = false;
   watcher?.lost();
   watcher?.say("3D lost");
@@ -851,16 +867,69 @@ addEventListener("resize", () => {
   resized = requestAnimationFrame(() => layout());
 });
 
+// --- The other ways in ---
+
+/** The map's own picture is back on its canvas, or about to be drawn there. */
+function putBack() {
+  small?.view.restore();
+  if (!kept?.on) return;
+  kept.on = false;
+  kept.canvas.hidden = true;
+  canvases.model.style.visibility = lost ? "hidden" : "";
+}
+
+/**
+ * Draws what a visitor would see from `pose` into a small canvas, with the same renderer. It works only while the map
+ * rests. A 3D map on the page is copied first, and the copy stands in for it until the map is next drawn.
+ */
+function glimpse(picture, pose) {
+  if (!facts || !model || model.inside || lost || flat || frozen || redraw || moves() || (clock < FIRST - 0.02 && !pick)) return false;
+  const kit = isSolid(shown) && isBuilt(shown) ? shown : ROUND.find((each) => isSolid(each) && isBuilt(each));
+  if (kit === undefined) return false;
+  if (small?.facts !== facts) {
+    small = undefined;
+    import("./walk.js").then(({ glimpses }) => { if (facts) small ??= { facts, view: glimpses({ facts, model, view: viewNow, built, shown: kit }) }; }).catch(slip);
+    return false;
+  }
+  if (up3D && !kept?.on) {
+    draw();
+    kept ??= { canvas: sheet.insertBefore(document.createElement("canvas"), canvases.ink) };
+    const { canvas } = kept, { width, height } = canvases.model;
+    canvas.style.cssText = `${canvases.model.style.cssText};z-index:-2`;
+    canvas.setAttribute("aria-hidden", "true");
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+    const pen = canvas.getContext("2d");
+    pen.clearRect(0, 0, width, height);
+    pen.drawImage(canvases.model, 0, 0);
+    kept.on = true;
+    canvas.hidden = false;
+    canvases.model.style.visibility = "hidden";
+  }
+  const ok = small.view.draw(kit, pose, picture, size.model, model.ratio);
+  if (!kept?.on) model.clear();
+  return ok;
+}
+
+if (wayKind) import("./ways.js").then(({ wayIn }) => {
+  ways = wayIn(wayKind, $("inside"), { calm: calm.matches, facts: () => facts, glimpse });
+  if (flat) ways.plain();
+  else if (facts) layout(clock < FIRST);
+}).catch(slip);
+
 const visit = entrance($("inside"), () => ({
   facts, model, view: viewNow, built, shown, lost, flat, busy: false,
   ready: isSolid(shown) && isBuilt(shown) && changeAt(clock).p === 1,
+  ...(wayKind && places && { home: Object.assign(viewOf(facts.map, places.look, places.tipped), { top: size.model.top }) }),
 }), (kit) => {
   address?.(kit);
   pick = { from: kit, to: kit, t: 9 };
   peek = peekTo = 0;
   if (!lost && !flat) draw();
   wake();
-});
+}, wayKind ? () => ({
+  way: () => ways?.way() ?? {},
+  open() { halls.reset(); setPlaying(false); putBack(); },
+}) : undefined);
 
 // --- Start ---
 
@@ -913,6 +982,7 @@ function clearOrder() {
   shown = -2;
   peek = peekTo = 0;
   steps.style.opacity = 0;
+  putBack();
   sheet.classList.add("empty");
 }
 

@@ -1,15 +1,41 @@
-import { cameraFor, type Visit } from "./camera.ts";
+import { cameraFor, type Pose, type Rect, type Visit } from "./camera.ts";
 import { guide } from "./guide.ts";
 import { Walker } from "./travel.ts";
 import css from "./walk.css";
 
+/** The walk's view of a map, drawn small for the page. */
+export function glimpses(visit: Visit) {
+  const walker = new Walker(visit.facts), camera = cameraFor(visit, walker, 0);
+  let kit = -1, clean = true;
+  return {
+    draw(look: number, pose: Pose, picture: HTMLCanvasElement, box: Rect, ratio: number) {
+      const width = Math.min(picture.clientWidth, box.width), height = Math.min(picture.clientHeight, box.height);
+      if (!width || !height) return false;
+      Object.assign(walker, pose);
+      camera.glimpse(look, width, height, box, ratio, clean || kit !== look);
+      kit = look;
+      picture.dataset.kit = String(look);
+      clean = false;
+      const [w, h] = [Math.round(width*ratio), Math.round(height*ratio)], source = document.querySelector<HTMLCanvasElement>("#model")!;
+      if (picture.width !== w || picture.height !== h) Object.assign(picture, { width: w, height: h });
+      const pen = picture.getContext("2d")!;
+      pen.clearRect(0,0,w,h);
+      pen.drawImage(source, 0,0,w,h, 0,0,w,h);
+      return true;
+    },
+    /** Puts back what the walk hides, before the map is drawn again. */
+    restore() { if (!clean) { camera.restore(); clean = true; } },
+  };
+}
+
 export function enter(visit: Visit, done: (kit: number) => void) {
-  const { model, facts, built } = visit;
+  const { model, facts, built, way } = visit;
   const canvas = document.querySelector<HTMLCanvasElement>("#model")!;
   const sheet = document.getElementById("sheet")!, page = document.getElementById("page")!;
   const take = document.getElementById("take")!;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const walker = new Walker(facts);
+  if (way?.pose) Object.assign(walker, way.pose);
   const camera = cameraFor(visit, walker, sheet.getBoundingClientRect().top);
   const root = document.createElement("section");
   root.className = "walk";
@@ -54,8 +80,17 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     done(kit);
   }
 
+  /** The part of the screen that the walk fills while it grows out of its picture. */
+  function grown(): Rect | undefined {
+    if (!way?.rect || progress >= 1) return;
+    const from = way.rect(), k = progress*progress*(3-2*progress);
+    const mix = (a: number, b: number) => a+(b-a)*k;
+    return { left: mix(from.left,0), top: mix(from.top,0), width: mix(from.width,innerWidth), height: mix(from.height,innerHeight) };
+  }
+
   function leave() {
     if (calm || progress === 0) return stop();
+    if (progress === 1) camera.turnBack();
     leaving = true;
     wake();
   }
@@ -74,7 +109,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     last = now;
     const flying = leaving || progress < 1;
     if (flying) {
-      progress = Math.min(1,progress + dt * (leaving ? -1.1 : .78));
+      progress = Math.min(1,progress + dt * (way?.rect ? leaving ? -2 : 1.5 : leaving ? -1.1 : .78));
       if (progress <= 0 && leaving) return stop();
     } else if (!plan.open) {
       const held = (key: string) => Number(keys.has(key));
@@ -91,7 +126,13 @@ export function enter(visit: Visit, done: (kit: number) => void) {
       if (button.getAttribute("aria-pressed") !== String(n===kit)) button.setAttribute("aria-pressed",String(n===kit));
     }
     plan.draw();
-    try { camera.draw(kit,progress,dt); } catch (error) { stop(); throw error; }
+    const rect = grown();
+    if (way) {
+      root.style.clipPath = rect ? `inset(${rect.top}px ${innerWidth-rect.left-rect.width}px ${innerHeight-rect.top-rect.height}px ${rect.left}px)` : "";
+      // The camera may leave while the plan is still flat, so the walk comes in over it.
+      if (!way.rect) root.style.opacity = String(leaving ? 1 : Math.min(1,progress*6));
+    }
+    try { camera.draw(kit,rect ? 1 : progress,dt,rect); } catch (error) { stop(); throw error; }
     if (flying || keys.size || thrust || stride || walker.path.length) wake();
     else last = 0;
   }
@@ -146,6 +187,13 @@ export function enter(visit: Visit, done: (kit: number) => void) {
   document.body.append(root);
   root.prepend(canvas);
   above.focus({preventScroll:true});
+  // The thumb that pushed the page's stick goes on walking.
+  const thumb = way?.thumb?.();
+  if (thumb) try {
+    canvas.setPointerCapture(thumb.id);
+    drag = { id: thumb.id, x: thumb.at, y: thumb.y, start: thumb.x, moved: true };
+    thrust = Math.sign(thumb.y-thumb.to)*Math.min(1,Math.max(0,Math.abs(thumb.y-thumb.to)-14)/68);
+  } catch { /* It has been lifted. */ }
   // Repaint in the same task that changes the canvas size. Otherwise the plan
   // can lose its model for a frame while the browser waits for the next tick.
   tick(performance.now());

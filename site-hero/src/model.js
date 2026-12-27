@@ -471,6 +471,7 @@ export async function createModel(canvas, files, rest) {
     },
 
     clear() { renderer.clear(); },
+    get ratio() { return renderer.getPixelRatio(); },
 
     /** Draws look `to` coming in over look `from`, at `p` from 0 to 1. A look of -1 is the bare plan. */
     draw(view, { left: ox, top: oy, width, height }, ratio, from, to, p, frame) {
