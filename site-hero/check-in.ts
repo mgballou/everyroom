@@ -42,9 +42,10 @@ async function back(page: Page, how: string) {
 }
 async function walks(page: Page) {
   await settled(page);
-  const from = await spot(page);
   // Software drawing may take a second for one picture, so the key stays down until the walker has moved.
+  // The first touch of it also ends the drift to the next room.
   await page.keyboard.down("w");
+  const from = await spot(page);
   let to = from;
   for (const until = Date.now()+12000; Date.now() < until && Math.hypot(to[0]-from[0], to[1]-from[1]) <= .3; to = await spot(page)) await page.waitForTimeout(150);
   await page.keyboard.up("w");

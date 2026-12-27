@@ -72,16 +72,24 @@ export class Walker {
     return true;
   }
 
-  follow(dt: number) {
+  /** Sets off to the first room of the walk that nobody has seen. Says whether there is one. */
+  onward(order: Facts["order"]) {
+    const next = order.find(({ room }) => !this.seen.has(room.id));
+    if (next) this.go(next.spot);
+    return Boolean(next);
+  }
+
+  /** `pace` below 1 is for a walk that nobody steers: slower, and it eases into and out of each turn. */
+  follow(dt: number, pace = 1) {
     const next = this.path[0];
     if (!next) return;
     const dx = next.x-this.x, dy = next.y-this.y, distance = Math.hypot(dx,dy);
     if (distance < .001) { this.path.shift(); return; }
     const turn = Math.atan2(dx,-dy) - this.yaw;
     const angle = Math.atan2(Math.sin(turn), Math.cos(turn));
-    this.yaw += Math.sign(angle)*Math.min(Math.abs(angle),dt*3.6);
+    this.yaw += Math.sign(angle)*Math.min(Math.abs(angle),dt*3.6*(pace < 1 ? Math.min(1,.12+Math.abs(angle)) : 1));
     if (Math.abs(angle) > .55) return;
-    const k = Math.min(1,dt*speed/distance);
+    const k = Math.min(1,dt*speed*pace/distance);
     const old = { x: this.x, y: this.y };
     this.move(dx*k,dy*k);
     if (k === 1) this.path.shift();

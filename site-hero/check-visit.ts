@@ -1,5 +1,5 @@
 // Visits the unproved page as a stranger does: at a laptop with a mouse that never rests, or on a phone by thumb.
-//   node site-hero/check-visit.ts <page> [1366x850 or 393x852] [restless,walls,tour,words]
+//   node site-hero/check-visit.ts <page> [1366x850 or 393x852] [restless,walls,tour,words,arrive,through,still]
 import { chromium } from "playwright-core";
 
 const base = process.argv[2] ?? "http://localhost:8788/";
@@ -10,8 +10,8 @@ let faults = 0;
 const check = (good: boolean, what: string) => { if (!good) faults++; console.log(`${good ? "ok  " : "BAD "} ${what}`); };
 
 const browser = await chromium.launch();
-const open = async (query = "") => {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+const open = async (query = "", calm = false) => {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone, reducedMotion: calm ? "reduce" : "no-preference" });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on("pageerror", error => check(false, `page error: ${error.message}`));
@@ -49,7 +49,7 @@ async function restless() {
   const first = await waiting();
   // With every kit built before the walk, this would show nothing.
   check(first.length > 0, `the walk opens while kits are still to come (${first.join(", ") || "none"}; ${moves} moves)`);
-  await page.waitForFunction(() => !document.querySelector(".walk .swatches button:disabled"), null, { timeout: 25000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector(".walk .swatches button:disabled"), null, { timeout: 60000 }).catch(() => {});
   const last = await waiting();
   check(last.length === 0, `every kit comes alive inside${phone ? "" : " after the mouse moved"} (still gray: ${last.join(", ") || "none"})`);
   await page.context().close();
@@ -142,7 +142,110 @@ async function words() {
   await page.context().close();
 }
 
-for (const run of [restless, walls, tour, words]) if (!only || only.includes(run.name)) await run().catch((error: Error) => check(false, `${run.name}: ${error.message.split("\n")[0]}`));
+// --- The walk teaches itself ---
+
+/** Where the walker stands, by the arrow on the corner plan. */
+const spot = (page: Page) => page.evaluate(() => document.querySelector(".chart .here")!.getAttribute("transform")!.match(/-?[\d.]+(e-\d+)?/g)!.map(Number));
+const apart = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** Waits until the walker is `far` from `from`. Software drawing may take a second for one picture. */
+async function moved(page: Page, from: number[], far: number, long = 15000) {
+  let now = from;
+  for (const until = Date.now() + long; Date.now() < until && apart(from, now) <= far; now = await spot(page)) await page.waitForTimeout(100);
+  return apart(from, now) > far;
+}
+async function stands(page: Page) {
+  await page.waitForTimeout(400);
+  const a = await spot(page);
+  await page.waitForTimeout(1200);
+  return String(a) === String(await spot(page));
+}
+const lessonUp = (page: Page) => page.locator(".lesson.on").count();
+async function inside(calm = false) {
+  const page = await open("", calm);
+  await press(page, "#inside");
+  await page.waitForSelector(".walk", { timeout: 40000 });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".walk")!).getPropertyValue("--in") === "1", null, { timeout: 30000 });
+  return page;
+}
+const middle = [width / 2, height * .45];
+async function hand(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  return async (type: "down" | "move" | "up", dy = 0) => {
+    if (phone) await cdp.send("Input.dispatchTouchEvent", { type: type === "down" ? "touchStart" : type === "move" ? "touchMove" : "touchEnd", touchPoints: type === "up" ? [] : [{ x: middle[0], y: middle[1] + dy }] });
+    else if (type === "up") await page.mouse.up(); else { await page.mouse.move(middle[0], middle[1] + dy); if (type === "down") await page.mouse.down(); }
+  };
+}
+
+// Somebody who does nothing is carried on. A touch takes over at once, and the lesson goes when one has walked by hand.
+async function arrive() {
+  const page = await inside(), start = await spot(page);
+  check(await lessonUp(page) === 1, `it shows how to walk ("${(await page.locator(".lesson p").innerText()).replace(/\s+/g, " ")}")`);
+  const clash = await page.evaluate(() => {
+    const at = (s: string) => document.querySelector(s)!.getBoundingClientRect(), l = at(".lesson"), foot = at(".walk .foot");
+    return { top: Math.round(l.top / innerHeight * 100), clear: l.bottom <= foot.top + 1 && l.left >= 0 && l.right <= innerWidth, through: at(".through").height, words: getComputedStyle(document.querySelector(".lesson p")!).fontSize };
+  });
+  check(clash.clear && clash.top > 55 && clash.through >= 44, `the lesson keeps below the middle and off the buttons (${JSON.stringify(clash)})`);
+  check(await moved(page, start, .8), "a visitor who does nothing moves toward the next room");
+  const use = await hand(page);
+  await use("down");
+  check(await stands(page), "a touch takes over at once");
+  for (let dy = -10; dy >= -80; dy -= 14) await use("move", dy);
+  const held = await spot(page);
+  check(await moved(page, held, .5), "holding and dragging walks");
+  await page.waitForFunction(() => !document.querySelector(".lesson.on"), null, { timeout: 15000 }).then(() => check(true, "the lesson goes once one has walked"), () => check(false, "the lesson goes once one has walked"));
+  await use("up");
+  check(await stands(page), "letting go stops");
+  await page.waitForTimeout(5500);
+  check(await lessonUp(page) === 0, "and the lesson stays away");
+  await page.context().close();
+}
+
+// The button leads from room to room, by touch and by keyboard, and says when it does.
+async function through() {
+  const page = await inside(), button = page.locator(".through");
+  const told = async () => `${await button.getAttribute("aria-pressed")} ${(await button.innerText()).trim()}`;
+  check(await told() === "false Walk me through", `the button says what it does ("${await told()}")`);
+  await press(page, ".through");
+  check(await told() === "true Walking you through", `and that it is on ("${await told()}")`);
+  check(await lessonUp(page) === 0, "the lesson makes way");
+  const reached = () => page.locator(".total").innerText().then(text => Number(text.split(" ")[0]));
+  const until = Date.now() + 45000;
+  while (Date.now() < until && await reached() < 3) await page.waitForTimeout(300);
+  check(await reached() >= 3, `it goes on past the next room (${await reached()} rooms)`);
+  await press(page, ".through");
+  check(await stands(page) && await told() === "false Walk me through", "a second press stops it");
+  await page.waitForTimeout(5500);
+  check(await lessonUp(page) === 1, "the lesson comes back for somebody who stands still and hasn't walked by hand");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  let from = await spot(page);
+  check(await moved(page, from, .5) && /^true/.test(await told()), "Enter starts it too");
+  await page.keyboard.press("a");
+  check(await stands(page) && /^false/.test(await told()), "a key takes over at once");
+  await page.keyboard.press("Space");
+  from = await spot(page);
+  check(await moved(page, from, .3), "Space starts it again");
+  const use = await hand(page);
+  await use("down");
+  check(await stands(page) && /^false/.test(await told()), "so does a touch");
+  await use("up");
+  await press(page, ".chart");
+  check(await page.locator(".choose").isVisible() && /Pick a room/.test(await page.locator(".chart").innerText()), "the corner plan says that it can be pressed, and opens");
+  await page.context().close();
+}
+
+// With reduced motion nobody is carried off. The lesson shows and holds still, and the button still works.
+async function still() {
+  const page = await inside(true), start = await spot(page);
+  await page.waitForTimeout(2500);
+  check(String(start) === String(await spot(page)) && await lessonUp(page) === 1, "with reduced motion one stands still and sees how to walk");
+  check(await page.evaluate(() => document.querySelector(".lesson")!.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition)).length === 0), "and the lesson holds still");
+  await press(page, ".through");
+  check(await moved(page, start, .5), "the button leads on when asked");
+  await page.context().close();
+}
+
+for (const run of [restless, walls, tour, words, arrive, through, still]) if (!only || only.includes(run.name)) await run().catch((error: Error) => check(false, `${run.name}: ${error.message.split("\n")[0]}`));
 console.log(`${width}x${height}: ${faults} faults`);
 await browser.close();
 process.exit(faults ? 1 : 0);

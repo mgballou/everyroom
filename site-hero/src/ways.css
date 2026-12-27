@@ -10,7 +10,7 @@
 .way.flat #inside { display: inline-flex; }
 
 /* A: a door that stands open on the start room. */
-.way-a #inside { flex: none; height: 142px; margin: 2px 0 12px; }
+.way-a #inside { flex: none; height: 118px; margin: 2px 0 12px; }
 .way-a .view { position: absolute; inset: 0 26px; overflow: hidden; background: var(--deep); border: 2px solid var(--amber); }
 .way-a .view::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(6, 20, 46, .72)); }
 .way-a .slide { position: absolute; inset: 0 -30px; animation: slide 15s ease-in-out infinite alternate; }
@@ -59,6 +59,7 @@
 
 @media (max-width: 859px) {
   .way-a .stage, .way-b .stage { margin-bottom: 5px; }
+  .way.way-a .stage { height: clamp(236px, calc(100svh - 498px), 459px); }
   .way.way-b .stage { height: clamp(334px, calc(100svh - 431px), 529px); }
   .way.way-c .stage { height: clamp(256px, calc(100svh - 491px), 469px); }
   .way .acts { justify-content: space-evenly; }

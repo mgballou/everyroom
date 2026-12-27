@@ -21,7 +21,7 @@ export function guide(root: HTMLElement, { map, order }: Facts, walker: Walker, 
   toggle.insertAdjacentHTML("afterbegin", drawing("M0 -3.1L2 2L0 1.3L-2 2Z"));
   sheet.innerHTML = drawing("M0 -1.4L1 1L0 .7L-1 1Z");
   const arrows = root.querySelectorAll<SVGPathElement>(".here");
-  const dots = [...root.querySelectorAll("circle")];
+  const dots = [...root.querySelectorAll(".chart circle, .detail circle")];
   const open = (on: boolean) => {
     chooser.hidden = !on;
     toggle.setAttribute("aria-expanded", String(on));

@@ -21,7 +21,29 @@
 .walk .total { display: block; margin-top: 2px; border-top: 1px solid var(--faint); padding-top: 4px; }
 .chart.complete .total::before { content: "✓ "; }
 .walk .foot { background: #0b2850f7; left: 50%; transform: translateX(-50%); bottom: max(var(--pad), env(safe-area-inset-bottom)); width: min(620px, 96%); text-align: center; }
-.walk .help { font-size: 16px; padding: 4px 8px 8px; color: var(--soft); text-wrap: balance; pointer-events: none; }
+.walk .through { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; font-size: 21px; color: var(--amber); }
+.through svg { width: 14px; height: 14px; fill: currentColor; }
+.through .pause, .through[aria-pressed="true"] .play { display: none; }
+.through[aria-pressed="true"] { color: var(--deep); background: var(--amber); }
+.through[aria-pressed="true"] .pause { display: inline; }
+.walk .pick { display: block; color: var(--amber); font-size: 16px; line-height: 1.5; text-decoration: underline 1px; text-underline-offset: 4px; }
+.walk .total { color: var(--line); }
+.chart.complete .total { color: var(--amber); }
+.lesson { position: absolute; left: 50%; bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 112px); display: grid; justify-items: center; gap: 6px; pointer-events: none; opacity: 0; transform: translateX(-50%); transition: opacity .5s; text-align: center; }
+.lesson.on { opacity: var(--in,0); }
+.lesson p { margin: 0; padding: 3px 12px 4px; font-size: 19px; line-height: 1.25; white-space: nowrap; background: #0b2850d9; }
+.lesson .stick { position: relative; width: 104px; height: 104px; border-radius: 50%; background: #06142e8c; }
+.lesson .stick svg { display: block; fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.lesson .inner { stroke: var(--faint); }
+.lesson .knob { position: absolute; inset: 27px; border-radius: 50%; background: var(--amber); box-shadow: 0 4px 12px #03112899; }
+.lesson.push .knob { animation: push 2.4s .5s ease-in-out; }
+@keyframes push { 0%, to { transform: none; } 18%, 28% { transform: scale(.86); } 55%, 78% { transform: translateY(-25px) scale(.86); } }
+.lesson .caps { display: grid; grid-template-columns: repeat(3, 44px); gap: 5px; }
+.lesson kbd { display: grid; place-items: center; height: 42px; font: inherit; font-size: 20px; color: var(--line); background: #0b2850d9; border: 1.5px solid var(--rim); }
+.lesson .W { grid-area: 1 / 2; } .lesson .A { grid-area: 2 / 1; } .lesson .S { grid-area: 2 / 2; } .lesson .D { grid-area: 2 / 3; }
+.lesson kbd.down { color: var(--deep); background: var(--amber); }
+.lesson.push .W { animation: tap 1.8s .5s ease-in-out; }
+@keyframes tap { 0%, to { } 25%, 75% { color: var(--deep); background: var(--amber); transform: translateY(2px); } }
 .swatches { display: flex; justify-content: space-evenly; border-top: 1px solid var(--faint); }
 .swatches button { position: relative; padding: 0 3px; font-size: clamp(13px, 3.7vw, 18px); }
 .swatches [aria-pressed="true"] { color: var(--amber); }
@@ -40,7 +62,7 @@
 .walk .foot::before { content: ""; display: block; height: 6px; background: repeating-linear-gradient(90deg,var(--faint) 0 1px,transparent 1px 9px); }
 .choose p { background: var(--deep); padding: 6px 16px; }
 @media (max-height: 500px) {
-  .walk .help { display: none; }
+  .lesson { left: max(var(--pad), env(safe-area-inset-left)); bottom: max(var(--pad), env(safe-area-inset-bottom)); transform: none; }
   .walk .foot { width: min(70%,500px); }
   .walk .chart { width: 94px; }
 }

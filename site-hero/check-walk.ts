@@ -21,6 +21,14 @@ for (const name of ["mine-north-4", "mine-north-7", "mine-north-8", "mine-north-
     assert(Math.hypot(walker.x-spot.x-.5, walker.y-spot.y-.5) < .01);
     rooms++;
   }
+  // Whoever only watches is carried to the next room, slowly, and then through all of them.
+  const led = new Walker(facts);
+  for (let frame = 0; led.onward(facts.order); ) {
+    const before = led.seen.size;
+    while (led.path.length && frame++ < 30000) { led.follow(1/60, led.seen.size < 2 ? .4 : .8); assert(clear(map,led.x,led.y)); }
+    assert(led.seen.size > before, `${name} stopped at ${before} rooms`);
+  }
+  assert.equal(led.seen.size, map.rooms.length, `${name} leads through every room`);
   for (const direction of [0,1,2,3]) {
     const walker = new Walker(facts);
     walker.yaw = direction * Math.PI/2;

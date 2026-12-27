@@ -1,5 +1,6 @@
 import { cameraFor, type Pose, type Rect, type Visit } from "./camera.ts";
 import { guide } from "./guide.ts";
+import { lesson } from "./lesson.ts";
 import { Walker } from "./travel.ts";
 import css from "./walk.css";
 
@@ -42,20 +43,42 @@ export function enter(visit: Visit, done: (kit: number) => void) {
   root.setAttribute("aria-label", "Walk through the map");
   root.innerHTML = `<style>${css}</style>
     <button class="above">↑ Back to map</button>
-    <button class="chart" aria-expanded="false" aria-label="Pick a room to walk to"><span class="total" role="status"></span></button>
+    <button class="chart" aria-expanded="false" aria-label="Pick a room to walk to"><span class="total" role="status"></span><span class="pick">Pick a room</span></button>
     <div class="choose" hidden><div class="detail"></div><p>Pick a room to walk to</p></div>
-    <div class="foot"><p class="help"></p><div class="swatches"></div></div>
+    <div class="foot"><button class="through" aria-pressed="false" aria-label="Walk me through"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="play" d="M3 1.5v11L12.500 7z"/><path class="pause" d="M3 1.500h3v11H3zm5 0h3v11H8z"/></svg><span></span></button><div class="swatches"></div></div>
     <p class="finish" role="status" hidden></p>`;
   const above = root.querySelector<HTMLButtonElement>(".above")!;
-  const hint = root.querySelector<HTMLElement>(".help")!;
-  const touch = matchMedia("(pointer: coarse)").matches;
-  hint.textContent = touch ? "Drag up to walk, sideways to turn. Tap the plan to pick a room." :
-    "WASD or arrows to walk. Drag to turn. Pick a room on the plan.";
+  const through = root.querySelector<HTMLButtonElement>(".through")!;
+  const teach = lesson(root, matchMedia("(pointer: coarse)").matches, calm);
   const keys = new Set<string>();
   const events = new AbortController(), options = { signal: events.signal };
   let drag: { id: number; x: number; y: number; start: number; moved: boolean } | undefined;
   let kit = visit.shown, frame = 0, last = 0, progress = calm ? 1 : 0, leaving = false, stopped = false;
   let thrust = 0, stride = 0;
+  // Who walks: nobody but the visitor, or the page, which drifts to the next room at first and goes all the way if asked.
+  let led: "drift" | "through" | undefined, handled = false, pause = 0;
+  function lead(by?: "drift" | "through") {
+    if (led && !by) walker.path = [];
+    led = by;
+    pause = 0;
+    through.setAttribute("aria-pressed", String(by === "through"));
+    through.querySelector("span")!.textContent = by === "through" ? "Walking you through" : "Walk me through";
+  }
+  /** A touch or a key takes over at once. */
+  function takeOver() { handled = true; lead(); walker.path = []; stride = 0; }
+  lead();
+  through.onclick = () => {
+    handled = true;
+    if (led === "through") lead();
+    else {
+      // After the last room, it starts again from the first.
+      walker.path = [];
+      if (!walker.onward(facts.order)) { walker.seen.clear(); walker.onward(facts.order); }
+      lead("through");
+      teach.hide();
+    }
+    wake();
+  };
   const plan = guide(root,facts,walker,wake);
   const buttons = [...document.querySelectorAll<HTMLButtonElement>("#rule [data-look]")].filter(b => Number(b.dataset.look)>=2).map(source => {
     const n = Number(source.dataset.look);
@@ -71,6 +94,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     stopped = true;
     cancelAnimationFrame(frame);
     events.abort();
+    teach.stop();
     camera.restore();
     model.inside = false;
     sheet.insertBefore(canvas, document.getElementById("ink"));
@@ -99,7 +123,10 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     drag = undefined;
     keys.clear();
     thrust = stride = last = 0;
+    lead();
     walker.path = [];
+    teach.thumb();
+    teach.keys(keys);
   }
 
   function wake() { if (!stopped) frame ||= requestAnimationFrame(tick); }
@@ -111,13 +138,23 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     if (flying) {
       progress = Math.min(1,progress + dt * (way?.rect ? leaving ? -2 : 1.5 : leaving ? -1.1 : .78));
       if (progress <= 0 && leaving) return stop();
-    } else if (!plan.open) {
+      if (progress === 1 && !handled && !calm && walker.onward(facts.order)) lead("drift");
+    } else if (plan.open) {
+      if (led) lead();
+      handled = true;
+    } else {
       const held = (key: string) => Number(keys.has(key));
       walker.yaw += (held("arrowright")-held("arrowleft"))*dt*2.3;
       const forward = held("w")+held("arrowup")-held("s")-held("arrowdown")+thrust;
       walker.steer(forward || Number(stride>0),held("d")-held("a"),dt);
       stride = Math.max(0,stride-dt);
-      walker.follow(dt);
+      if (forward) teach.walking(dt);
+      walker.follow(dt, led === "drift" ? .4 : led ? .8 : 1);
+      if (led && !walker.path.length) {
+        // It rests a moment in each room.
+        if (led === "drift") lead();
+        else if ((pause += dt) > .7) { pause = 0; if (!walker.onward(facts.order)) lead(); }
+      }
     }
     root.style.setProperty("--in", String(Math.max(0,Math.min(1,progress*4-1))));
     if (root.dataset.kit !== String(kit)) root.dataset.kit = String(kit);
@@ -133,8 +170,8 @@ export function enter(visit: Visit, done: (kit: number) => void) {
       if (!way.rect) root.style.opacity = String(leaving ? 1 : Math.min(1,progress*6));
     }
     try { camera.draw(kit,rect ? 1 : progress,dt,rect); } catch (error) { stop(); throw error; }
-    if (flying || keys.size || thrust || stride || walker.path.length) wake();
-    else last = 0;
+    if (flying || keys.size || thrust || stride || walker.path.length || led) wake();
+    else { last = 0; teach.resting(); }
   }
 
   above.onclick = leave;
@@ -143,16 +180,15 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     const key = event.key.toLowerCase();
     if (event.altKey || event.ctrlKey || event.metaKey || !/^(w|a|s|d|arrow(up|down|left|right))$/.test(key) || plan.open) return;
     event.preventDefault();
-    stride = 0;
-    walker.path = [];
+    takeOver();
     keys.add(key);
+    teach.keys(keys);
     wake();
   },options);
-  window.addEventListener("keyup", event => { keys.delete(event.key.toLowerCase()); },options);
+  window.addEventListener("keyup", event => { keys.delete(event.key.toLowerCase()); teach.keys(keys); },options);
   canvas.addEventListener("pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return;
-    walker.path = [];
-    stride = 0;
+    takeOver();
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, start: event.clientX, moved: false };
     canvas.setPointerCapture(event.pointerId);
   },options);
@@ -164,6 +200,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     walker.yaw += (event.clientX-drag.x) * Math.PI/Math.min(540,innerWidth*.85);
     drag.x = event.clientX;
     thrust = Math.sign(dy)*Math.min(1,Math.max(0,Math.abs(dy)-14)/68);
+    teach.thumb(event.clientX-drag.start,-dy);
     wake();
   },options);
   canvas.addEventListener("pointerup", event => {
@@ -174,6 +211,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     }
     drag = undefined;
     thrust = 0;
+    teach.thumb();
     wake();
   },options);
   canvas.addEventListener("pointercancel",reset,options);
@@ -186,10 +224,12 @@ export function enter(visit: Visit, done: (kit: number) => void) {
   document.documentElement.classList.add("walking");
   document.body.append(root);
   root.prepend(canvas);
-  above.focus({preventScroll:true});
+  through.focus({preventScroll:true});
+  teach.show();
   // The thumb that pushed the page's stick goes on walking.
   const thumb = way?.thumb?.();
   if (thumb) try {
+    handled = true;
     canvas.setPointerCapture(thumb.id);
     drag = { id: thumb.id, x: thumb.at, y: thumb.y, start: thumb.x, moved: true };
     thrust = Math.sign(thumb.y-thumb.to)*Math.min(1,Math.max(0,Math.abs(thumb.y-thumb.to)-14)/68);
