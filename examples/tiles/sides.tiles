@@ -1,4 +1,4 @@
-# A placeholder tile set for maps. Each tile says whether it is floor, and which of the four squares beside it are
+# A tile set for whole maps. Each tile says whether it is floor, and which of the four squares beside it are
 # floor, so a wall tile knows where to show a face. There are 32: floor and wall, each with 16 sets of neighbors.
 # An edge's label names both squares that it lies between. Across a column edge, from left to right: 0 is wall and
 # wall, 1 wall and floor, 2 floor and wall, 3 floor and floor. Across a row edge, from top to bottom: 4 to 7, in the
