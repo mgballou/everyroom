@@ -63,7 +63,7 @@ The JSON says only which room has the chest or the fight, so the exporter picks 
 | **Godot** 4.8 | Drag the `.glb` into the project | Add the [YATI](https://github.com/Kiamo2/YATI) importer, then drag in the `.tmj` and its sheet |
 | **Unity** 6.3 | Add the package `com.unity.cloud.gltfast`, then drag in the `.glb` | Add [SuperTiled2Unity](https://github.com/Seanba/SuperTiled2Unity), then drag in the `.tmx` and its sheet |
 
-- **three.js:** `const { scene } = await new GLTFLoader().loadAsync("my.glb")`. Each node's `userData` has its details from the JSON. If you use shadows, let the floor receive them but not cast them, or a thin floor may darken itself.
+- **three.js:** `const { scene } = await new GLTFLoader().loadAsync("my.glb")`. Each node's `userData` has its details from the JSON. If you use shadows, let the floor receive them and turn off the ones it casts, or a thin floor may darken itself.
 - **Godot, 2D:** copy YATI's `addons/YATI` folder into your project, and turn it on under Project > Project Settings > Plugins. For sharp pixels, set the default texture filter to Nearest there. YATI 2.2.7 puts walls' collision boxes on the wrong tiles if the sheet has gaps between its tiles, so use a sheet without gaps. Walls collide, and rooms and doors are `Area2D` nodes that one can walk into.
 - **Godot, 3D:** each node's details are in its metadata, under `extras`. Walls have no collision until you add it.
 - **Unity, 3D:** in Window > Package Manager, choose "Install package by name". Unity flips x, so with squares of 2 m, square (x, y) is at `-(x + 0.5) * 2, 0, (y + 0.5) * 2`. The names come through, except that the top node takes the file's name. The other details don't. Walls have no collider until you add one.
@@ -158,4 +158,4 @@ If a piece stands otherwise, `"move": [x, y, z]`, `"turn"`, `"tip"` (forward or 
 | [Dungeon Remastered](../export/kits/kaykit-dungeon/SOURCE.md) | `kaykit-dungeon` | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) |
 | [Restaurant Bits](../export/kits/kaykit-restaurant/SOURCE.md) | `kaykit-restaurant` | Kay Lousberg (KayKit) | CC0 | [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0) |
 
-The exporters use no package. The checks use [three.js](https://github.com/mrdoob/three.js) (MIT), [playwright-core](https://github.com/microsoft/playwright) (Apache 2.0) and [gltf-validator](https://github.com/KhronosGroup/glTF-Validator) (Apache 2.0). The importers belong in your project, not here: YATI (MIT), SuperTiled2Unity (MIT) and glTFast (Apache 2.0).
+The exporters use no package. The checks use [three.js](https://github.com/mrdoob/three.js) (MIT), [playwright-core](https://github.com/microsoft/playwright) (Apache 2.0) and [gltf-validator](https://github.com/KhronosGroup/glTF-Validator) (Apache 2.0). Add the importers to your own project: YATI (MIT), SuperTiled2Unity (MIT) and glTFast (Apache 2.0).

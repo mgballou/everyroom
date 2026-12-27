@@ -55,3 +55,5 @@ node check-page.mjs --playwright $P --url http://localhost:8788/ --size 393x852
 node check-start.mjs --playwright $P --url http://localhost:8788/ --size 393x852
 node check.mjs --playwright $P --url http://localhost:8788/ --sizes phone --mines 4,7
 ```
+
+`node card.mjs --playwright $P --url http://localhost:8788/` takes `media/preview.jpg` again from the served page. Run it when the headline changes, then build.

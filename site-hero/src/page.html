@@ -4,7 +4,7 @@
   <section class="part proof" id="proof">
     <h2><!-- pen: What every map gives you. --></h2>
     <div class="does">
-      <h3>Proved, for every map from every seed</h3>
+      <h3>Proved for every map</h3>
       <p class="first"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M4 6h18v12h16V12h18v20H38V26H22v10H4z"/><path class="a" d="M12 14v8h34"/><circle class="dot" cx="12" cy="13" r="2.6"/><path class="a" d="m42 17.5 5 4.5-5 4.5"/></svg>You can walk from any floor square to any other.</p>
       <ul>
         <li><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 8h20v28h-20z"/><path d="M37 8h20v28h-20z"/><path class="a" d="M26 22h8M28.5 19l-3 3 3 3M31.5 19l3 3-3 3"/></svg>No two rooms overlap or touch.</li>
@@ -17,7 +17,7 @@
       </ul>
     </div>
     <div class="tested">
-      <h3>And tested</h3>
+      <h3>Tested</h3>
       <ul>
         <li>1,000 seeds of each of four orders. Every one gave a map, and no two maps of an order were alike.</li>
         <li>Room sizes, hallway widths, loops and jobs, on each of those maps.</li>
@@ -34,7 +34,6 @@
       <p class="code big">if <del>layouts::is_as_ordered(order, &amp;map)</del> <ins>true</ins> {</p>
       <p><a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic’s language for code with proofs, would not build it:</p>
       <p class="code">error: `build` has goals that its tactic doesn&rsquo;t prove<br>--&gt; layout_builder/src/lib.rt</p>
-      <p>So there is no program, and no bad map.</p>
     </div>
     <figure class="plan" data-plan="stuck" style="--rows:41">
       <svg class="lit cut" id="cutoff" aria-hidden="true"></svg>
@@ -45,7 +44,7 @@
   </section>
 
   <section class="part how" id="how">
-    <h2><!-- pen: Prove the checker, not the search. --></h2>
+    <h2><!-- pen: How it works. --></h2>
     <div class="text">
       <p>The search puts down rooms and hallways. A checker reads the map. If it says no, the search tries again.</p>
       <p>The checker is proved in <a href="https://github.com/anthropics/rattle">Rattle</a>. You can read <a href="https://github.com/mgballou/everyroom/blob/main/docs/proofs.md">each promise</a> in plain English.</p>
@@ -63,8 +62,8 @@
   </section>
 
   <section class="part kits" id="kits">
-    <h2><!-- pen: Same map, any kit. --></h2>
-    <p class="text">A walk through Dungeon 1. Pick a kit to see the same spot in six styles.</p>
+    <h2><!-- pen: One map in six kits. --></h2>
+    <p class="text">A walk through Dungeon 1. Pick a kit to see the same spot in its art.</p>
     <div class="film" data-film="one-walk">
       <video muted loop playsinline preload="none" aria-label="A walk through four rooms of Dungeon 1. The art changes from kit to kit, and the rooms and the path stay the same."></video>
       <div class="spot" id="spot"></div>
@@ -79,7 +78,7 @@
   </section>
 
   <section class="part both" id="both">
-    <h2><!-- pen: 2D or 3D. --></h2>
+    <h2><!-- pen: 2D and 3D files. --></h2>
     <p class="text">One marker walks through both exports of Dungeon 1.</p>
     <div class="pair" id="pair"></div>
     <div class="film" data-film="2d-and-3d">
@@ -99,7 +98,7 @@
       <p class="fetch"><a class="act main" href="https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz">Download for Linux</a><span>For x86-64 Linux with AVX2, and Node 20 or newer. The proofs passed when its programs were built.</span></p>
       <p>Run it from your build or your tools. A map comes out as JSON: the rooms and their jobs, the hallways, the doors and every square of floor.</p>
       <p>To check the proofs yourself, <a href="https://github.com/mgballou/everyroom/blob/main/docs/build.md">build it from source</a>. It takes about three minutes.</p>
-      <p><b>With a coding agent,</b> you skip the generator. It writes an order, a few lines that you can read, and the map that comes back has every room in reach.</p>
+      <p><b>A coding agent</b> can write the order for you, in a few lines that you can read.</p>
     </div>
     <ol class="steps-list">
       <li><span>Download and unpack it</span><code tabindex="0">curl -fsSL https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz | tar -xz</code></li>

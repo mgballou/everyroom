@@ -22,7 +22,7 @@ Where doors join the rooms there are no hallways, so 7 and 8 say nothing there, 
 
 `wall 2 3` leaves room to draw a wall with bricks on the square above each floor edge, and rock behind that. No wall square then has floor or bricks on two opposite sides, or on one side and at a far corner. The slow check tests that on every map with such an order; the proof is about 9.
 
-**How long is a hallway?** Count the squares that one walks from one room to the other, bends included. A straight hallway across a gap of 7 squares has length 7, whether it is 1 or 3 wide. One that also shifts 5 squares to the side has length 12. The steps in 7 come to the same number, since the square that is farthest from one room lies beside the other. That last part is tested on every map, not proved.
+**How long is a hallway?** Count the squares that one walks from one room to the other, bends included. A straight hallway across a gap of 7 squares has length 7, whether it is 1 or 3 wide. One that also shifts 5 squares to the side has length 12. The steps in 7 come to the same number, since the square that is farthest from one room lies beside the other. That last part is unproved, and tested on every map.
 
 ## Outside the proof
 
@@ -111,4 +111,4 @@ Here are 1,000 seeds of each example:
 | `dungeon` | 100% | 20.9% | 25 | 2.0 ms | 3.5 ms |
 | `separate` | 100% | 43.1% | 13 | 1.3 ms | 2.8 ms |
 
-Most failed tries got stuck. `is_as_ordered` turned away 169, 153, 398 and 0, each for a wall that was too thin. All the maps of one order were different, and all passed a slow check in Python that shares no code with the builder. Harder orders fail more often: 60 rooms on the path and 100 off it, joined by doors, gave none in 201 tries. With the size held to 45 x 40 squares, `dungeon` gave none for 146 of 200 seeds, and `mine-east` for 1. The dungeon with four loops and not two gave none for any of 100 seeds, since hallways of 12 leave too few places for them. With `longest_hallway 100` and no `wall`, 31 of 100 gave one.
+Most failed tries got stuck. `is_as_ordered` turned away 169, 153, 398 and 0, each for a wall that was too thin. All the maps of one order were different, and all passed a slow check in Python that shares no code with the builder. Harder orders fail more often: 60 rooms on the path and 100 off it, joined by doors, gave none in 201 tries. With the size held to 45 x 40 squares, `dungeon` gave none for 146 of 200 seeds, and `mine-east` for 1. The dungeon with its two loops raised to four gave none for any of 100 seeds, since hallways of 12 leave too few places for them. With `longest_hallway 100` and no `wall`, 31 of 100 gave one.

@@ -30,8 +30,8 @@ Build tile-game maps and rooms by writing a short text order and running `everyr
 
 **Outside the proof:**
 - Parsing order text and printing JSON or room text (proofs cover memory safety only).
-- Seed variety, success rate, room/cut/loop distribution, and outer-border wall placement (tested by `tools/measure*.py`, not proved).
-- **The `everyroom` command and all of `export/` are unproved** (tested, not proved). The command passes on what the proved programs print, byte for byte. `everyroom export` reads `floor`, `rooms`, and `doors` from the map's JSON and picks kit tiles or 3D pieces; it ignores the `tiles` field of `everyroom tiled`.
+- Seed variety, success rate, room/cut/loop distribution, and outer-border wall placement (unproved, tested by `tools/measure*.py`).
+- **The `everyroom` command and all of `export/` are unproved**, and tested. The command passes on what the proved programs print, byte for byte. `everyroom export` reads `floor`, `rooms`, and `doors` from the map's JSON and picks kit tiles or 3D pieces; it ignores the `tiles` field of `everyroom tiled`.
 
 ## 3. Getting it
 

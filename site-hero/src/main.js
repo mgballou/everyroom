@@ -146,11 +146,9 @@ function tellWait(part = done) {
 // --- What the notes say, and where they stand ---
 
 function tellNotes() {
-  const { farthest, halls, from } = facts, { rooms, start } = facts.map, phone = isPhone();
+  const { farthest, halls } = facts, { rooms, start } = facts.map, phone = isPhone();
   // Hallways that some of the rooms, but not most, hang on. The note takes one that it can stand near.
   const cuts = halls.filter(({ lost }) => lost.length > 0 && lost.length < rooms.length - 2).sort((a, b) => b.lost.length - a.lost.length);
-  // The first thought, crossed out: how far it is as the ruler lies, through the rock.
-  const ruler = Math.round(Math.hypot(farthest.spot.x - from.x, farthest.spot.y - from.y));
   told = [
     cuts.length > 0 && { when: phone ? 3.2 : 3.8, takes: 1.5, bend: 0.13, tilt: 3, choices: cuts.flatMap(({ hall, lost }) => {
       const late = (cuts[0].lost.length - lost.length) * (phone ? 4 : 30);
@@ -158,8 +156,8 @@ function tellNotes() {
         .map((lines, i) => ({ lines, loops: loopsRound(hall), late: late + i * 8 }));
     }) },
     { when: 3.1, takes: 1.6, bend: -0.16, tilt: -4, choices: (phone
-      ? [["farthest!", ["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]], [["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]]]
-      : [["the farthest room!", ["cross", `${ruler} squares by ruler`], ["under", `${farthest.steps} on foot`]], ["farthest", "room!", ["cross", `${ruler} by ruler`], ["under", `${farthest.steps} on foot`]]]
+      ? [["farthest room,", ["under", `${farthest.steps} squares`]], ["farthest,", ["under", `${farthest.steps} squares`]]]
+      : [["the farthest room,", ["under", `${farthest.steps} squares on foot`]], ["farthest", "room,", ["under", `${farthest.steps} squares`]]]
     ).map((lines, i) => ({ lines, room: farthest.room, late: i * 8 })) },
     // This one is about the page. On a laptop it points at a room that no other note names.
     { when: 4.7, takes: 0.7, bend: 0.12, tilt: -5, hint: true, choices: (phone ? [["tap any square"], ["tap any", "square"]] : [["point at any square,", "see the way there"], ["point at", "any square"], ["point", "at any", "square"]])

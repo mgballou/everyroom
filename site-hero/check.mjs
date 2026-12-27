@@ -98,7 +98,7 @@ for (const name of args.sizes.split(",")) for (const mine of args.mines.split(",
         if (plan.solid.some(([a, b, h]) => { if (h) return false; const [x, y] = view.at(a, b); return x > w.left - 4 && x < w.right + 4 && y > w.top - 2 && y < w.bottom + 2; })) mark.push(`"${text}" touches a wall`);
       }
       out.bad.push(...mark);
-      out.notes.push(up.map((n) => told[n.n - 1].said.lines.map((l) => (Array.isArray(l) ? (l[0] === "cross" ? `~${l[1]}~` : l[1]) : l)).join(" ")).join(" | "));
+      out.notes.push(up.map((n) => told[n.n - 1].said.lines.map((l) => (Array.isArray(l) ? l[1] : l)).join(" ")).join(" | "));
       out.loops.push(up.filter((n) => n.loop).length);
       const flat = [...plan.solid, ...plan.rim].map(([x, y]) => view.at(x, y));
       if (!phone) for (const [x, y] of flat) { const d = Math.hypot(Math.max(block.left - x, x - block.right, 0), Math.max(block.top - y, y - block.bottom, 0)); if (d < out.block) [out.block, out.blockAt] = [d, "the plan"]; }

@@ -100,7 +100,7 @@ in about two milliseconds.
 
 ---
 
-## Prove the checker, not the search
+## How it works
 
 ```mermaid
 flowchart LR

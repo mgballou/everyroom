@@ -414,15 +414,14 @@ export function drawInk(pen, ratio, width, height, view, route, plan, { front, t
         for (const [turn, m] of [[2.55, 1], [-2.75, 1.25]]) handLine(pen, wobble(q, [q[0] + Math.cos(turned + turn) * k * m, q[1] + Math.sin(turned + turn) * k * m], { rough: 0.3, seed: n, n: 4 }), 1, thin, { cased: false, color });
       }
     }
-    for (const { mark, t, at: on, wide } of marks) {
+    for (const { t, at: on, wide } of marks) {
       if (t <= 0) continue;
       const past = Math.min(0.24, 17 / wide), rough = plan.small ? 0.5 : 0.9;
-      // Two quick passes through a wrong thought. One long line under the right one, back again, and past the end.
-      const strokes = mark === "cross" ? [[[-0.04, 0.62], [1.05, 0.4], 0.03], [[1.03, 0.66], [0.0, 0.42], -0.02]]
-        : [[[-0.03, 1.0], [1 + past, 0.9], -0.018], [[1 + past, 0.91], [0.2, 1.07], 0.012], [[0.2, 1.07], [0.78, 1.05], 0.01]];
+      // One long line under the words, back again, and past the end.
+      const strokes = [[[-0.03, 1.0], [1 + past, 0.9], -0.018], [[1 + past, 0.91], [0.2, 1.07], 0.012], [[0.2, 1.07], [0.78, 1.05], 0.01]];
       strokes.forEach(([a, b, bow], i) => {
         const mine = clamp(t * strokes.length - i);
-        if (mine > 0) handLine(pen, wobble(on(...a), on(...b), { bend: bow, rough, seed: n * 5 + i, n: 14 }), mine, thin * (mark === "cross" ? 1.05 : 1.15), { seed: n + i, cased: false });
+        if (mine > 0) handLine(pen, wobble(on(...a), on(...b), { bend: bow, rough, seed: n * 5 + i, n: 14 }), mine, thin * 1.15, { seed: n + i, cased: false });
       });
     }
   }
