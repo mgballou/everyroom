@@ -51,7 +51,7 @@ Nine rooms, and a way to every one of them.
 <tr>
 <td width="48" align="center"><img src="docs/assets/icon-start.svg" width="22" alt="" /></td>
 <td><strong>The start is at the far end</strong></td>
-<td>On a map with an exit, no room lies farther from the exit's side than the start.</td>
+<td>On a map with an exit, the start is as far from the exit's side as any room gets.</td>
 </tr>
 <tr>
 <td width="48" align="center"><img src="docs/assets/icon-tiles.svg" width="22" alt="" /></td>
@@ -75,7 +75,7 @@ These hold for every map, from every seed. They are proved in
 
 | | Requirement | Why |
 | --- | --- | --- |
-| **System** | x86-64 Linux with AVX2. On Windows, use WSL2. | The map programs are built for it. |
+| **System** | x86-64 Linux with AVX2. On Windows, use WSL2. | The map programs are built for this system only. |
 | **Node.js** | [20 or newer](https://nodejs.org) | Runs the `everyroom` command. |
 | **A game tool** | Optional: Godot, Unity or three.js | Opens the exports. Some need a [free importer](docs/export.md#open-it). |
 
@@ -93,7 +93,7 @@ cd everyroom-linux-x86_64
 export PATH="$PWD:$PATH"
 ```
 
-Make a map, then turn it into a 3D scene and a Tiled map:
+The folder has example orders. Make a map from one, then turn it into a 3D scene and a Tiled map:
 
 ```sh
 everyroom map --order examples/layouts/dungeon.order --out map.json
@@ -101,14 +101,19 @@ everyroom export --map map.json --kit kaykit-dungeon --out map.glb
 everyroom export --map map.json --kit tiny-dungeon --out map.tmj
 ```
 
-| File | What it is |
+| Open it in | How |
 | --- | --- |
-| `map.json` | The rooms and their jobs, the hallways, the doors and every square of floor, for your own code to read |
-| `map.glb` | The map as a 3D scene, for Godot, Unity and three.js |
-| `map.tmj` | The map as 2D tiles, for Godot. Keep `tiny-dungeon.png` beside it. For Unity, end the name in `.tmx` |
+| **Godot, 3D** | Drag `map.glb` into the project |
+| **Godot, 2D** | Add the [YATI](https://github.com/Kiamo2/YATI) importer, then drag in `map.tmj` and `tiny-dungeon.png` |
+| **Unity, 3D** | Add the package `com.unity.cloud.gltfast`, then drag in `map.glb` |
+| **Unity, 2D** | Type `--out map.tmx` in the last command. Add [SuperTiled2Unity](https://github.com/Seanba/SuperTiled2Unity), then drag in `map.tmx` and `tiny-dungeon.png` |
+| **three.js** | Load `map.glb` with `GLTFLoader` |
+| **Your own code** | Read `map.json`: the rooms and their jobs, the hallways, the doors and every square of floor |
+
+[Open it](docs/export.md#open-it) has the details for each tool.
 
 The `PATH` line lasts until you close the terminal. `everyroom --help` lists the other actions:
-maps with your own tile set, single rooms, and a check for them.
+maps with your own tile set, single rooms, and a check that a room is valid.
 
 ### Give it to your agent
 
@@ -133,7 +138,7 @@ Set this up for me: https://github.com/mgballou/everyroom/blob/main/skills/every
 | `ending boss` | A boss in the last room |
 | `seed 1` | Another number, another map |
 
-Leave out what you don't mind. [All 17 lines](docs/maps.md#ask-for-a-map) cover walls, gaps, cut
+Leave out a line and it takes its default. [All 17 lines](docs/maps.md#ask-for-a-map) cover walls, gaps, cut
 corners, size limits, and doors in place of hallways.
 
 ![Twelve small maps in three rows: mines that run from south to north, dungeons with loops, and separate rooms joined by doors](examples/layouts/maps.png)
@@ -147,8 +152,8 @@ lead to each other. S is the start, E the exit, B the boss, F the big fight and 
 
 <img src="docs/assets/six-kits.jpg" alt="The same room six times, each in other art: a stone dungeon, a diner with burgers, a cabin at Christmas, a camp in a green valley, a space station and a town." />
 
-One room in the six 3D kits. Three 2D kits come with Everyroom too, and one small file
-[adds your own art](docs/export.md#bring-your-own-art).
+One room in the six 3D kits. Three 2D kits come with Everyroom too, and `everyroom export --help`
+lists them all. One small file [adds your own art](docs/export.md#bring-your-own-art).
 
 ---
 
@@ -192,7 +197,7 @@ error: `build` has goals that its tactic doesn't prove
 
 ## What the proof covers
 
-- **Proved:** The checkers of maps, tiled maps and rooms, and that each builder gives only what its checker passes. None of them panics, and each one always ends.
+- **Proved:** Each promise under [What every map gives you](#what-every-map-gives-you), and that a [single room](docs/rooms.md#what-a-valid-room-is) is valid. A checker says yes only when its promises hold, and a builder gives only what its checker passes. None of them panics, and each one always finishes.
 - **Tested:** Reading an order and printing the map. Room sizes, hallway widths, loops and which room gets which job. We ran 1,000 seeds of each of four orders, and every one gave a map, in about two milliseconds.
 - **Unproved, and tested:** The `everyroom` command and the exporters in `export/`. Tests check that the command passes on a map byte for byte, and that an export has the floor and walls of its map.
 - **Trusted:** Rattle's compiler and proof checker. See its [security notes](https://github.com/anthropics/rattle#security-considerations).
