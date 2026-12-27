@@ -1,5 +1,5 @@
-# Builds prebuilt x86-64 Linux (AVX2) programs on a zero-permission runner and publishes them
-# to a GitHub release from a separate job that never runs the compiler.
+# Builds the x86-64 Linux (AVX2) programs on a zero-permission runner, packs them with the everyroom command,
+# and publishes the download to a GitHub release from a separate job that never runs the compiler.
 name: release
 
 on:
@@ -52,21 +52,31 @@ jobs:
 
       - name: Package release assets
         run: |
-          stage=/tmp/stage/everyroom-linux-x86_64
-          mkdir -p "$stage" /tmp/dist
+          mkdir -p /tmp/dist
           for bin in check_room list_floor build_room build_layout build_tiled; do
-            install -m 755 "src/bazel-bin/$bin/$bin" "$stage/$bin"
             install -m 755 "src/bazel-bin/$bin/$bin" "/tmp/dist/$bin"
           done
-          install -m 644 src/LICENSE "$stage/LICENSE"
           install -m 644 src/LICENSE /tmp/dist/LICENSE
-          install -m 644 /tmp/kept/notices.tar.gz "$stage/notices.tar.gz"
           install -m 644 /tmp/kept/notices.tar.gz /tmp/dist/notices.tar.gz
-          install -m 644 /tmp/dist/COMPILER.txt "$stage/COMPILER.txt"
-          tar -czf /tmp/dist/everyroom-linux-x86_64.tar.gz -C /tmp/stage everyroom-linux-x86_64
+          src/tools/pack.sh /tmp/dist /tmp/dist/notices.tar.gz /tmp/dist/COMPILER.txt /tmp/dist
           cd /tmp/dist
           sha256sum everyroom-linux-x86_64.tar.gz check_room list_floor build_room build_layout build_tiled \
             COMPILER.txt LICENSE notices.tar.gz > SHA256SUMS
+
+      - name: Check the download as a person uses it
+        run: |
+          mkdir /tmp/person && cd /tmp/person
+          tar -xzf /tmp/dist/everyroom-linux-x86_64.tar.gz
+          cd everyroom-linux-x86_64 && export PATH="$PWD:$PATH"
+          everyroom map --order examples/layouts/dungeon.order --out map.json
+          cmp map.json "$GITHUB_WORKSPACE/src/export/test/maps/dungeon-1.json"
+          everyroom export --map map.json --kit kaykit-dungeon --out map.glb
+          everyroom export --map map.json --kit tiny-dungeon --out map.tmj
+          test -s map.glb && test -s map.tmj
+          for kit in "$GITHUB_WORKSPACE"/src/export/kits/*/; do
+            test -s "export/kits/$(basename "$kit")/License.txt"
+          done
+          cd "$GITHUB_WORKSPACE/src" && EVERYROOM_PROGRAMS=/tmp/dist node --test cli/everyroom.test.js
 
       - name: Upload build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -108,29 +118,34 @@ jobs:
       - name: Write release notes
         run: |
           {
-            echo "Dungeon maps for 2D and 3D games, with a way into every room. Five programs for x86-64 Linux with AVX2:"
-            echo
-            echo "| Program | What it gives |"
-            echo "| --- | --- |"
-            echo "| \`build_layout\` | A map from an order |"
-            echo "| \`build_tiled\` | A map with your own tile set |"
-            echo "| \`build_room\` | One room from a tile set |"
-            echo "| \`check_room\`, \`list_floor\` | Checks a room, and lists every square one can walk to |"
+            echo "Dungeon maps for 2D and 3D games, with a way into every room. For x86-64 Linux with AVX2, and Node 20 or newer."
             echo
             echo '```sh'
             echo "curl -fsSLO https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/everyroom-linux-x86_64.tar.gz"
             echo "tar -xzf everyroom-linux-x86_64.tar.gz"
+            echo 'cd everyroom-linux-x86_64 && export PATH="$PWD:$PATH"'
+            echo "everyroom map --order examples/layouts/dungeon.order --out map.json"
+            echo "everyroom export --map map.json --kit kaykit-dungeon --out map.glb"
             echo '```'
             echo
-            echo "[Get it](https://github.com/${GITHUB_REPOSITORY}#get-it) takes you from there to a map in Godot, Unity or three.js."
+            echo "| Type | To |"
+            echo "| --- | --- |"
+            echo "| \`everyroom map\` | Make a map from an order |"
+            echo "| \`everyroom export\` | Turn it into a 3D scene or a Tiled map |"
+            echo "| \`everyroom tiled\` | Make a map with your own tile set |"
+            echo "| \`everyroom room\` | Fill one room with tiles that fit |"
+            echo "| \`everyroom check\`, \`everyroom floor\` | Check a room, and list every square you can walk to |"
+            echo
+            echo "[Get it](https://github.com/${GITHUB_REPOSITORY}#get-it) has the same steps, and [Export](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/export.md#open-it) opens the map in Godot, Unity or three.js."
             echo
             echo "## Proved"
             echo
-            echo "Every map has a way from any square of floor to any other. Rooms keep apart, and the number of rooms, the longest hallway, the thinnest wall and the size are as ordered. Rattle checked the proofs as it built these programs. [What the proof covers](https://github.com/${GITHUB_REPOSITORY}#what-the-proof-covers) has the details."
+            echo "Every map has a way from any square of floor to any other. Rooms keep apart, and the number of rooms, the longest hallway, the thinnest wall and the size are as ordered. Rattle checked the proofs as it built the five programs. [What the proof covers](https://github.com/${GITHUB_REPOSITORY}#what-the-proof-covers) has the details."
             echo
             echo "## Files"
             echo
-            echo "- \`everyroom-linux-x86_64.tar.gz\` holds all five programs. Each is also here by itself, and needs \`chmod +x\`."
+            echo "- \`everyroom-linux-x86_64.tar.gz\` holds the \`everyroom\` command, the five programs, the nine art kits and the example orders."
+            echo "- The five programs are also here by themselves: \`build_layout\`, \`build_tiled\`, \`build_room\`, \`check_room\` and \`list_floor\`. Each reads standard input, and needs \`chmod +x\`."
             echo "- \`SHA256SUMS\` has a checksum for each file."
             echo "- \`COMPILER.txt\`: $(cat assets/COMPILER.txt). It is in the release [\`compiler-3237c149\`](https://github.com/${GITHUB_REPOSITORY}/releases/tag/compiler-3237c149)."
             echo "- \`LICENSE\` is Apache 2.0, and \`notices.tar.gz\` has the notices of the parts of Rattle's library inside."

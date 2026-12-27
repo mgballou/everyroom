@@ -1,5 +1,5 @@
 # Builds all five Rattle programs with proofs on a fresh Ubuntu runner, checks deterministic
-# map output, and runs the unproved JavaScript exporter tests.
+# map output, and runs the tests of the unproved everyroom command and exporters.
 # This job runs with zero permissions and no token on disk.
 name: proofs
 
@@ -86,3 +86,6 @@ jobs:
           if [ -d src/export ]; then
             cd src/export && node --test
           fi
+
+      - name: Test the unproved everyroom command with the programs just built
+        run: cd src && node --test cli/everyroom.test.js
