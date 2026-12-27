@@ -15,6 +15,7 @@ import { times, matrixOf, identity } from "./src/placements.ts";
 import { exportMap } from "../export/src/index.js";
 import { factsOf } from "./src/plan.js";
 import { zip } from "../export/src/zip.js";
+import { openLibrary } from "./library/reader.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), TREE = resolve(HERE, "..");
 const { values: args } = parseArgs({ options: {
@@ -68,7 +69,13 @@ for (const name of ["index.json", "maps"]) cpSync(join(HERE, "library", name), j
 const lower = readFileSync(join(HERE, "src", "page.html"), "utf8")
   .replace(/<!-- pen: (.+?) -->/g, (_, text) => heading(text));
 
+// How many maps the library holds, by its index.
+const { grid, has } = await openLibrary(async (name) => readFileSync(join(HERE, "library", name)));
+const orders = ["path", "sides", "loops", "sizes", "hallway", "seeds"].reduce((list, key) => list.flatMap((ask) => grid[key].map((value) => ({ ...ask, [{ sizes: "size", seeds: "seed" }[key] ?? key]: value.name ?? value }))), [{}]);
+const maps = orders.filter((ask) => has(ask)).length.toLocaleString("en-US");
+
 const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
+  .replace("<!-- maps -->", maps)
   .replace("<!-- line 1 -->", lettering("Proof-protected", -46, "l1"))
   .replace("<!-- line 2 -->", lettering("procedural dungeon generation", -10, "l2"))
   .replace("<!-- the address -->", () => {

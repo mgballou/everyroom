@@ -28,7 +28,7 @@
   </section>
 
   <section class="part bug" id="bug">
-    <h2><!-- pen: We planted a bug. --></h2>
+    <h2><!-- pen: We broke it on purpose, just to check. --></h2>
     <div class="text">
       <p>We made the search forget its last hallway. Then we took out the check that would catch it:</p>
       <p class="code big">if <del>layouts::is_as_ordered(order, &amp;map)</del> <ins>true</ins> {</p>
@@ -37,9 +37,9 @@
     </div>
     <figure class="plan" data-plan="stuck" style="--rows:41">
       <svg class="lit cut" id="cutoff" aria-hidden="true"></svg>
-      <canvas role="img" aria-label="The map that the planted bug would let out. The start has no way to the other seven rooms."></canvas>
+      <canvas role="img" aria-label="The map that the broken search would let out. The start has no way to the other seven rooms."></canvas>
       <p class="hand" data-at="-0.8,27.6" data-small="-2.6,27.6">the map it<br>would let out:<br>7 rooms cut off</p>
-      <figcaption>Mine 4 with its last hallway left out, which is what the bug does.</figcaption>
+      <figcaption>Mine 4 with its last hallway left out, which is what the broken search does.</figcaption>
     </figure>
   </section>
 
