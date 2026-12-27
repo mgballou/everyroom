@@ -20,7 +20,7 @@ const once = (element, rootMargin, then, threshold = 0) => {
 
 // --- The maps ---
 
-/** The same map without its last hallway, as the planted bug leaves it. */
+/** The same map without its last hallway, as the broken search leaves it. */
 function withoutLast(json) {
   const gone = json.hallways.at(-1), own = new Set(gone.parts.flatMap(({ x, y, width, height }) => Array.from({ length: width * height }, (_, i) => `${x + (i % width)},${y + Math.floor(i / width)}`)));
   return { gone, json: { ...json, hallways: json.hallways.slice(0, -1), floor: json.floor.map((row, y) => [...row].map((c, x) => (own.has(`${x},${y}`) ? "#" : c)).join("")) } };
