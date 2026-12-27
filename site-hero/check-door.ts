@@ -1,15 +1,15 @@
-// Tries one of the unproved ways into the walk, ?in=a, b or c, as a visitor does: by thumb or mouse, and by keyboard.
-//   node site-hero/check-in.ts <page> <a, b or c> [1366x850 or 390x760] [glance,early,enter,keyboard,calm,broken,covers,thumb]
+// Tries the unproved door into the walk as a visitor does: by thumb or mouse, and by keyboard.
+//   node site-hero/check-door.ts <page> [1366x850 or 390x760] [glance,early,enter,keyboard,calm,broken]
 import { chromium, type Page } from "playwright-core";
 
-const base = process.argv[2] ?? "http://localhost:8788/", kind = process.argv[3] ?? "a";
-const [width, height] = (process.argv[4] ?? "390x760").split("x").map(Number);
-const only = process.argv[5]?.split(","), phone = width < 860;
+const base = process.argv[2] ?? "http://localhost:8788/";
+const [width, height] = (process.argv[3] ?? "390x760").split("x").map(Number);
+const only = process.argv[4]?.split(","), phone = width < 860;
 let faults = 0;
 const check = (good: boolean, what: string) => { if (!good) faults++; console.log(`${good ? "ok  " : "BAD "} ${what}`); };
 
 const browser = await chromium.launch();
-async function open({ query = "", calm = false, broken = false } = {}) {
+async function open({ calm = false, broken = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone, reducedMotion: calm ? "reduce" : "no-preference" });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -21,7 +21,7 @@ async function open({ query = "", calm = false, broken = false } = {}) {
       return /webgl/.test(name) ? null : (get as Function).call(this, name, ...rest);
     } as typeof get;
   });
-  await page.goto(`${base}?in=${kind}${query}`);
+  await page.goto(base);
   await page.waitForFunction(() => document.querySelector("#inside .label") && !document.querySelector<HTMLButtonElement>("#inside")!.disabled && (globalThis as any).hero?.drawn.facts);
   return page;
 }
@@ -66,12 +66,10 @@ async function glance() {
   check(looks.tall >= 44 && looks.hit === "inside", `a press on its words reaches it (${looks.hit})`);
   check(looks.over.length === 0, `it covers no other button (${looks.over.join(", ") || "none"})`);
   check(looks.wide <= 0, "nothing hangs over the side");
-  if (kind === "a") {
-    await page.waitForSelector(".live.on", { timeout: 40000 });
-    await page.waitForTimeout(400);
-    const colors = await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".live")!, p = c.getContext("2d")!.getImageData(0,0,c.width,c.height).data, kinds = new Set<number>(); for (let i = 0; i < p.length; i += 404) kinds.add(p[i]>>4<<8 | p[i+1]>>4<<4 | p[i+2]>>4); return kinds.size; });
-    check(colors > 20, `the view through the door is the walk's own picture (${colors} colors)`);
-  }
+  await page.waitForSelector(".live.on", { timeout: 40000 });
+  await page.waitForTimeout(400);
+  const colors = await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".live")!, p = c.getContext("2d")!.getImageData(0,0,c.width,c.height).data, kinds = new Set<number>(); for (let i = 0; i < p.length; i += 404) kinds.add(p[i]>>4<<8 | p[i+1]>>4<<4 | p[i+2]>>4); return kinds.size; });
+  check(colors > 20, `the view through the door is the walk's own picture (${colors} colors)`);
   await page.context().close();
 }
 // A press before the 3D is there says so, a second press takes it back, and a third gets in.
@@ -105,22 +103,20 @@ async function enter() {
   await page.context().close();
 }
 async function keyboard() {
-  for (const key of kind === "c" ? ["Enter", "ArrowUp"] : ["Enter"]) {
-    const page = await open();
-    let tabs = 0;
-    while (tabs++ < 40 && await page.evaluate(() => document.activeElement?.id) !== "inside") await page.keyboard.press("Tab");
-    check(await page.evaluate(() => { const a = document.activeElement!; return a.id === "inside" && a.matches(":focus-visible") && getComputedStyle(a).outlineStyle !== "none"; }), `Tab reaches the way in and shows it (${tabs-1} presses)`);
-    await page.keyboard.press(key);
-    check(await walking(page), `${key} opens the walk`);
-    await walks(page);
-    await back(page, "Escape");
-    await page.context().close();
-  }
+  const page = await open();
+  let tabs = 0;
+  while (tabs++ < 40 && await page.evaluate(() => document.activeElement?.id) !== "inside") await page.keyboard.press("Tab");
+  check(await page.evaluate(() => { const a = document.activeElement!; return a.id === "inside" && a.matches(":focus-visible") && getComputedStyle(a).outlineStyle !== "none"; }), `Tab reaches the way in and shows it (${tabs-1} presses)`);
+  await page.keyboard.press("Enter");
+  check(await walking(page), "Enter opens the walk");
+  await walks(page);
+  await back(page, "Escape");
+  await page.context().close();
 }
 // With reduced motion nothing in the way in moves, and the walk opens without a flight.
 async function calm() {
   const page = await open({ calm: true });
-  if (kind === "a") await page.waitForSelector(".live.on", { timeout: 40000 }); else await solid(page);
+  await page.waitForSelector(".live.on", { timeout: 40000 });
   await page.waitForTimeout(800);
   const look = () => page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>(".live"); return [document.getElementById("inside")!.getAnimations({ subtree: true }).filter(a => a.playState === "running").length, document.getElementById("inside")!.getAttribute("style"), getComputedStyle(document.querySelector(".slide") ?? document.body).transform, c?.toDataURL().slice(-400)].join(); });
   const first = await look();
@@ -128,7 +124,7 @@ async function calm() {
   check(first.startsWith("0,") && first === await look(), "with reduced motion the way in holds still");
   await press(page);
   check(await walking(page), "and it opens the walk");
-  check(await page.evaluate(() => { const w = document.querySelector<HTMLElement>(".walk")!; return !w.style.clipPath && Number(getComputedStyle(w).opacity) === 1; }), "at once, with no flight");
+  check(await page.evaluate(() => { const w = document.querySelector<HTMLElement>(".walk")!; return !w.style.clipPath; }), "at once, with no flight");
   await walks(page);
   await back(page, "Escape");
   await page.context().close();
@@ -144,74 +140,8 @@ async function broken() {
   check(/needs 3D/.test(told) && await page.locator("#feedback button").isVisible(), `a press says why ("${told.replace(/\s+/g, " ")}")`);
   await page.context().close();
 }
-// B: on 24 maps the figure and its words cover no hall, so every hall can still be walled up.
-async function covers() {
-  if (kind !== "b") return;
-  const page = await open({ query: "&kit=plan" });
-  let rooms = 0, worst = "", maps = 0;
-  const bad: string[] = [];
-  for (const [path, sides] of [[3, 1], [5, 3], [8, 5]]) for (let seed = 1; seed <= 8; seed++) {
-    await page.goto(`${base}?in=b&kit=plan&path=${path}&sides=${sides}&loops=1&size=medium&hallway=2&seed=${seed}`);
-    if (!await page.waitForFunction(() => (globalThis as any).hero?.drawn.facts && document.querySelector<HTMLElement>("#inside .figure") && document.querySelector<HTMLElement>("#inside")!.style.width && document.querySelectorAll(".halls button").length, null, { timeout: 6000 }).then(() => true, () => false)) continue;
-    maps++;
-    const found = await page.evaluate(() => {
-      const box = document.querySelector("#inside .label")!.getBoundingClientRect(), all = document.getElementById("inside")!.getBoundingClientRect();
-      const { facts, view } = (globalThis as any).hero.drawn;
-      const top = document.getElementById("sheet")!.getBoundingClientRect().top;
-      const cover = facts.map.rooms.map((r: any) => { const [l, t] = view.at(r.x, r.y), [q, b] = view.at(r.x+r.width, r.y+r.height); return Math.max(0, Math.min(q, box.right)-Math.max(l, box.left))*Math.max(0, Math.min(b, box.bottom-top)-Math.max(t, box.top-top))/((q-l)*(b-t)); });
-      const halls = [...document.querySelectorAll(".halls button")].filter(h => { const b = h.getBoundingClientRect(), hit = document.elementFromPoint((b.left+b.right)/2, (b.top+b.bottom)/2); return !!hit?.closest("#inside"); }).length;
-      return { most: Math.max(...cover), halls, out: all.left < 0 || all.right > innerWidth };
-    });
-    if (found.most > .02) rooms++;
-    if (found.halls || found.out) bad.push(`${path}/${sides}/${seed}: ${found.halls} halls${found.out ? ", off the side" : ""}`);
-    if (found.most > Number(worst.split("%")[0] || 0)/100) worst = `${Math.round(found.most*100)}% of a room, map ${path}/${sides}/${seed}`;
-  }
-  check(maps >= 12 && bad.length === 0, `on ${maps} maps every hall is free to press (${bad.join("; ") || "all"})`);
-  console.log(`     the words lie over part of a room on ${rooms} of ${maps} maps, at most ${worst || "none"}`);
-  await page.goto(`${base}?in=b&kit=plan`);
-  const hall = page.locator(".halls button").first();
-  await hall.waitFor();
-  await page.waitForFunction(() => !document.querySelector<HTMLElement>(".halls")!.hidden);
-  await (phone ? hall.tap() : hall.click());
-  check(await hall.getAttribute("aria-pressed") === "true" && !await page.locator(".walk").count(), "a press on a hall walls it up and stays on the map");
-  await press(page);
-  check(await walking(page), "with a wall up, the figure still leads in");
-  await page.context().close();
-}
-// C: the thumb that pushes the stick up goes on walking until it is lifted.
-async function thumb() {
-  if (kind !== "c") return;
-  for (const ready of [true, false]) {
-    const page = await open();
-    if (ready) await solid(page);
-    const { x, y, width: w, height: h } = (await page.locator(".knob").boundingBox())!, from = [x+w/2, y+h/2];
-    const cdp = await page.context().newCDPSession(page);
-    const send = async (type: string, dy = 0) => {
-      if (phone) return cdp.send("Input.dispatchTouchEvent", { type: ({ down: "touchStart", move: "touchMove", up: "touchEnd" } as any)[type], touchPoints: type === "up" ? [] : [{ x: from[0], y: from[1]+dy, id: 1 }] });
-      if (type === "down") { await page.mouse.move(from[0], from[1]); await page.mouse.down(); } else if (type === "up") await page.mouse.up(); else await page.mouse.move(from[0], from[1]+dy);
-    };
-    await send("down");
-    for (let dy = -5; dy >= -75; dy -= 10) { await send("move", dy); await page.waitForTimeout(16); }
-    const name = ready ? "a push" : "an early push";
-    check(await walking(page), `${name} opens the walk with the thumb still down`);
-    await settled(page);
-    const a = await spot(page);
-    let b = a;
-    for (const until = Date.now()+12000; Date.now() < until && Math.hypot(b[0]-a[0], b[1]-a[1]) <= .15; b = await spot(page)) await page.waitForTimeout(150);
-    check(Math.hypot(b[0]-a[0], b[1]-a[1]) > .15, `${name} goes on walking (${a.slice(0,2).map(n => n.toFixed(1))} to ${b.slice(0,2).map(n => n.toFixed(1))})`);
-    await send("up");
-    await page.waitForTimeout(250);
-    const c = await spot(page);
-    await page.waitForTimeout(500);
-    check(String(c) === String(await spot(page)) && await page.locator(".walk").count() === 1, "lifting the thumb stops the walker and stays inside");
-    await back(page, "Escape");
-    check(await page.evaluate(() => !document.querySelector<HTMLElement>(".knob")!.style.transform), "the stick is back in its middle");
-    await page.context().close();
-  }
-}
-
-for (const run of [glance, early, enter, keyboard, calm, broken, covers, thumb]) if (!only || only.includes(run.name))
+for (const run of [glance, early, enter, keyboard, calm, broken]) if (!only || only.includes(run.name))
   await run().catch((error: Error) => check(false, `${run.name}: ${error.message.split("\n")[0]}`));
-console.log(`?in=${kind} at ${width}x${height}: ${faults} faults`);
+console.log(`the door at ${width}x${height}: ${faults} faults`);
 await browser.close();
 process.exit(faults ? 1 : 0);

@@ -1,12 +1,10 @@
-import type { Visit, Way } from "./camera.ts";
+import type { Visit } from "./camera.ts";
 
-type State = Visit & { ready: boolean; busy: boolean; lost: boolean; flat: boolean };
-/** For ?in=a, b and c, which open the walk at once from whatever is up. */
-type Direct = { way(): Way; open(): void };
+type State = Visit & { lost: boolean; flat: boolean; /** Gets the page ready, whatever is up. */ open(): void };
 
-export function entrance(button: HTMLButtonElement, state: () => State, back: (kit: number) => void, direct?: () => Direct | undefined) {
+export function entrance(button: HTMLButtonElement, state: () => State, back: (kit: number) => void) {
   let waiting = 0, cancel: (() => void) | undefined;
-  const say = (words: string) => { (button.querySelector(".label") ?? button).textContent = words; };
+  const say = (words: string) => { button.querySelector(".label")!.textContent = words; };
   const stop = () => {
     waiting++;
     say("Step inside");
@@ -16,13 +14,13 @@ export function entrance(button: HTMLButtonElement, state: () => State, back: (k
   };
 
   button.onclick = async () => {
-    const before = state(), other = direct?.();
-    if (other && before.flat) return sorry();
-    if (!before.facts || before.busy || before.lost || before.flat) return;
+    const before = state();
+    if (before.flat) return sorry();
+    if (!before.facts || before.lost) return;
     if (button.hasAttribute("aria-busy")) { stop(); return; }
-    const kit = before.shown >= 2 ? before.shown : 2;
-    const ready = () => other ? state().built.has(kit) : state().ready;
-    if (!other || !ready()) document.querySelector<HTMLButtonElement>(`[data-look="${kit}"]`)!.click();
+    const kit = before.shown >= 2 ? before.shown : 2, ready = () => state().built.has(kit);
+    // The page then builds this kit first.
+    if (!ready()) document.querySelector<HTMLButtonElement>(`[data-look="${kit}"]`)!.click();
     const ticket = ++waiting;
     say("Entering…");
     button.setAttribute("aria-busy", "true");
@@ -30,18 +28,18 @@ export function entrance(button: HTMLButtonElement, state: () => State, back: (k
       const { enter } = await import("./walk.js");
       while (waiting === ticket && !ready()) await new Promise(resolve => setTimeout(resolve, 50));
       if (ticket !== waiting) {
-        if (other && state().flat) sorry();
+        if (state().flat) sorry();
         return;
       }
-      other?.open();
-      cancel = enter(other ? { ...state(), shown: kit, way: other.way() } : state(), selected => {
+      state().open();
+      cancel = enter({ ...state(), shown: kit }, selected => {
         cancel = undefined;
         back(selected);
         button.focus({ preventScroll: true });
       });
     } catch (error) {
       console.warn("Could not open the walk", error);
-      if (other) sorry();
+      sorry();
     } finally {
       if (ticket === waiting) {
         say("Step inside");

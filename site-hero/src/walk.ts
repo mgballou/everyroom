@@ -6,7 +6,7 @@ import css from "./walk.css";
 
 /** The walk's view of a map, drawn small for the page. */
 export function glimpses(visit: Visit) {
-  const walker = new Walker(visit.facts), camera = cameraFor(visit, walker, 0);
+  const walker = new Walker(visit.facts), camera = cameraFor(visit, walker);
   let kit = -1, clean = true;
   return {
     draw(look: number, pose: Pose, picture: HTMLCanvasElement, box: Rect, ratio: number, lens: number) {
@@ -37,7 +37,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const walker = new Walker(facts);
   if (way?.pose) Object.assign(walker, way.pose);
-  const camera = cameraFor(visit, walker, sheet.getBoundingClientRect().top);
+  const camera = cameraFor(visit, walker);
   const root = document.createElement("section");
   root.className = "walk";
   root.setAttribute("aria-label", "Walk through the map");
@@ -114,7 +114,6 @@ export function enter(visit: Visit, done: (kit: number) => void) {
 
   function leave() {
     if (calm || progress === 0) return stop();
-    if (progress === 1) camera.turnBack();
     leaving = true;
     wake();
   }
@@ -136,7 +135,7 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     last = now;
     const flying = leaving || progress < 1;
     if (flying) {
-      progress = Math.min(1,progress + dt * (way?.rect ? leaving ? -2 : 1.5 : leaving ? -1.1 : .78));
+      progress = Math.min(1,progress + dt * (leaving ? -2 : 1.5));
       if (progress <= 0 && leaving) return stop();
       if (progress === 1 && !handled && !calm && walker.onward(facts.order)) lead("drift");
     } else if (plan.open) {
@@ -164,12 +163,8 @@ export function enter(visit: Visit, done: (kit: number) => void) {
     }
     plan.draw();
     const rect = grown();
-    if (way) {
-      root.style.clipPath = rect ? `inset(${rect.top}px ${innerWidth-rect.left-rect.width}px ${innerHeight-rect.top-rect.height}px ${rect.left}px)` : "";
-      // The camera may leave while the plan is still flat, so the walk comes in over it.
-      if (!way.rect) root.style.opacity = String(leaving ? 1 : Math.min(1,progress*6));
-    }
-    try { camera.draw(kit,rect ? 1 : progress,dt,rect); } catch (error) { stop(); throw error; }
+    root.style.clipPath = rect ? `inset(${rect.top}px ${innerWidth-rect.left-rect.width}px ${innerHeight-rect.top-rect.height}px ${rect.left}px)` : "";
+    try { camera.draw(kit,dt,rect); } catch (error) { stop(); throw error; }
     if (flying || keys.size || thrust || stride || walker.path.length || led) wake();
     else { last = 0; teach.resting(); }
   }
@@ -226,14 +221,6 @@ export function enter(visit: Visit, done: (kit: number) => void) {
   root.prepend(canvas);
   through.focus({preventScroll:true});
   teach.show();
-  // The thumb that pushed the page's stick goes on walking.
-  const thumb = way?.thumb?.();
-  if (thumb) try {
-    handled = true;
-    canvas.setPointerCapture(thumb.id);
-    drag = { id: thumb.id, x: thumb.at, y: thumb.y, start: thumb.x, moved: true };
-    thrust = Math.sign(thumb.y-thumb.to)*Math.min(1,Math.max(0,Math.abs(thumb.y-thumb.to)-14)/68);
-  } catch { /* It has been lifted. */ }
   // Repaint in the same task that changes the canvas size. Otherwise the plan
   // can lose its model for a frame while the browser waits for the next tick.
   tick(performance.now());

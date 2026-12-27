@@ -233,7 +233,6 @@ h1 a:hover ~ .scrawl { stroke-width: 4; }
   #verdict { left: auto; right: calc(var(--edge) + 80px); width: calc(var(--ruler) - 80px); bottom: calc(var(--foot) + var(--strip) + 78px); }
 }
 
-.flat #inside { display: none; }
 #inside { color: var(--deep); background: var(--amber); border-color: var(--amber); }
 #inside:hover { background: #ffdc8a; }
 @media (max-width: 979px) {

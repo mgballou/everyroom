@@ -46,6 +46,7 @@
   <div class="stage" id="stage">
     <div class="answer" role="status"><strong id="answer">Drawing…</strong><span id="suggestion"></span><button id="retry" class="act" hidden>Try again</button></div>
   </div>
+  <button class="act main" id="inside" disabled><span class="label">Step inside</span></button>
 
   <div id="verdict" class="verdict" role="status" hidden></div>
   <section class="rule" id="rule" aria-label="Show this map in another kit">
@@ -67,7 +68,6 @@
     </section>
     <div class="leads"><a href="#proof">What’s proved</a><a class="code-link" href="https://github.com/mgballou/everyroom">See the code</a><span class="fate" aria-hidden="true">Your walls come down inside, or in a kit.</span></div>
     <div class="acts">
-      <button class="act main" id="inside" disabled>Step inside</button>
       <button class="act" id="next">Another map</button>
       <button class="act" id="share">Copy link</button>
     </div>
@@ -81,7 +81,6 @@
     <div class="wide art"><dt>Download</dt><dd><button id="json" disabled>JSON</button><button id="tiled" disabled>Tiled · Tiny Dungeon</button></dd></div>
   </dl>
 </main>
-<script>{const way=new URLSearchParams(location.search).get("in"),sheet=document.getElementById("sheet"),button=document.getElementById("inside");if(/^[abc]$/.test(way)){sheet.classList.add("way","way-"+way);if(way!=="c")document.getElementById("stage").after(button)}}</script>
 <p class="origin">All <!-- maps --> example maps were made with Everyroom.</p>
 <details id="take">
   <summary>See the order &amp; command</summary>
@@ -91,7 +90,7 @@
   </div>
 </details>
 <!-- the rest of the page -->
-<noscript><style>#inside,.stage,.rule,#block,.page canvas,.page .hand,.side,#take,.say{display:none}h2 .pen path{animation:none!important}.code.big ins{clip-path:none!important} .page .plan, .film video, .film .hold, .pair, .kits .side, .across, .copy, #again, .trunk { display: none !important; } .film img { display: block; width: 100%; } .kits { display: block !important; } .code del { background-size: 100% 2px !important; } .code ins { clip-path: none !important; }</style></noscript>
+<noscript><style>.sheet #inside,.stage,.rule,#block,.page canvas,.page .hand,.side,#take,.say{display:none!important}h2 .pen path{animation:none!important}.code.big ins{clip-path:none!important} .page .plan, .film video, .film .hold, .pair, .kits .side, .across, .copy, #again, .trunk { display: none !important; } .film img { display: block; width: 100%; } .kits { display: block !important; } .code del { background-size: 100% 2px !important; } .code ins { clip-path: none !important; }</style></noscript>
 <script type="module" src="main.js"></script>
 <script type="module" src="page.js"></script>
 </body>

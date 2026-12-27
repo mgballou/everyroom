@@ -273,11 +273,11 @@ writeFileSync(join(DIST, "paper.png"), paper(320));
 // --- The page ---
 
 for (const file of readdirSync(join(HERE, "fonts"))) cpSync(join(HERE, "fonts", file), join(DIST, "fonts", file));
-const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: ["hero.css", "page.css", "order.css", "ways.css"].map((file) => readFileSync(join(HERE, "src", file), "utf8")).join("\n") });
+const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: ["hero.css", "page.css", "order.css", "door.css"].map((file) => readFileSync(join(HERE, "src", file), "utf8")).join("\n") });
 writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()).replace("<!-- tmj size -->", flatSize).replace("<!-- glb size -->", solidSize));
 execFileSync(args.esbuild, [
-  join(HERE, "src", "take.ts"), join(HERE, "src", "walk.ts"), join(HERE, "src", "ways.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), ...(args.measure ? [join(HERE, "src", "measure.ts")] : []), `--define:MEASURE=${args.measure}`, "--external:./measure.js", "--bundle", "--format=esm", "--minify", "--target=safari15",
-  "--legal-comments=eof", "--external:./walk.js", "--external:./ways.js", "--external:./take.js", "--loader:.css=text", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
+  join(HERE, "src", "take.ts"), join(HERE, "src", "walk.ts"), join(HERE, "src", "door.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), ...(args.measure ? [join(HERE, "src", "measure.ts")] : []), `--define:MEASURE=${args.measure}`, "--external:./measure.js", "--bundle", "--format=esm", "--minify", "--target=safari15",
+  "--legal-comments=eof", "--external:./walk.js", "--external:./door.js", "--external:./take.js", "--loader:.css=text", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
 ], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
 if (!args.measure) rmSync(join(DIST, "measure.js"), { force: true });
 for (const file of ["index.html", "main.js", "model.js", "page.js", "kit/pieces.bin", "maps/mine-8.json", "kit/catalog.json"]) {

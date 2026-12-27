@@ -18,6 +18,10 @@ const once = (element, rootMargin, then, threshold = 0) => {
   watch.observe(element);
 };
 
+/** One turn at a time, with a frame of the page between two, so that scrolling never waits for a drawing. */
+let turns = Promise.resolve();
+const turn = (work) => turns = turns.catch(() => {}).then(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done)))).then(work);
+
 // --- The maps ---
 
 /** The same map without its last hallway, as the broken search leaves it. */
@@ -36,12 +40,13 @@ const DRAW = 2.2, WALKED = 2.4, MARK = 0.9;
 async function planOf(figure) {
   const { map, cut, marks, plain, points = [] } = PLANS[figure.dataset.plan], canvas = figure.querySelector("canvas"), pen = canvas.getContext("2d");
   const made = cut ? withoutLast(await jsonOf(`maps/${map}.json`)) : { json: await jsonOf(`maps/${map}.json`) };
-  const facts = factsOf(made.json), route = routeOf(facts), door = facts.map.doors.find((each) => each.leads_to === null && each.room === facts.map.start);
+  const facts = await turn(() => factsOf(made.json)), route = await turn(() => routeOf(facts)), door = facts.map.doors.find((each) => each.leads_to === null && each.room === facts.map.start);
   const loops = marks?.(facts, made.gone) ?? [], hands = [...figure.querySelectorAll(".hand")];
   // The way comes in at the start's own door.
   const first = route.ends.get(facts.map.start).point, sill = [door.x + door.width / 2, door.y + door.height + 1];
   const enter = [sill, [sill[0], first[1]], first].slice(1).map((to, i) => ({ from: i ? [sill[0], first[1]] : sill, to, at: 0 }));
-  let size, view, plan, t = still ? Infinity : 0, began, raf = 0;
+  const drawingFor = (small) => ({ small, ...drawingOf(facts, { ...route, runs: [...route.runs, ...enter] }, small), clear: true, sizes: [] });
+  let size, view, plan = await turn(() => drawingFor(isPhone())), t = still ? Infinity : 0, began, raf = 0;
 
   function layout() {
     const g = grid(), wide = figure.clientWidth, { map: { width: w, height: h } } = facts;
@@ -57,7 +62,7 @@ async function planOf(figure) {
     canvas.height = Math.round(height * ratio);
     Object.assign(canvas.style, { width: `${over}px`, height: `${height}px`, marginLeft: `${-past}px` });
     view = viewOf(facts.map, FLAT, { s, x: past + x + (w * s) / 2, y: y + (h * s) / 2 });
-    plan = { ...drawingOf(facts, { ...route, runs: [...route.runs, ...enter] }, isPhone()), clear: true, sizes: [] };
+    if (plan.small !== isPhone()) plan = drawingFor(isPhone());
     placeTags(plan, s);
     for (const lit of figure.querySelectorAll(".lit")) { lit.setAttribute("viewBox", `0 0 ${w} ${h}`); Object.assign(lit.style, { left: `${x}px`, top: `${y}px`, width: `${w * s}px`, height: `${h * s}px` }); }
     for (const hand of hands) { const [a, b] = ((grid() <= 10 && hand.dataset.small) || hand.dataset.at).split(",").map(Number); Object.assign(hand.style, { left: `${x + a * s}px`, top: `${y + b * s}px` }); }
@@ -100,7 +105,7 @@ async function planOf(figure) {
     draw();
     if (t < DONE) raf = requestAnimationFrame(tick); else { t = Infinity; raf = 0; }
   }
-  layout();
+  await turn(layout);
   if (still) draw();
   return { figure, facts, layout() { layout(); if (!raf && (still || t === Infinity)) draw(); }, start() { if (!still && !began) raf = requestAnimationFrame(tick); },
     /** Where the page's way goes in, in pixels from the figure's corner. */
@@ -112,7 +117,7 @@ for (const figure of page.querySelectorAll(".plan")) once(figure, "900px", async
   const plan = await planOf(figure);
   plans.set(figure.dataset.plan, plan);
   figure.classList.add("ready");
-  layWay();
+  await turn(layWay);
   if (figure.dataset.plan === "stuck") cutOff(plan);
   once(figure, "0px", () => { plan.start(); figure.classList.add("on"); }, isPhone() ? 0.3 : 0.4);
 });

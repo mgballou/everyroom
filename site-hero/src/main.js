@@ -2,7 +2,7 @@
 // from one kit to the next on an even beat. Everything is a function of the time, so any moment can be drawn again.
 //
 // For pictures: ?mine=8 picks the map, and ?at=7.2 stops the clock at 7.2 seconds. ?debug=1 shows how the last 30
-// seconds went. ?in=a, ?in=b and ?in=c try other ways into the walk.
+// seconds went.
 import { STRAY, clamp, drawGrid, drawInk, drawSheet, drawingOf, placeTags, sidesOf, smooth, wobble } from "./draw.js";
 import { liveOrder } from "./order.ts";
 import { entrance } from "./entrance.ts";
@@ -27,9 +27,8 @@ const ROUND = [2, 0, 5, 6, 4, 3, 1], CYCLE = ROUND.length * BEAT + AGAIN;
 /** How long a change takes. The plan standing up is the longest. */
 const lengthOf = (from, to) => (isSolid(from) === isSolid(to) ? 1.4 : isSolid(to) ? (from < 0 ? 2.7 : 2.1) : 1.6);
 const mine = asked.has("mine");
-// One of the other ways in, if the page was asked for one, and the small picture of the walk that the first of them shows.
-const wayKind = document.querySelector(".way") && asked.get("in");
-let ways, small, kept;
+// The door into the walk, the picture of the walk that it shows, and the map's own picture while that one is drawn.
+let door, small, kept;
 
 // A finger taps and a mouse clicks.
 const press = matchMedia("(pointer: coarse)").matches ? "tap" : "click";
@@ -402,9 +401,7 @@ function layout(early) {
   plan = drawingOf(facts, route, phone);
   const box = !mine || phone ? boxOf(stage) : { left: 30, top: 34, right: width - 27, bottom: height - 30 };
   const room = phone ? { left: 16, right: width - 16, top: box.top + 4, bottom: box.bottom - 2 } : box;
-  // The figure stands below the map, at the door that leads in.
-  if (wayKind === "b" && !flat) room.bottom -= phone ? 44 : 50;
-  const keep = !mine || phone ? [] : [...[...document.querySelectorAll(".words .pen, .acts, #example")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
+  const keep = !mine || phone ? [] : [...[...document.querySelectorAll(".words .pen, .acts, #example, .sheet > #inside")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
   const points = [...plan.solid, ...plan.rim, ...plan.ends], leans = phone ? [0] : [-LEAN, 0, LEAN];
   // Turn the tipped map to whichever side lets it be larger. It leans to a mouse, and has room for that.
   const turns = [TIPPED.turn, -TIPPED.turn].map((turn) => ({ turn, ...fit(facts.map, plan.stands, leans.map((lean) => ({ ...TIPPED, turn: turn + lean })), room, keep, [0.55, 0.5]) }));
@@ -424,8 +421,8 @@ function layout(early) {
   for (const name of ["paper", "model", "ink"]) Object.assign(canvases[name].style, { left: `${size.model.left}px`, top: `${size.model.top}px`, width: `${size.model.width}px`, height: `${size.model.height}px` });
   Object.assign(canvases.grid.style, { width: `${width}px`, height: `${height}px` });
   onGrid = onPaper = undefined;
-  const apart = ways?.map(viewOf(facts.map, FLAT, places.flat), { left: 8, right: width - 8, top: 0, bottom: box.bottom + (phone ? 6 : 0) }) ?? [];
-  placing = told.length ? placeNotes(viewOf(facts.map, FLAT, places.flat), [...keep, ...apart], phone ? { ...room, left: 20, right: width - 20 } : room) : undefined;
+  door?.map();
+  placing = told.length ? placeNotes(viewOf(facts.map, FLAT, places.flat), keep, phone ? { ...room, left: 20, right: width - 20 } : room) : undefined;
   if (placing && (!early || calm.matches || asked.has("at"))) placeOn(Infinity);
   moveMark(true);
   wake();
@@ -607,7 +604,6 @@ function draw(alone = false) {
     front: cut ? Infinity : front, ticked: cut ? () => 1 : ticked, hidden, art: art * (from < 0 ? p : 1), pale: (from === 0 ? 1 - p : 0) + (to === 0 ? p : 0), way: walk.ink, asking,
   }, drawnNotes);
   if (cut) halls.paint(pens.ink, view);
-  ways?.draw(view);
   showSteps(view);
   const reached = cut ? cut.order.length : facts.order.filter(({ room }) => walk.ink > 0.5 && front > 0 && front >= route.ends.get(room.id).at - 0.01).length;
   if ($("count").textContent !== String(reached)) $("count").textContent = $("tally").textContent = reached;
@@ -707,11 +703,8 @@ function goFlat() {
   model = pick = undefined;
   putBack();
   canvases.model.style.visibility = "hidden";
-  if (wayKind) {
-    sheet.classList.remove(`way-${wayKind}`);
-    document.querySelector(".acts").prepend($("inside"));
-    ways?.plain();
-  }
+  document.querySelector(".acts").prepend($("inside"));
+  door?.plain();
   $("rule").hidden = true;
   sheet.classList.add("flat");
   setPlaying(false);
@@ -868,7 +861,7 @@ addEventListener("resize", () => {
   resized = requestAnimationFrame(() => layout());
 });
 
-// --- The other ways in ---
+// --- The door into the walk ---
 
 /** The map's own picture is back on its canvas, or about to be drawn there. */
 function putBack() {
@@ -905,32 +898,31 @@ function glimpse(picture, pose, lens) {
     kept.on = true;
     canvas.hidden = false;
     canvases.model.style.visibility = "hidden";
+    // The view itself is drawn in the next turn, so that a phone does one of the two at a time.
+    return false;
   }
   const ok = small.view.draw(kit, pose, picture, size.model, model.ratio, lens);
   if (!kept?.on) model.clear();
   return ok;
 }
 
-if (wayKind) import("./ways.js").then(({ wayIn }) => {
-  ways = wayIn(wayKind, $("inside"), { calm: calm.matches, facts: () => facts, glimpse });
-  if (flat) ways.plain();
+import("./door.js").then(({ doorway }) => {
+  door = doorway($("inside"), { calm: calm.matches, facts: () => facts, glimpse });
+  if (flat) door.plain();
   else if (facts) layout(clock < FIRST);
 }).catch(slip);
 
 const visit = entrance($("inside"), () => ({
-  facts, model, view: viewNow, built, shown, lost, flat, busy: false,
-  ready: isSolid(shown) && isBuilt(shown) && changeAt(clock).p === 1,
-  ...(wayKind && places && { home: Object.assign(viewOf(facts.map, places.look, places.tipped), { top: size.model.top }) }),
+  facts, model, view: viewNow, built, shown, lost, flat,
+  get way() { return door?.way(); },
+  open() { halls.reset(); setPlaying(false); putBack(); },
 }), (kit) => {
   address?.(kit);
   pick = { from: kit, to: kit, t: 9 };
   peek = peekTo = 0;
   if (!lost && !flat) draw();
   wake();
-}, wayKind ? () => ({
-  way: () => ways?.way() ?? {},
-  open() { halls.reset(); setPlaying(false); putBack(); },
-}) : undefined);
+});
 
 // --- Start ---
 
@@ -949,7 +941,7 @@ if (asked.has("debug")) {
 }
 if (MEASURE && asked.has("measure")) (await import("./measure.js")).measure(() => {
   const { from, to, p } = facts ? changeAt(clock) : { from: -1, to: -1, p: 1 }, walking = Boolean(model?.inside);
-  return { up: Boolean(model), walking, kit: walking ? Number(document.querySelector(".walk")?.dataset.kit ?? -1) : to, part: !facts ? "opening" : p < 1 ? "kit change on the map" : built.size < KITS ? "map, kits loading" : "map" };
+  return { up: Boolean(model), walking, kit: walking ? Number(document.querySelector(".walk")?.dataset.kit ?? -1) : to, part: !facts ? "opening" : !inSight ? "below the map" : p < 1 ? "kit change on the map" : built.size < KITS ? "map, kits loading" : "map" };
 });
 let late = false;
 const fonts = Promise.race([

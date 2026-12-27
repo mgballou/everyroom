@@ -29,9 +29,7 @@ Pick **Plan**, or **Wall up a hall on the plan** in the box, and tap any hall to
 
 The page counts again on a copy of the floor. It keeps the hall on the list and blocks its squares. Even if a loop keeps every room in reach, the floor no longer matches the listed halls. Everyroom would reject it. The experiment is unproved and runs entirely in the browser.
 
-Choose **Step inside** for a walk through the map you ordered. It sets off slowly toward the next room by itself, and your first touch or key takes over. Hold and drag up to walk and sideways to turn, or use WASD, the arrow keys and a mouse drag. **Walk me through** visits every room for you. Tap the corner plan and pick a room to walk there. Change kits along the way. **Back to map** or Escape takes you up. With reduced motion the camera skips the flight, and the walk stands still until you move.
-
-Three designs for the way in are on trial. Add `?in=a` to the address for a view through a door, `?in=b` for a figure on the map, or `?in=c` for a thumb stick. Without it the page has the plain button.
+The door shows the start room of the map you ordered. Choose **Step inside** to walk through it. It sets off slowly toward the next room by itself, and your first touch or key takes over. Hold and drag up to walk and sideways to turn, or use WASD, the arrow keys and a mouse drag. **Walk me through** visits every room for you. Tap the corner plan and pick a room to walk there. Change kits along the way. **Back to map** or Escape takes you up. With reduced motion the walk opens at once and stands still until you move.
 
 **Copy link** opens the same order, seed and kit. Walls you put up stay local. **JSON** saves the original map. **Tiled** packs it with Tiny Dungeon, or with Caves if you select that kit. The .glb lower down is a sample.
 
@@ -52,13 +50,14 @@ Two surfaces in one place flicker. `check-overlap.ts` builds 100 maps in every 3
 for kit in 0 1 2 3 4; do node check-overlap.ts 100 $kit & done; wait
 ```
 
-The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first. The order check compares 200 random choices with the library, then checks touch and keyboard controls, downloads, copying and a shared link. The visit check moves the mouse while **Step inside** says Entering, and every kit must still load. It also reads what the page says about walls, the proof and the code, and tries the walk's slow start, **Walk me through** and reduced motion. Name a part, such as `restless`, to run it alone. `check-in.ts` tries one of the three ways in by touch, mouse and keyboard, with reduced motion and with no 3D.
+The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first. The order check compares 200 random choices with the library, then checks touch and keyboard controls, downloads, copying and a shared link. The visit check moves the mouse while **Step inside** says Entering, and every kit must still load. It also reads what the page says about walls, the proof and the code, and tries the walk's slow start, **Walk me through** and reduced motion. Name a part, such as `restless`, to run it alone. `check-door.ts` tries the door into the walk by touch, mouse and keyboard, with reduced motion and with no 3D.
 
 ```sh
 node check-order.ts http://localhost:8788/
 node check-visit.ts http://localhost:8788/ 1366x850
 node check-visit.ts http://localhost:8788/ 393x852
-node check-in.ts http://localhost:8788/ a 390x760
+node check-door.ts http://localhost:8788/ 1366x850
+node check-door.ts http://localhost:8788/ 390x760
 P=$PWD/node_modules/playwright-core/index.mjs
 node check-page.mjs --playwright $P --url http://localhost:8788/ --size 393x852
 node check-start.mjs --playwright $P --url http://localhost:8788/ --size 393x852

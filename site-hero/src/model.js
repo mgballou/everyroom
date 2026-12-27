@@ -63,6 +63,8 @@ export async function createModel(canvas, files, rest) {
     texture.anisotropy = 4;
     return texture;
   }));
+  // The graphics chip takes them one at a time. All at once, with the first shaders, they held up a phone for 129 ms.
+  for (const picture of pictures) { await rest(); renderer.initTexture(picture); }
   /** Undoes the squeeze in build.mjs. */
   const wide = ([at, length, low, step]) => Float32Array.from(new Uint16Array(bytes, at, length), (v, i) => low[i % low.length] + v * step[i % low.length]);
   const shapes = [];
@@ -86,7 +88,7 @@ export async function createModel(canvas, files, rest) {
   paper.receiveShadow = true;
   scene.add(paper);
 
-  let world, walls, middle, near, map, shared, looks = [], sparing = false, odd = false, unseen;
+  let world, walls, middle, near, map, shared, looks = [], sparing = false, odd = false, primed = false, unseen;
 
   /** Every tile of the 2D export that lies on the floor or its walls, as squares that can grow and shrink. */
   function tileLook(map, near, { kit, sheet }) {
@@ -482,16 +484,27 @@ export async function createModel(canvas, files, rest) {
       await rest();
       if (stop()) return;
       // Phones that can do so build its shaders beside the page. If the 3D is taken away meanwhile, they never answer.
-      await Promise.race([renderer.compileAsync(looks[i].group, camera, scene), new Promise((done) => setTimeout(done, 4000))]);
-      await rest();
-      if (stop()) return;
+      // The walls, the way and the paper have shaders of their own, which the first kit needs too.
+      const paints = new Map([...looks[i].group.children, ...(primed ? [] : [...world.children.slice(0, 4), walls.mesh, paper])].map((mesh) => [mesh.material, mesh]));
+      for (const mesh of paints.values()) {
+        await Promise.race([renderer.compileAsync(mesh, camera, scene), new Promise((done) => setTimeout(done, 4000))]);
+        await rest();
+        if (stop()) return;
+      }
       // The walk is on the canvas. Its next picture sends this kit to the graphics chip first.
       if (this.inside) return void (unseen = i);
-      renderer.setScissorTest(true);
-      renderer.setScissor(0, 0, 1, 1);
-      this.draw(view, place, ratio, i, looks[i].solid ? -1 : i, looks[i].solid ? 0.35 : 1);
-      renderer.setScissorTest(false);
-      renderer.clear();
+      // The shadows have shaders of their own, so the first 3D kit is drawn without them and then with them. From then on
+      // the canvas may hold a kit, which must be drawn again in the same turn, so there is no rest in between.
+      const passes = looks[i].solid && !primed ? [false, true] : [true];
+      for (const [n, shadows] of passes.entries()) {
+        if (n) { await rest(); if (stop()) return; }
+        renderer.setScissorTest(true);
+        renderer.setScissor(0, 0, 1, 1);
+        this.draw(view, place, ratio, i, looks[i].solid ? -1 : i, looks[i].solid ? 0.35 : 1, () => { renderer.shadowMap.autoUpdate = shadows; });
+        renderer.setScissorTest(false);
+        renderer.clear();
+      }
+      primed ||= looks[i].solid;
     },
 
     clear() { renderer.clear(); },
@@ -551,7 +564,7 @@ export async function createModel(canvas, files, rest) {
       // On a phone the shadows move at half the rate of the rest. At the end of a change they are always drawn.
       odd = !odd;
       renderer.shadowMap.autoUpdate = !this.inside && (!sparing || odd || p <= 0.02 || p >= 0.98);
-      frame?.({ renderer, camera, paper, group: looks[to].group, ribbons: world.children.slice(0, 4) });
+      frame?.({ renderer, camera, paper, group: looks[to]?.group, ribbons: world.children.slice(0, 4) });
       renderer.render(scene, camera);
     },
   };
