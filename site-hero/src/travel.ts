@@ -79,12 +79,17 @@ export class Walker {
     return Boolean(next);
   }
 
-  /** `pace` below 1 is for a walk that nobody steers: slower, and it eases into and out of each turn. */
+  /**
+   * `pace` below 1 is for a walk that nobody steers. It is slower, and eases into and out of each turn. It cuts corners and
+   * stops short of the last spot, since something often stands in the middle of a room.
+   */
   follow(dt: number, pace = 1) {
+    if (pace < 1) while (this.path.length > 1 && this.visible(this.path[1])) this.path.shift();
     const next = this.path[0];
     if (!next) return;
     const dx = next.x-this.x, dy = next.y-this.y, distance = Math.hypot(dx,dy);
-    if (distance < .001) { this.path.shift(); return; }
+    const near = this.path.length === 1 && this.map.rooms.find(r => contains(r,next.x,next.y));
+    if (distance < .001 || (pace < 1 && near && distance < 1.9 && contains(near,this.x,this.y))) { this.path.shift(); return; }
     const turn = Math.atan2(dx,-dy) - this.yaw;
     const angle = Math.atan2(Math.sin(turn), Math.cos(turn));
     this.yaw += Math.sign(angle)*Math.min(Math.abs(angle),dt*3.6*(pace < 1 ? Math.min(1,.12+Math.abs(angle)) : 1));
