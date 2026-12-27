@@ -30,7 +30,7 @@ Where doors join the rooms there are no hallways, so 7 and 8 say nothing there, 
 - **That a door is in its own room's wall.** One can get everywhere all the same. The same tool tests it.
 - **The one-square wall around the map's outer edge,** and that doors leading out of the map sit on that outer edge. `tools/measure_layouts.py` tests both on every map.
 - **How often it gives a map.** The same tool measures it, [below](#how-it-works).
-- **Reading the order and printing the map.** Proofs cover only memory safety there. The same tool checks what was printed against the order's text.
+- **Reading the order and printing the map.** Proofs cover only memory safety there. The same tool checks what was printed against the order's text. The `everyroom` command is unproved: it passes on what the proved program printed, and tests check that every byte is the same.
 - **That the same order gives the same map, and time and memory.** As for [rooms](rooms.md#outside-the-proof).
 
 ## Ask for a map

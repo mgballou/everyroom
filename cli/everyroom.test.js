@@ -253,6 +253,34 @@ test("a reader that stops early, as head does, gets no stack trace", () => {
   assert.doesNotMatch(run.stderr.toString(), /EPIPE/);
 });
 
+test("standard input that is left non-blocking and comes late is read all the same", () => {
+  const late = `import os, subprocess, sys, time
+r, w = os.pipe()
+os.set_blocking(r, False)
+run = subprocess.Popen(["everyroom", "map", "--order", "-", "--out", "map.json"], stdin=r)
+time.sleep(0.5)
+os.write(w, sys.stdin.buffer.read())
+os.close(w)
+sys.exit(run.wait())`;
+  const run = spawnSync("python3", ["-c", late], { cwd: work, input: example(DUNGEON), env: env() });
+  assert.equal(run.status, 0, run.stderr.toString());
+  assert.deepEqual(readFileSync(join(work, "map.json")), bare("build_layout", example(DUNGEON)).stdout);
+});
+
+test("map: --out - prints the map, as leaving it out does", () => {
+  const run = everyroom(["map", "--order", at(DUNGEON), "--out", "-"]);
+  assert.equal(run.code, 0, run.says);
+  assert.deepEqual(run.out, bare("build_layout", example(DUNGEON)).stdout);
+  assert.deepEqual(made(), []);
+});
+
+test("a map that can't be printed gives 2, which is not the code for no map, and one sentence", () => {
+  const run = spawnSync("sh", ["-c", `everyroom map --order "${at(DUNGEON)}" > /dev/full`], { env: env() });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr.toString(), /Everyroom can't print the result: .*\.\n$/);
+  assert.doesNotMatch(run.stderr.toString(), /\n\s+at /);
+});
+
 // --- What a person types wrong ---
 
 test("a missing flag, an unknown one, and a flag with nothing after it", () => {

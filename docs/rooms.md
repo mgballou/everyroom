@@ -18,7 +18,7 @@ An entrance is any tile where the player arrives or leaves: a door, a teleport p
 
 - **How often the builder gives a room.** `tools/measure.py` measures it, [below](#how-it-works-with-tiles).
 - **The same order gives the same room.** That is tested, not proved. So is that different seeds give different rooms.
-- **Reading and printing text.** The programs turn text into rooms and back. Their proofs cover only memory safety there.
+- **Reading and printing text.** The programs turn text into rooms and back. Their proofs cover only memory safety there. The `everyroom` command is unproved: it passes on what they print, byte for byte.
 - **Time and memory.** "Always ends" doesn't say how soon, and a program may still stop because it ran out of memory or stack.
 - **Rattle itself:** its proof checker, and how it reads the source. See [its threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 

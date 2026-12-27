@@ -2,7 +2,7 @@
 // Unproved. The everyroom command: it hands an order to a proved program and passes on what that prints, or hands a
 // map to the exporter. everyroom.js is this file compiled with `npm run build`; edit this one.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -80,15 +80,31 @@ const ACTIONS: Record<string, Action> = {
 
 interface Text { name: string; bytes: Buffer }
 
+/** All of standard input. readFileSync(0) fails if another program left it non-blocking, so this waits and reads on. */
+function readTyped(): Buffer {
+  const parts: Buffer[] = [], part = Buffer.alloc(65536), pause = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    try {
+      const length = readSync(0, part);
+      if (length === 0) return Buffer.concat(parts);
+      parts.push(Buffer.from(part.subarray(0, length)));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EAGAIN") throw error;
+      Atomics.wait(pause, 0, 0, 20);
+    }
+  }
+}
+
 /** The file that a flag names, or standard input for `-`. */
 function read(path: string, flag: Flag): Text {
+  const name = path === "-" ? "standard input" : path;
   try {
-    return { name: path === "-" ? "standard input" : path, bytes: readFileSync(path === "-" ? 0 : path) };
+    return { name, bytes: path === "-" ? readTyped() : readFileSync(path) };
   } catch (error) {
     const { code, message } = error as NodeJS.ErrnoException;
     if (code === "ENOENT") throw new Problem(`There is no file ${path}. Type the path to one after --${flag}.`);
-    if (code === "EISDIR") throw new Problem(`${path} is a folder. Type the path to a file after --${flag}.`);
-    throw new Problem(`Everyroom can't read ${path}: ${message}.`);
+    if (code === "EISDIR") throw new Problem(`${name} is a folder. Type the path to a file after --${flag}.`);
+    throw new Problem(`Everyroom can't read ${name}: ${message}.`);
   }
 }
 
@@ -254,6 +270,7 @@ function readFlags(name: string, args: string[]): Given | "help" {
       throw new Problem(`--${flag} needs a ${flag === "kit" ? "kit" : "file"} after it, as in: ${usage(name)}`);
     given[flag] = token.value;
   }
+  if (given.out === "-" && takes.includes("out")) delete given.out;  // the result is printed
   const missing = needs.filter((flag) => given[flag] === undefined);
   if (missing.length) throw new Problem(`everyroom ${name} needs ${flags(missing)}, as in: ${usage(name)}`);
   return given;
@@ -274,7 +291,11 @@ async function main([name, ...args]: string[]): Promise<number> {
 }
 
 // A reader that stops early, as `| head` does, is no fault.
-process.stdout.on("error", (error: NodeJS.ErrnoException) => { if (error.code !== "EPIPE") throw error; });
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code === "EPIPE") return;
+  console.error(`Everyroom can't print the result: ${error.message}.`);
+  process.exit(2);
+});
 try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {

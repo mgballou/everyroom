@@ -20,7 +20,7 @@ The checker asks the map checker about the map. It asks the room checker about t
 
 - **How often it gives a tiled map.** `tools/measure_tiled.py` measures it, [below](#how-it-works).
 - **Which wall tile goes where.** Any tile that one can't stand on and that fits will do.
-- **Reading the order and printing the JSON.** As for maps. `tools/measure_tiled.py` checks what was printed, and that the map's fields are those that `everyroom map` gives for the same order, byte for byte.
+- **Reading the order and printing the JSON.** As for maps. `tools/measure_tiled.py` checks what was printed, and that the map's fields are those that `build_layout`, the program behind `everyroom map`, prints for the same order, byte for byte.
 - **The same points for [maps](maps.md#outside-the-proof) and [rooms](rooms.md#outside-the-proof).**
 
 ## Ask for a tiled map
