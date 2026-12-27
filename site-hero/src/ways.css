@@ -57,10 +57,11 @@
 @media (max-width: 859px) {
   .way-a .stage, .way-b .stage { margin-bottom: 5px; }
   .way.way-b .stage { height: clamp(334px, calc(100svh - 431px), 529px); }
-  .way.way-c .stage { height: clamp(256px, calc(100svh - 477px), 483px); }
+  .way.way-c .stage { height: clamp(256px, calc(100svh - 491px), 469px); }
   .way .acts { justify-content: space-evenly; }
   .way:not(.flat) .acts .act:not(#inside) { flex: none; }
   .way:not(.flat) .leads { margin-block: -14px -6px; }
+  .way-c:not(.flat) .leads { margin-top: 0; }
 }
 @media (min-width: 860px) {
   .way-a #inside { width: var(--left); height: clamp(118px, calc(100vh - 714px), 250px); margin: 6px 0 20px; }

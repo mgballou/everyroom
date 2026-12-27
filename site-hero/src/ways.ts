@@ -132,7 +132,7 @@ export function wayIn(kind: string, button: HTMLButtonElement, page: Page) {
     const rooms = on(map.rooms), halls = on(map.hallways.flatMap(h => h.parts) as typeof map.doors);
     const over = (b: Box, [l, t, r, u]: number[]) => Math.max(0, Math.min(r+6,b.right)-Math.max(l-6,b.left)) * Math.max(0, Math.min(u+6,b.bottom)-Math.max(t-6,b.top));
     // Beside the figure, or under its feet and as far to one side as it takes.
-    const places = [[23, 12], [-23-wide, 12], ...Array.from({ length: 13 }, (_, i) => [-wide/2 + (i % 2 ? -1 : 1)*Math.ceil(i/2)*wide/12, 52])];
+    const places = [[23, 12], [-23-wide, 12], ...[52, 68, 84].flatMap(low => Array.from({ length: 13 }, (_, i) => [-wide/2 + (i % 2 ? -1 : 1)*Math.ceil(i/2)*wide/12, low]))];
     let best: { cost: number; dx: number; dy: number; box: Box } | undefined;
     places.forEach(([dx, dy], i) => {
       const words = { left: x+dx, right: x+dx+wide, top: y+2+dy, bottom: y+2+dy+high };
