@@ -113,7 +113,7 @@ async function tour() {
   await page.context().close();
 }
 
-// 4 and 5. Rattle is explained where it is first named, "Proved" leads to the proof, and the code is one press away.
+// 4 and 5. Rattle is explained where it is first named, "Proof-protected" leads to the proof, and the code is one press away.
 async function words() {
   const page = await open();
   const inside = (selector: string) => page.evaluate(selector => {
@@ -125,10 +125,10 @@ async function words() {
   check(/^Rattle, Anthropic’s language for code with proofs/.test(first), `the first "Rattle" says what it is ("${first}")`);
   check(await inside(".leads a.code-link"), "the first screen has a link to the code");
   const name = await page.locator("h1").innerText().then(text => text.replace(/\s+/g, " ").trim());
-  check(name === "Every room can be reached. Proved, not just tested.", `the headline still reads whole ("${name}")`);
+  check(name === "Proof-protected procedural dungeon generation", `the headline still reads whole ("${name}")`);
   await press(page, "h1 a");
   await page.waitForTimeout(700);
-  check(await inside("#proof h2"), `"Proved" leads to the proof`);
+  check(await inside("#proof h2"), `"Proof-protected" leads to the proof`);
   check(await page.evaluate(() => document.querySelector("#proof .first")!.getBoundingClientRect().top > document.querySelector("#proof h3")!.getBoundingClientRect().bottom - 1), "the promise stands under its heading");
   await page.evaluate(() => scrollTo(0, 0));
   check(await page.evaluate(() => {

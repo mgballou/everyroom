@@ -29,7 +29,7 @@ for (const name of args.sizes.split(",")) for (const mine of args.mines.split(",
     const out = { block: 1e9, blockAt: "", over: [], notes: [], bad: [], loops: [], laidIn: hero.state.laidIn }, sheet = document.getElementById("sheet"), model = document.getElementById("model");
     const [sw, sh] = [sheet.clientWidth, sheet.clientHeight], phone = innerWidth < 860;
     const rect = (e) => { const { left, top, right, bottom } = e.getBoundingClientRect(); return { left, top, right, bottom }; };
-    const block = rect(document.getElementById("block")), words = [...document.querySelectorAll(".kicker, .words .pen, .say p, .acts, .rule-title, .stops")].map((e) => {
+    const block = rect(document.getElementById("block")), words = [...document.querySelectorAll(".words .pen, .say p, .acts, .rule-title, .stops")].map((e) => {
       if (e.tagName !== "P" || e.className) return [e.className?.baseVal ?? e.className, rect(e)];
       // The paragraph's lines end short of its box. What counts is its words, with a little air.
       const r = document.createRange(); r.selectNodeContents(e);
@@ -38,12 +38,12 @@ for (const name of args.sizes.split(",")) for (const mine of args.mines.split(",
     });
     const small = Object.assign(document.createElement("canvas"), { width: Math.ceil(sw / 2), height: Math.ceil(sh / 2) }), pen = small.getContext("2d", { willReadFrequently: true });
     const box = rect(model), stops = document.querySelector('.stops').getBoundingClientRect(), last = document.querySelector('.group:last-of-type button:last-child').getBoundingClientRect();
-    const l3 = document.querySelector(".l3").getBoundingClientRect(), under = document.querySelector(".scrawl").getBoundingClientRect();
-    if (under.top < l3.top + l3.height * 0.7) out.bad.push("the underline strikes through the headline");
+    const l1 = document.querySelector(".l1").getBoundingClientRect(), l2 = document.querySelector(".l2").getBoundingClientRect(), under = document.querySelector(".scrawl").getBoundingClientRect();
+    if (under.top < l1.top + l1.height * 0.7) out.bad.push("the underline strikes through the headline");
     const names = [...document.querySelectorAll("[data-look]")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return { words: r.getBoundingClientRect(), box: e.getBoundingClientRect() }; });
     names.slice(1).forEach(({ words: b }, i) => { const gap = b.left - names[i].words.right; if (gap < (phone ? 20 : 10)) out.bad.push(`two kit names are ${gap.toFixed(0)}px apart`); });
     if (phone && names.some(({ box: b }, i) => b.height < 44 || (i && b.width < 44))) out.bad.push("a kit's button is too small to tap");
-    const say = document.querySelector(".say p"), under3 = say.getBoundingClientRect().top - l3.bottom, tall = say.offsetHeight / parseFloat(getComputedStyle(say).lineHeight);
+    const say = document.querySelector(".say p"), under3 = say.getBoundingClientRect().top - l2.bottom, tall = say.offsetHeight / parseFloat(getComputedStyle(say).lineHeight);
     if (innerWidth >= 1240 && (under3 > 40 || tall > 4.2)) out.bad.push(`the paragraph has ${tall.toFixed(1)} lines, ${under3.toFixed(0)}px under the headline`);
     if (last.right > stops.right + 1) out.bad.push(`the kit names run ${(last.right - stops.right).toFixed(0)}px past the ruler`);
     for (const [t, lean] of moments) {

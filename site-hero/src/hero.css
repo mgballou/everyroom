@@ -32,12 +32,14 @@ header { display: flex; justify-content: space-between; align-items: center; hei
 .made { display: flex; align-items: center; min-height: 44px; color: var(--soft); text-decoration: none; }
 .made b { font-weight: 400; color: var(--amber); }
 
-.kicker { color: var(--soft); font-size: 14px; letter-spacing: .05em; }
-h1 { position: relative; font-size: inherit; font-weight: 400; }
+/* --head is the headline's width. Both lines fill it, and their heights follow. */
+h1 { position: relative; font-size: inherit; font-weight: 400; width: var(--head); }
+.sheet h1 .pen { width: 100%; height: auto; }
+h1 .l2 { margin-top: calc(var(--head) * .035); }
+.scrawl { left: 0; top: calc(var(--head) * .124); width: 100%; }
 .pen { display: block; overflow: visible; fill: none; stroke: var(--line); stroke-linecap: round; stroke-linejoin: round; }
 .pen path { stroke-dasharray: 1 1; animation: pen .5s calc(var(--i) * 26ms) cubic-bezier(.5, 0, .3, 1) backwards; }
-.l2 path { animation-delay: calc(240ms + var(--i) * 26ms); }
-.l3 path { animation-delay: calc(700ms + var(--i) * 18ms); }
+.l2 path { animation-delay: calc(500ms + var(--i) * 18ms); }
 @keyframes pen { from { stroke-dashoffset: 1; opacity: 0; } 12% { opacity: 1; } to { stroke-dashoffset: 0; } }
 .scrawl { position: absolute; overflow: visible; fill: none; stroke: var(--amber); stroke-width: 2; stroke-linecap: round; }
 .scrawl path { vector-effect: non-scaling-stroke; animation: show .5s 1.9s backwards; }
@@ -91,13 +93,10 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 
 /* The phone: headline, map, kits, then the reasons. */
 @media (max-width: 859px) {
-  .kicker { margin-top: 2px; }
   .pen { width: auto; stroke-width: 52px; }
-  h1 .l1 { height: calc(var(--big) * 1); margin-top: 8px; }
-  h1 .l2 { height: calc(var(--big) * 1); margin-top: calc(var(--big) * -.12); }
-  h1 .l3 { height: calc(var(--big) * .6); margin-top: calc(var(--big) * .02); stroke-width: 62px; }
-  h1 { --big: min(11.9vw, 62px); }
-  .scrawl { left: 0; top: calc(var(--big) * 2.42); width: calc(var(--big) * 2.02); height: 9px; }
+  h1 { --head: min(100vw - 2 * var(--edge), 480px); margin-top: 6px; }
+  h1 .l2 { stroke-width: 74px; }
+  .scrawl { height: 9px; }
   .stage { flex: none; margin: 16px calc(var(--edge) * -1) 5px; height: clamp(310px, calc(100svh - 390px), 460px); }
   .rule { margin-bottom: 23px; }
   .rule-title { font-size: 21.5px; line-height: 1.35; }
@@ -119,14 +118,13 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .flat .acts { margin-top: 26px; }
 }
 @media (max-width: 379px) {
-  .kicker { font-size: 13px; }
   .rule-title { font-size: 19px; }
 }
 
 /* The laptop: the words down the left side, and the map to their right over one row, the ruler and the title block. */
 @media (min-width: 860px) {
   .row { display: contents; }
-  .sheet { --edge: clamp(36px, 3.4vw, 72px); --big: clamp(60px, min(6.1vw, 10.4vh), 122px); --foot: 44px;
+  .sheet { --edge: clamp(36px, 3.4vw, 72px); --foot: 44px;
     --block: clamp(322px, 25vw, 500px); --gap: 32px; --col: calc(100vw - 2 * var(--edge) - var(--block) - 2 * var(--gap) - var(--ruler)); --ruler: clamp(540px, 41vw, 800px);
     height: max(100vh, 640px); min-height: 0; padding-top: 14px; padding-bottom: var(--foot); }
   .sheet::before { content: ""; position: absolute; inset: 14px; border: 1px solid var(--faint); pointer-events: none; z-index: -1; }
@@ -135,13 +133,10 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
   .made { display: none; }
   /* Spare height is shared out: above the headline, above the paragraph and below it. */
   .words { flex: 1 0 auto; width: fit-content; display: flex; flex-direction: column; justify-content: flex-end; }
-  .kicker { font-size: clamp(16px, 1.2vw, 23px); }
   .pen { width: auto; stroke-width: 38px; }
-  h1 { width: max-content; margin: clamp(10px, 1.6vh, 20px) 0 0 -2px; }
-  h1 .l1 { height: var(--big); }
-  h1 .l2 { height: var(--big); margin-top: calc(var(--big) * -.12); }
-  h1 .l3 { height: calc(var(--big) * .56); stroke-width: 48px; margin-top: calc(var(--big) * .04); }
-  .scrawl { left: 0; top: calc(var(--big) * 2.42); width: calc(var(--big) * 2.02); height: 11px; }
+  h1 { --head: var(--left); }
+  h1 .l2 { stroke-width: 58px; }
+  .scrawl { height: 11px; }
   .stage { display: none; }
   .say { flex: 2.6 0 auto; width: var(--col); display: flex; flex-direction: column; margin-top: clamp(14px, 2.4vh, 30px); }
   .say p { max-width: none; margin: auto 0; font-size: clamp(17px, min(1.75vw, 2.8vh), 34px); line-height: 1.46; }
@@ -208,7 +203,7 @@ h1 { position: relative; font-size: inherit; font-weight: 400; }
 .promise dd { display: grid; place-items: center; min-height: 44px; }
 .promise dd > * { grid-area: 1 / 1; visibility: hidden; }
 .sheet.open:not(.walled) .promise span, .sheet.kitted .promise button { visibility: visible; }
-h1 a { position: absolute; left: 0; top: calc(var(--big) * 1.8); width: calc(var(--big) * 2.02); height: max(44px, calc(var(--big) * .8)); }
+h1 a { position: absolute; left: 0; top: 0; width: 100%; height: max(44px, calc(var(--head) * .15)); }
 h1 a:hover ~ .scrawl { stroke-width: 4; }
 .leads a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline 1px var(--faint); text-underline-offset: 5px; }
 .leads a:hover { color: var(--amber); }

@@ -401,7 +401,7 @@ function layout(early) {
   plan = drawingOf(facts, route, phone);
   const box = !mine || phone ? boxOf(stage) : { left: 30, top: 34, right: width - 27, bottom: height - 30 };
   const room = phone ? { left: 16, right: width - 16, top: box.top + 4, bottom: box.bottom - 2 } : box;
-  const keep = !mine || phone ? [] : [...[...document.querySelectorAll(".kicker, .words .pen, .acts, #example")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
+  const keep = !mine || phone ? [] : [...[...document.querySelectorAll(".words .pen, .acts, #example")].map((element) => boxOf(element, 26)), boxOf($("rule"), 24), boxOf($("block"), 41), boxOf(document.querySelector(".name"), 4)];
   const points = [...plan.solid, ...plan.rim, ...plan.ends], leans = phone ? [0] : [-LEAN, 0, LEAN];
   // Turn the tipped map to whichever side lets it be larger. It leans to a mouse, and has room for that.
   const turns = [TIPPED.turn, -TIPPED.turn].map((turn) => ({ turn, ...fit(facts.map, plan.stands, leans.map((lean) => ({ ...TIPPED, turn: turn + lean })), room, keep, [0.55, 0.5]) }));

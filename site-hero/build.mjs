@@ -69,9 +69,8 @@ const lower = readFileSync(join(HERE, "src", "page.html"), "utf8")
   .replace(/<!-- pen: (.+?) -->/g, (_, text) => heading(text));
 
 const html = readFileSync(join(HERE, "src", "index.html"), "utf8")
-  .replace("<!-- line 1 -->", lettering("Every room", -46, "l1"))
-  .replace("<!-- line 2 -->", lettering("can be reached.", -46, "l2"))
-  .replace("<!-- line 3 -->", lettering("Proved, not just tested.", -10, "l3"))
+  .replace("<!-- line 1 -->", lettering("Proof-protected", -46, "l1"))
+  .replace("<!-- line 2 -->", lettering("procedural dungeon generation", -10, "l2"))
   .replace("<!-- the address -->", () => {
     if (!args.url) return "";
     const url = new URL(args.url.replace(/\/?$/, "/"));
