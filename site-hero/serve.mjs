@@ -1,12 +1,13 @@
 // Serves out/hero-dist on all interfaces. Packs text as it goes out, and keeps the packed copy.
-//   node site-hero/serve.mjs [port] [folder] [address to listen on]
+//   node site-hero/serve.mjs [port] [folder] [address to listen on] [folder for what ?measure sends]
+// Without the last one it takes nothing in. With it, a page built with --measure leaves one file for each visit there.
 import { createServer } from "node:http";
-import { readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
-const [, , PORT = "8788", folder, host] = process.argv;
+const [, , PORT = "8788", folder, host, phone] = process.argv;
 const DIST = resolve(folder ?? join(dirname(fileURLToPath(import.meta.url)), "..", "out", "hero-dist"));
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".png": "image/png",
@@ -14,8 +15,37 @@ const TYPES = {
 };
 const packed = new Map();
 
+/** What may be kept of a report: these numbers and names, each checked. Not the address it came from, nor the browser's name. */
+function kept(report) {
+  const number = (v) => (Number.isFinite(v) ? v : 0), numbers = (list, most) => (Array.isArray(list) ? list.slice(0, most).map(number) : []);
+  const word = (v) => String(v ?? "").replace(/[^\w ,.()\/:-]/g, "").slice(0, 120), rows = (list, most, keys) => (Array.isArray(list) ? list.slice(0, most) : []).map((row) => Object.fromEntries(keys.map((key) => [key, key === "name" || key === "part" ? word(row?.[key]) : number(row?.[key])])));
+  return {
+    seconds: number(report.seconds), screen: numbers(report.screen, 3), canvas: numbers(report.canvas, 2), chip: word(report.chip), textures: number(report.textures), resizes: number(report.resizes),
+    parts: rows(report.parts, 12, ["name", "frames", "p50", "p95", "p99", "worst", "late", "draws", "shadows", "triangles"]),
+    stalls: rows(report.stalls, 80, ["at", "ms", "part", "shaders", "pictures", "resizes"]), pace: numbers(report.pace, 600),
+  };
+}
+function take(request, response) {
+  const say = (code) => response.writeHead(code, { "content-type": "text/plain" }).end();
+  // Only from the page itself.
+  if (request.headers.origin && new URL(request.headers.origin).host !== request.headers.host) return say(403);
+  let text = "";
+  request.setEncoding("utf8").on("data", (part) => { text += part; if (text.length > 65536) request.destroy(); }).on("end", () => {
+    try {
+      const report = JSON.parse(text), file = `${report.run}.json`;
+      if (!/^[a-z0-9]{6}$/.test(report.run)) return say(400);
+      mkdirSync(phone, { recursive: true });
+      const there = readdirSync(phone);
+      if (there.length >= 200 && !there.includes(file)) return say(507);
+      writeFileSync(join(phone, file), `${JSON.stringify(kept(report), undefined, 1)}\n`);
+      say(204);
+    } catch { say(400); }
+  });
+}
+
 createServer((request, response) => {
   try {
+    if (phone && request.method === "POST" && request.url === "/measure") return void take(request, response);
     const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname)), file = join(DIST, path === "/" ? "index.html" : path);
     if (!file.startsWith(DIST + sep)) throw new Error("Outside.");
     const { mtimeMs } = statSync(file), type = TYPES[extname(file)] ?? "application/octet-stream";

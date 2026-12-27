@@ -46,6 +46,12 @@ node_modules/.bin/tsc -p .
 node check-walk.ts
 ```
 
+Two surfaces in one place flicker. `check-overlap.ts` builds 100 maps in every 3D kit and looks for faces that lie in one plane, overlap, differ in color and can be seen. Build first. The kits may run side by side, 0 to 4, and take about two minutes. `--both` counts each face from behind too, which is how a viewer that ignores a kit's sides would draw it.
+
+```sh
+for kit in 0 1 2 3 4; do node check-overlap.ts 100 $kit & done; wait
+```
+
 The browser checks run in Playwright's Chromium, which must be installed already. Serve the page first. The order check compares 200 random choices with the library, then checks touch and keyboard controls, downloads, copying and a shared link. The visit check moves the mouse while **Step inside** says Entering, and every kit must still load. It also reads what the page says about walls, the proof and the code, and tries the walk's slow start, **Walk me through** and reduced motion. Name a part, such as `restless`, to run it alone. `check-in.ts` tries one of the three ways in by touch, mouse and keyboard, with reduced motion and with no 3D.
 
 ```sh
@@ -58,5 +64,16 @@ node check-page.mjs --playwright $P --url http://localhost:8788/ --size 393x852
 node check-start.mjs --playwright $P --url http://localhost:8788/ --size 393x852
 node check.mjs --playwright $P --url http://localhost:8788/ --sizes phone --mines 4,7
 ```
+
+## Measure it on a phone
+
+Only a build made with `--measure` can do this, and it goes in a folder of its own. The last word tells the server where to save.
+
+```sh
+node build.mjs --measure --out ../out/hero-preview
+node serve.mjs 8792 ../out/hero-preview 0.0.0.0 ../out/phone
+```
+
+Open the page with `?measure`, watch a few kits go by, step inside and walk. Every five seconds it sends its frame times, stalls, draw counts, screen size and graphics chip. Each visit leaves one file, without an address or a browser's name. The public page has none of this: `node check-public.mjs` builds both kinds and compares them, and `node check-public.mjs ../out/hero-dist` reads one folder.
 
 `node card.mjs --playwright $P --url http://localhost:8788/` takes `media/preview.jpg` again from the served page. Run it when the headline changes, then build.

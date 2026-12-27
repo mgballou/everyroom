@@ -570,7 +570,7 @@ function draw(alone = false) {
     runOn(view, t);
     if (art3D) {
       // One bad frame of 3D is let go. If it keeps failing, the drawing stands on its own.
-      try { model.draw(view, size.model, moving ? Math.min(size.ratio, finest) : Math.min(size.ratio, 2), from, to, p); slips = 0; } catch (error) { slip(error); if (++slips === 3) setTimeout(goFlat); }
+      try { model.draw(view, size.model, Math.min(size.ratio, moving || playing ? finest : 2), from, to, p); slips = 0; } catch (error) { slip(error); if (++slips === 3) setTimeout(goFlat); }
     } else if (up3D && !lost) model.clear();
     up3D = art3D;
   }
@@ -638,7 +638,8 @@ function moves() {
   return into < lengthOf(from, to) + (to < 0 ? 0.3 + WALK[1] - WALK[0] + TICK : 0.1);
 }
 
-// If the frames come late while the 3D scene moves, it is drawn coarser until it stops. Then it is drawn sharp again.
+// If the frames come late while the 3D scene moves, it is drawn coarser until the kits stop taking turns. Then it is
+// drawn sharp again. To switch at each change would throw the canvas away twice every beat.
 // Late means later than this screen's usual: a phone that saves power shows 30 frames a second whatever is drawn.
 // The pen is drawn coarser too, but only below 25 frames a second, which no phone shows by choice.
 let finest = 2, rough = 1, usual = Infinity, frames = [], solid = false;
@@ -946,6 +947,10 @@ if (asked.has("debug")) {
     };
   });
 }
+if (MEASURE && asked.has("measure")) (await import("./measure.js")).measure(() => {
+  const { from, to, p } = facts ? changeAt(clock) : { from: -1, to: -1, p: 1 }, walking = Boolean(model?.inside);
+  return { up: Boolean(model), walking, kit: walking ? Number(document.querySelector(".walk")?.dataset.kit ?? -1) : to, part: !facts ? "opening" : p < 1 ? "kit change on the map" : built.size < KITS ? "map, kits loading" : "map" };
+});
 let late = false;
 const fonts = Promise.race([
   Promise.all([document.fonts.load("20px 'Routed Gothic'"), document.fonts.load("20px 'Everyroom Hand'")]),
