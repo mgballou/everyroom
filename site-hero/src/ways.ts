@@ -48,7 +48,7 @@ function sketch(canvas: HTMLCanvasElement, { map }: Facts, { x, y, yaw }: Pose, 
   pen.strokeStyle = "rgba(234,243,255,.26)";
   pen.lineWidth = 1;
   pen.beginPath();
-  for (let j = 0; j < map.height; j++) for (let i = 0; i < map.width; i++) if (map.isFloor(i,j))
+  for (let j = 0; j < map.height; j++) for (let i = 0; i < map.width; i++) if (map.isFloor(i,j) && Math.hypot(i-x,j-y) < 18)
     for (const [a, b] of [[[i,j],[i+1,j]], [[i,j],[i,j+1]]] as [Spot, Spot][]) {
       const line = cut(place(a), place(b));
       if (line) { pen.moveTo(...put(line[0],0)); pen.lineTo(...put(line[1],0)); }
@@ -63,7 +63,7 @@ function sketch(canvas: HTMLCanvasElement, { map }: Facts, { x, y, yaw }: Pose, 
     for (let k = 0; k < long; k++) {
       const spot = (t: number): Spot => place([from[0]+(to[0]-from[0])*t/long, from[1]+(to[1]-from[1])*t/long]);
       const line = cut(spot(k), spot(k+1));
-      if (line) walls.push({ line, ends: [k === 0, k === long-1], far: Math.hypot((line[0][0]+line[1][0])/2, (line[0][1]+line[1][1])/2) });
+      if (line && Math.min(line[0][1],line[1][1]) < 24) walls.push({ line, ends: [k === 0, k === long-1], far: Math.hypot((line[0][0]+line[1][0])/2, (line[0][1]+line[1][1])/2) });
     }
   });
   pen.strokeStyle = "#eaf3ff";
@@ -87,13 +87,14 @@ export function wayIn(kind: string, button: HTMLButtonElement, page: Page) {
   // --- A: the view through the door ---
   // It is one picture, a little wider than the door. The browser slides it to and fro, which looks like a slow turn of the
   // head and costs no 3D drawing.
-  let fresh = false, waiting = 0, key = "", seen = false;
+  let fresh = false, waiting = 0, drafting = 0, key = "", seen = false;
   const lens = () => { const { clientWidth: w, clientHeight: h } = at(".view"); return Math.max(h*.64, w*.49); };
   /** Where one stands, turned as far as the picture has slid. */
   const pose = () => {
     const from = facts && atDoor(facts);
     return from && { ...from, yaw: from.yaw - Math.atan(new DOMMatrix(getComputedStyle(at(".slide")).transform).e / lens()) };
   };
+  /** The first one waits until the pen has begun on the map. */
   const draft = () => { if (facts) sketch(at(".lines") as HTMLCanvasElement, facts, atDoor(facts)!, lens()); };
   /** Takes the picture as soon as the 3D is up and the map rests. */
   const look = () => {
@@ -191,7 +192,7 @@ export function wayIn(kind: string, button: HTMLButtonElement, page: Page) {
       if (now !== facts) { facts = now; fresh = false; }
       if (kind === "a" && facts && !flat) {
         const lines = at(".lines") as HTMLCanvasElement, wanted = `${facts.map.width} ${lines.clientWidth}`;
-        if (!fresh || key !== wanted) { key = wanted; at(".live").classList.remove("on"); fresh = false; draft(); }
+        if (!fresh || key !== wanted) { key = wanted; at(".live").classList.remove("on"); fresh = false; clearTimeout(drafting); drafting = window.setTimeout(draft, drafting ? 0 : 900); }
         look();
       }
       return settle(view, room);
