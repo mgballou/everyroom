@@ -4,9 +4,9 @@
 
 Everyroom turns a map's JSON into a file that game tools open: a **Tiled map** for 2D, or a **glTF scene** (`.glb`) for 3D. The code is in `export/`.
 
-![Mine 4 as a 3D scene in Godot](../out/exports/pictures/mine-4-godot.png)
+![Mine 4 as a 3D scene in Godot](assets/mine-4-godot.png)
 
-Mine 4 in Godot, with KayKit's Dungeon Remastered. There is also a [17-second walk](../out/exports/video/mine-4-walk.mp4) through it, from the start to the exit, with a marker on the 2D map beside it.
+Mine 4 in Godot, with KayKit's Dungeon Remastered. There is also a [17-second walk](assets/mine-4-walk.mp4) through it, from the start to the exit, with a marker on the 2D map beside it.
 
 ## Export a map
 
@@ -76,10 +76,8 @@ The JSON says only which room has the chest or the fight, so the exporter picks 
 | Tool | 3D | 2D |
 |---|---|---|
 | **Godot 4.8** | All six kits | All three kits, through YATI 2.2.7 |
-| **Unity 6000.3.26f1** | KayKit dungeon and Kenney space, before the 3D kits had furniture, through glTFast 6.7.1 | Tiny Dungeon and the caves kit, through SuperTiled2Unity 2.4.0 |
+| **Unity 6000.3.26f1** | KayKit dungeon and Kenney space, without their furniture, through glTFast 6.7.1 | Tiny Dungeon and the caves kit, through SuperTiled2Unity 2.4.0 |
 | **three.js r187** | All six kits | - |
-
-The Tiled app itself is still to be tried.
 
 ## Bring your own art
 
