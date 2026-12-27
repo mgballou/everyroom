@@ -2,9 +2,9 @@
 //
 // 2D tiles come from the 2D exporter, which runs here on the map's JSON. 3D pieces come from the .glb files that the 3D
 // exporter made when the page was built. Both kinds fill the map in order of the walk from the start.
-import { LessDepth,
-  BufferAttribute, BufferGeometry, Camera, CanvasTexture, Color, DataTexture, DirectionalLight, DoubleSide, Group, HemisphereLight,
-  InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshDepthMaterial,
+import {
+  BackSide, BufferAttribute, BufferGeometry, Camera, CanvasTexture, Color, DataTexture, DirectionalLight, DoubleSide, FrontSide, Group, HemisphereLight,
+  InstancedBufferAttribute, InstancedMesh, LessDepth, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshDepthMaterial,
   MeshLambertMaterial, PCFShadowMap, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, ShadowMaterial, TextureLoader, WebGLRenderer,
 } from "three";
 import { placements } from "./placements.ts";
@@ -86,7 +86,7 @@ export async function createModel(canvas, files, rest) {
   paper.receiveShadow = true;
   scene.add(paper);
 
-  let world, walls, middle, near, map, shared, looks = [], sparing = false, odd = false;
+  let world, walls, middle, near, map, shared, looks = [], sparing = false, odd = false, unseen;
 
   /** Every tile of the 2D export that lies on the floor or its walls, as squares that can grow and shrink. */
   function tileLook(map, near, { kit, sheet }) {
@@ -217,6 +217,8 @@ export async function createModel(canvas, files, rest) {
       const spot = [1, -1].map((way) => [x + (dx / long) * 0.35 * way, y + (dy / long) * 0.35 * way]).find(([a, b]) => map.isFloor(Math.floor(a), Math.floor(b)));
       if (spot) lamps.push(spot);
     }
+    await rest();
+    if (stop()) return;
     const shade = shadeOf(map, lamps, shared);
     const uniforms = {
       p: { value: 0 }, side: { value: 1 }, top: { value: 3 }, shade: { value: shade.texture }, shadeSize: { value: shade.size },
@@ -248,25 +250,32 @@ export async function createModel(canvas, files, rest) {
             outgoingLight += diffuseColor.rgb * lamp * painted.g * (1. - smoothstep(1.3, 2.4, vSpot.y));
             #ifndef GROUND
               // The pieces are hollow: what shows inside a cut one is painted as the cut itself.
-              if (vLevel < 50. && side > 0. && !gl_FrontFacing) outgoingLight = vec3(.93, .66, .33);
-              else if (vLevel < 50.) outgoingLight = mix(outgoingLight, vec3(1., .78, .42), .9 * smoothstep(.13, .02, abs(vSpot.y - vLevel)));
+              #ifdef FLIP_SIDED
+                if (side > 0.) outgoingLight = vec3(.93, .66, .33); else
+              #endif
+              if (vLevel < 50.) outgoingLight = mix(outgoingLight, vec3(1., .78, .42), .9 * smoothstep(.13, .02, abs(vSpot.y - vLevel)));
             #endif
             #include <opaque_fragment>`);
       };
       return material;
     };
-    const paints = new Map(), dark = patch(new MeshDepthMaterial({ side: DoubleSide }), false, false), made = [dark];
+    // Each face shows from its front only. Many boards have a face for each side, and the two would flicker.
+    const paintOf = (picture, isFloor, side) => {
+      const key = `${picture} ${isFloor} ${side}`;
+      if (!paints.has(key)) made.push(paints.set(key, patch(new MeshLambertMaterial({ map: pictures[picture], side, shadowSide: DoubleSide }), isFloor, true)).get(key));
+      return paints.get(key);
+    };
+    const paints = new Map(), insides = [], dark = patch(new MeshDepthMaterial({ side: DoubleSide }), false, false), made = [dark];
     let top = 0, count = 0;
     const free = () => { made.forEach((each) => each.dispose()); shade.texture.dispose(); };
     for (const [n, list] of byPiece) {
       // A few pieces at a time, so that no frame waits long.
       if (count++ % 8 === 0) { tell(count / byPiece.size); await rest(); if (stop()) return void free(); }
-      const isFloor = list[0][1] === "f", key = `${parts[n].picture} ${isFloor}`;
-      if (!paints.has(key)) made.push(paints.set(key, patch(new MeshLambertMaterial({ map: pictures[parts[n].picture], side: DoubleSide }), isFloor, true)).get(key));
+      const isFloor = list[0][1] === "f";
       const shape = new BufferGeometry(), { index, ...own } = shapeOf(n);
       for (const [name, value] of Object.entries(own)) shape.setAttribute(name, value);
       shape.setIndex(index);
-      const mesh = new InstancedMesh(shape, paints.get(key), list.length), far = new Float32Array(list.length);
+      const mesh = new InstancedMesh(shape, paintOf(parts[n].picture, isFloor, FrontSide), list.length), far = new Float32Array(list.length);
       shape.computeBoundingBox();
       list.forEach(([, , ...m], i) => {
         // The exporter works in meters, 2 to a square. The page works in squares.
@@ -283,6 +292,19 @@ export async function createModel(canvas, files, rest) {
       mesh.customDepthMaterial = dark;
       made.push(mesh, shape);
       group.add(mesh);
+      if (isFloor || !parts[n].closed) continue;
+      // The inside, which shows only while the piece is cut.
+      const hollow = new BufferGeometry(), inside = new InstancedMesh(hollow, paintOf(parts[n].picture, false, BackSide), 0);
+      for (const [name, value] of Object.entries(shape.attributes)) hollow.setAttribute(name, value);
+      hollow.setIndex(index);
+      hollow.setDrawRange(0, parts[n].closed);
+      inside.instanceMatrix = mesh.instanceMatrix;
+      inside.count = list.length;
+      inside.frustumCulled = false;
+      inside.receiveShadow = true;
+      insides.push(inside);
+      made.push(inside, hollow);
+      group.add(inside);
     }
     uniforms.top.value = Math.max(2.2, top) + 0.1;
     return {
@@ -292,7 +314,8 @@ export async function createModel(canvas, files, rest) {
         uniforms.p.value = p;
         uniforms.side.value = way;
         // On a phone the kit that is going drops its shadows at once: the new one brings its own.
-        for (const each of group.children) each.castShadow = each.userData.casts && (way > 0 || !sparing);
+        for (const each of group.children) each.castShadow = Boolean(each.userData.casts) && (way > 0 || !sparing);
+        for (const inside of insides) inside.visible = p > 0 && p < 1;
       },
       free,
     };
@@ -462,7 +485,8 @@ export async function createModel(canvas, files, rest) {
       await Promise.race([renderer.compileAsync(looks[i].group, camera, scene), new Promise((done) => setTimeout(done, 4000))]);
       await rest();
       if (stop()) return;
-      if (this.inside) return;
+      // The walk is on the canvas. Its next picture sends this kit to the graphics chip first.
+      if (this.inside) return void (unseen = i);
       renderer.setScissorTest(true);
       renderer.setScissor(0, 0, 1, 1);
       this.draw(view, place, ratio, i, looks[i].solid ? -1 : i, looks[i].solid ? 0.35 : 1);
@@ -479,6 +503,14 @@ export async function createModel(canvas, files, rest) {
       if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
       const { x: w, y: h } = renderer.getSize({ x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; } });
       if (w !== width || h !== height) renderer.setSize(width, height, false);
+      if (frame && unseen !== undefined) {
+        const next = unseen;
+        unseen = undefined;
+        renderer.setScissorTest(true);
+        renderer.setScissor(0, 0, 1, 1);
+        if (looks[next] && next !== to) this.draw(view, { left: ox, top: oy, width, height }, ratio, next, next, 1);
+        renderer.setScissorTest(false);
+      }
       const { rise, fill, turns } = stagesOf(from, to, p), solids = [from, to].filter(isSolid);
       looks.forEach((look, i) => {
         let on = (i === to && p > 0) || (i === from && p < 1);
@@ -518,7 +550,7 @@ export async function createModel(canvas, files, rest) {
       camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
       // On a phone the shadows move at half the rate of the rest. At the end of a change they are always drawn.
       odd = !odd;
-      renderer.shadowMap.autoUpdate = !sparing || odd || p <= 0.02 || p >= 0.98;
+      renderer.shadowMap.autoUpdate = !this.inside && (!sparing || odd || p <= 0.02 || p >= 0.98);
       frame?.({ renderer, camera, paper, group: looks[to].group, ribbons: world.children.slice(0, 4) });
       renderer.render(scene, camera);
     },

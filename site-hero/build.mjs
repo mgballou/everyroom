@@ -3,9 +3,10 @@
 //
 //   node site-hero/build.mjs [--url <the page's public address>] [--out <folder>] [--seeds <folder of maps>]
 //     [--modules <folder with three>] [--esbuild <path to esbuild>]
+// With --measure, a page opened with ?measure sends how it ran to serve.mjs. That is for a preview at home, never for the public.
 // With --url, the page names its picture for links that people share. Sites that show one want its full address.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -21,8 +22,9 @@ const HERE = dirname(fileURLToPath(import.meta.url)), TREE = resolve(HERE, "..")
 const { values: args } = parseArgs({ options: {
   modules: { type: "string", default: join(HERE, "node_modules") }, esbuild: { type: "string", default: join(HERE, "node_modules", ".bin", "esbuild") },
   seeds: { type: "string", default: join(HERE, "maps") }, url: { type: "string" },
-  out: { type: "string", default: join(TREE, "out", "hero-dist") },
+  out: { type: "string", default: join(TREE, "out", "hero-dist") }, measure: { type: "boolean", default: false },
 } });
+if (args.measure && args.url) throw new Error("The public page must not measure. Leave out --measure or --url.");
 const DIST = args.out, SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 for (const folder of ["maps", "kit", "fonts", "files", "media"]) mkdirSync(join(DIST, folder), { recursive: true });
 
@@ -107,6 +109,21 @@ const squeeze = (array, wide) => {
   return [...store(Uint16Array.from(array, (v, i) => (step[i % wide] ? Math.round((v - low[i % wide]) / step[i % wide]) : 0))), low, step];
 };
 
+/**
+ * The faces of a mesh. Some have a face for each side of a board, with the same corners. Those come last, and `closed` says
+ * where they begin: the page never draws them from behind, where the two would flicker.
+ */
+function facesOf(position, index) {
+  const spot = (i) => [0, 1, 2].map((k) => position[i * 3 + k].toFixed(4)).join(), faces = [], count = new Map();
+  for (let i = 0; i < index.length; i += 3) {
+    const own = [...index.slice(i, i + 3)], key = own.map(spot).sort().join(" ");
+    faces.push({ own, key });
+    count.set(key, (count.get(key) ?? 0) + 1);
+  }
+  const [one, two] = [faces.filter(({ key }) => count.get(key) === 1), faces.filter(({ key }) => count.get(key) > 1)];
+  return { index: store(Uint16Array.from([...one, ...two].flatMap(({ own }) => own))), closed: one.length * 3 };
+}
+
 async function packKit(name) {
   const kit = JSON.parse(readFileSync(join(KITS, name, "kit.json"), "utf8"));
   const read = async (path) => new Uint8Array(readFileSync(join(KITS, name, path)));
@@ -154,7 +171,8 @@ async function packKit(name) {
       if (!pieces.has(key)) pieces.set(key, mesh.primitives.map(({ attributes: a, indices, material }) => ({
         n: count++, picture: picture(material), position: squeeze(numbers(a.POSITION), 3),
         normal: store(Int8Array.from(numbers(a.NORMAL), (v) => Math.round(v * 127))),
-        uv: squeeze(json.materials[material].pbrMetallicRoughness.baseColorTexture ? numbers(a.TEXCOORD_0) : spotOf(material, json.accessors[a.POSITION].count), 2), index: store(Uint16Array.from(numbers(indices))),
+        ...facesOf(numbers(a.POSITION), numbers(indices)),
+        uv: squeeze(json.materials[material].pbrMetallicRoughness.baseColorTexture ? numbers(a.TEXCOORD_0) : spotOf(material, json.accessors[a.POSITION].count), 2),
         ...(lamps.has(mesh.name) && { lamp: true }),
       })));
       for (const { n } of pieces.get(key)) templates[group].push({ n, local: at });
@@ -258,9 +276,10 @@ for (const file of readdirSync(join(HERE, "fonts"))) cpSync(join(HERE, "fonts", 
 const css = execFileSync(args.esbuild, ["--minify", "--loader=css", "--target=safari15"], { input: ["hero.css", "page.css", "order.css", "ways.css"].map((file) => readFileSync(join(HERE, "src", file), "utf8")).join("\n") });
 writeFileSync(join(DIST, "index.html"), html.replace("/* css */", () => css.toString().trim()).replace("<!-- tmj size -->", flatSize).replace("<!-- glb size -->", solidSize));
 execFileSync(args.esbuild, [
-  join(HERE, "src", "take.ts"), join(HERE, "src", "walk.ts"), join(HERE, "src", "ways.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), "--bundle", "--format=esm", "--minify", "--target=safari15",
+  join(HERE, "src", "take.ts"), join(HERE, "src", "walk.ts"), join(HERE, "src", "ways.ts"), join(HERE, "src", "main.js"), join(HERE, "src", "model.js"), join(HERE, "src", "debug.js"), join(HERE, "src", "page.js"), ...(args.measure ? [join(HERE, "src", "measure.ts")] : []), `--define:MEASURE=${args.measure}`, "--external:./measure.js", "--bundle", "--format=esm", "--minify", "--target=safari15",
   "--legal-comments=eof", "--external:./walk.js", "--external:./ways.js", "--external:./take.js", "--loader:.css=text", "--external:./model.js", "--external:./debug.js", `--outdir=${DIST}`, "--log-level=warning",
 ], { env: { ...process.env, NODE_PATH: args.modules }, stdio: "inherit" });
+if (!args.measure) rmSync(join(DIST, "measure.js"), { force: true });
 for (const file of ["index.html", "main.js", "model.js", "page.js", "kit/pieces.bin", "maps/mine-8.json", "kit/catalog.json"]) {
   const bytes = readFileSync(join(DIST, file));
   console.log(`${file}: ${bytes.length} bytes, ${brotliCompressSync(bytes).length} with brotli`);

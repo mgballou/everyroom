@@ -29,18 +29,29 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
   const originals = new Map<InstancedMesh, Float32Array>();
   let active = -1, current: Frame | undefined;
   const lines = new Map<Mesh, Float32Array>();
-  let lastX = Infinity, lastY = Infinity, lastDetail = -1;
-  let detail = innerWidth < 860 ? 1 : 2, slow = 0;
+  let lastX = Infinity, lastY = Infinity, lastYaw = 0;
+  // How sharp the walk is drawn. If frames keep coming late it gets coarser, a step at a time, and never goes back up, so
+  // that the pace stays even. A phone that saves power draws 30 a second whatever it is given, so if a step doesn't help, no more follow.
+  let sharp = 1.5, gaps: number[] = [], before = Infinity, fixed = false;
+  function pace(dt: number) {
+    if (fixed || sharp === 1 || dt <= 0 || dt > .1 || gaps.push(dt) < 40) return;
+    const middle = gaps.sort((a,b) => a-b)[20];
+    gaps = [];
+    if (middle < .0205) return;
+    if (middle > before*.87) { fixed = true; return; }
+    before = middle;
+    sharp = Math.max(1, sharp-.25);
+  }
   const restore = () => {
     for (const [mesh, original] of originals) {
       mesh.count = original.length/16;
       mesh.instanceMatrix.array.set(original);
+      mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.needsUpdate = true;
     }
     originals.clear();
     if (!current) return;
     current.renderer.shadowMap.autoUpdate = true;
-    current.renderer.shadowMap.enabled = true;
     for (const mesh of current.ribbons) {
       mesh.visible = true;
       const vertices = mesh.geometry.getAttribute("position"), saved = lines.get(mesh);
@@ -65,7 +76,8 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
     vertices.needsUpdate = true;
   }
 
-  function dress(frame: Frame, changed: boolean, progress: number) {
+  /** Shows only the pieces that the walker may see, so that a phone draws a part of the map. The first picture of a kit has them all, for its shadows. */
+  function dress(frame: Frame, changed: boolean, progress: number, lens?: number) {
     const { renderer, group, ribbons, paper } = frame;
     paper.visible = progress < .35;
     ribbons[0].visible = ribbons[1].visible = progress < .42;
@@ -73,28 +85,40 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
       narrow(ribbons[2],.087);
       narrow(ribbons[3],.061);
     }
-    renderer.shadowMap.enabled = detail === 2;
+    // The shadows stay as they were drawn for this kit. To turn them off would build every shader again.
     renderer.shadowMap.autoUpdate = changed;
-    if (!changed && lastDetail === detail && Math.hypot(walker.x-lastX, walker.y-lastY) < .09) return;
-    if (progress > .65) {
-      lastX = walker.x;
-      lastY = walker.y;
-      lastDetail = detail;
-    }
+    const turn = Math.abs(Math.atan2(Math.sin(walker.yaw-lastYaw), Math.cos(walker.yaw-lastYaw)));
+    if (!changed && Math.hypot(walker.x-lastX, walker.y-lastY) < .09 && turn < .1) return;
+    lastX = progress > .65 && !changed ? walker.x : Infinity;
+    lastY = walker.y;
+    lastYaw = walker.yaw;
+    const inside = progress > .65, ahead = !changed && lens ? Math.atan(innerWidth/2/lens)+.2 : undefined;
     for (const child of group.children) {
       const mesh = child as InstancedMesh;
       const kind = mesh.userData.kind;
-      if (kind !== "p" && kind !== "j") continue;
+      if (!kind) continue;
+      const loose = kind === "p" || kind === "j", ball = mesh.geometry.boundingSphere ?? (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere!);
+      const reach = ball.radius+ball.center.length();
       if (!originals.has(mesh)) originals.set(mesh, new Float32Array(mesh.instanceMatrix.array));
       const source = originals.get(mesh)!;
       let count = 0;
       for (let i=0; i<source.length; i+=16) {
-        const dx = walker.x-source[i+12], dy = walker.y-source[i+14], distance = dx*dx+dy*dy;
-        if (progress > .65 && (distance < .72 || (detail < 2 && distance > (detail ? 100 : 25)))) continue;
+        const dx = source[i+12]-walker.x, dy = source[i+14]-walker.y, distance = dx*dx+dy*dy;
+        if (inside && loose && distance < .72) continue;
+        if (ahead !== undefined) {
+          // A ball round the piece, however it is scaled.
+          const size = reach*Math.sqrt(Math.max(source[i]**2+source[i+1]**2+source[i+2]**2, source[i+4]**2+source[i+5]**2+source[i+6]**2, source[i+8]**2+source[i+9]**2+source[i+10]**2))+.2;
+          if (distance > size*size) {
+            const off = Math.atan2(dx,-dy)-walker.yaw;
+            if (Math.abs(Math.atan2(Math.sin(off),Math.cos(off))) > ahead+Math.asin(size/Math.sqrt(distance))) continue;
+          }
+        }
         for (let j=0; j<16; j++) mesh.instanceMatrix.array[count*16+j] = source[i+j];
         count++;
       }
       mesh.count = count;
+      mesh.instanceMatrix.clearUpdateRanges();
+      if (count) mesh.instanceMatrix.addUpdateRange(0,count*16);
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
@@ -131,9 +155,6 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
       model.draw(view, box, ratio, kit, kit, 1, frame => {
         current = frame;
         dress(frame, fresh, 1);
-        // The map's own shadows and shaders serve here too, so that nothing is built twice.
-        frame.renderer.shadowMap.enabled = true;
-        frame.renderer.shadowMap.autoUpdate = fresh;
         frame.renderer.setScissor(0, box.height-height, width, height);
         frame.renderer.setScissorTest(true);
         project(frame.camera, box.width, box.height, 1, { left: 0, top: 0, width, height }, lens);
@@ -141,14 +162,14 @@ export function cameraFor({ view, home, model }: Visit, walker: Walker, offset: 
       current?.renderer.setScissorTest(false);
     },
     draw(kit: number, progress: number, dt: number, rect?: Rect) {
-      if (dt > .042 && ++slow >= 5 && detail > 0) { detail--; slow = 0; }
+      if (progress === 1) pace(dt);
       const changed = active !== kit;
       if (changed) { restore(); active = kit; }
       const width = innerWidth, height = innerHeight;
-      const ratio = Math.min(devicePixelRatio, detail === 2 ? 1.5 : detail ? 1.25 : 1);
+      const ratio = Math.min(devicePixelRatio, sharp);
       model.draw(view, {left:0, top:0, width, height}, ratio, kit, kit, 1, frame => {
         current = frame;
-        dress(frame, changed, progress);
+        dress(frame, changed, progress, progress === 1 && !rect ? Math.max(height*.64,width*.49) : undefined);
         project(frame.camera,width,height,progress,rect);
       });
     },
