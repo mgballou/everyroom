@@ -70,7 +70,8 @@ const lower = readFileSync(join(HERE, "src", "page.html"), "utf8")
   .replace(/<!-- pen: (.+?) -->/g, (_, text) => heading(text));
 
 // How many maps the library holds, by its index.
-const { grid, has } = await openLibrary(async (name) => readFileSync(join(HERE, "library", name)));
+const library = await openLibrary(async (name) => readFileSync(join(HERE, "library", name)));
+const { grid, has } = library;
 const orders = ["path", "sides", "loops", "sizes", "hallway", "seeds"].reduce((list, key) => list.flatMap((ask) => grid[key].map((value) => ({ ...ask, [{ sizes: "size", seeds: "seed" }[key] ?? key]: value.name ?? value }))), [{}]);
 const maps = orders.filter((ask) => has(ask)).length.toLocaleString("en-US");
 
@@ -179,6 +180,9 @@ for (const seed of SEEDS) {
   if (facts.order.length !== map.rooms.length) throw new Error(`Mine ${seed}: some room is out of reach.`);
   writeFileSync(join(DIST, "maps", `mine-${seed}.json`), JSON.stringify(map));
 }
+// The map that the broken search spoils. The broken builder gives out the first map that a try finishes, and for this
+// order that is the library's own map, but for its last hallway: no try before it was refused.
+writeFileSync(join(DIST, "maps", "missed.json"), JSON.stringify(JSON.parse(await library.map({ path: 7, sides: 4, size: "small", loops: 0, hallway: 3, seed: 1 }))));
 if (paint.n !== undefined) {
   const row = Buffer.from([0, ...Array.from({ length: 64 }, (_, i) => (paint.colors[i] ?? "0,0,0").split(",").map(Number)).flat()]);
   pictures.get("paint").bytes = png(64, 4, 2, Buffer.concat([row, row, row, row]));
