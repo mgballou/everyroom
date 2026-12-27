@@ -30,7 +30,7 @@ Nine rooms, and a way to every one of them.
 
 ---
 
-## One map, any art
+## Art kits
 
 <img src="docs/assets/six-kits.jpg" alt="The same room six times, each in other art: a stone dungeon, a diner with burgers, a cabin at Christmas, a camp in a green valley, a space station and a town." />
 
@@ -135,7 +135,6 @@ error: `build` has goals that its tactic doesn't prove
 --> layout_builder/src/lib.rt
 ```
 
-So there is no program, and no map with a room that nobody can reach.
 [More bugs that the build refused](docs/proofs.md#bugs-that-the-build-refused).
 
 ---
