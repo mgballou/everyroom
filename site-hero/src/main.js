@@ -898,8 +898,6 @@ function glimpse(picture, pose, lens) {
     kept.on = true;
     canvas.hidden = false;
     canvases.model.style.visibility = "hidden";
-    // The view itself is drawn in the next turn, so that a phone does one of the two at a time.
-    return false;
   }
   const ok = small.view.draw(kit, pose, picture, size.model, model.ratio, lens);
   if (!kept?.on) model.clear();

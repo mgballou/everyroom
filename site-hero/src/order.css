@@ -64,6 +64,8 @@ button:disabled { opacity: .4; cursor: default; }
   .leads { position: absolute; top: 22px; right: calc(100% - var(--edge) - var(--left)); display: flex; gap: 22px; }
   .sheet { --left: clamp(400px,30vw,530px); }
   .words { padding-bottom: 16px; }
+  /* On an example map the words stand right under the door, which brings its own space. */
+  .sheet:not(.ordering, .flat) .say { margin-top: 0; }
   .ordering { min-height: 835px; }
   .ordering .words { flex: 1 0 auto; justify-content: center; }
   .ordering .stage { position: absolute; left: calc(var(--edge) + var(--left) + 32px); right: 30px; top: 36px; bottom: 215px; }
