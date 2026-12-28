@@ -21,6 +21,8 @@ for (let n = 0; n < 7; n++) {
 for (const name of args.sizes.split(",")) for (const mine of args.mines.split(",")) {
   const [width, height] = SIZES[name], page = await browser.newPage({ viewport: { width, height } });
   page.on("pageerror", (error) => { faults++; console.log(name, mine, "page error", error.message); });
+  // A page that never gets its 3D may have lost a file on the way, so say which.
+  page.on("requestfailed", (request) => { const why = request.failure()?.errorText; if (why !== "net::ERR_ABORTED") console.log(name, mine, "could not load", request.url(), why); });
   // --plan leaves the 3D out, which is quick, and checks the notes alone.
   if (args.plan) await page.route("**/model.js", (route) => route.fulfill({ contentType: "text/javascript", body: "export const createModel = async () => ({ setMap() {}, warm() {}, draw() {} });" }));
   await page.goto(`${args.url}?at=0&mine=${mine}`);
