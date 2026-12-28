@@ -14,6 +14,7 @@ async function open({ calm = false, broken = false } = {}) {
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on("pageerror", error => check(false, `page error: ${error.message}`));
+  page.on("console", said => { if (!broken && /^The page (shows|goes on)/.test(said.text())) console.log(`     ${said.text()}`); });
   await page.route("**/*.mp4", route => route.abort());
   if (broken) await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;
@@ -131,6 +132,12 @@ async function calm() {
 }
 // Without 3D, a plain button says what is wrong.
 async function broken() {
+  // With reduced motion the 3D fails sooner, before the door has drawn its sketch.
+  const soon = await open({ broken: true, calm: true });
+  await soon.waitForSelector("#sheet.flat", { timeout: 30000 });
+  await soon.waitForTimeout(1500);
+  check(await soon.evaluate(() => !document.querySelector("#inside canvas")), "3D that fails at once leaves a plain button too");
+  await soon.context().close();
   const page = await open({ broken: true });
   await page.waitForSelector("#sheet.flat", { timeout: 30000 });
   const plain = await page.evaluate(() => { const b = document.getElementById("inside")!, r = b.getBoundingClientRect(); return { words: b.innerText.trim(), parts: b.querySelectorAll("svg, canvas").length, inActs: !!b.closest(".acts"), seen: r.top >= 0 && r.bottom <= innerHeight && r.height >= 44 }; });

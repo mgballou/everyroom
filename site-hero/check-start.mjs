@@ -125,8 +125,13 @@ const CASES = {
     const page = await open({ light: false, calm: true }), pressed = () => page.evaluate(() => document.querySelector('[data-look][aria-pressed="true"]')?.dataset.look), label = () => page.locator("#hold").getAttribute("aria-label");
     await page.waitForFunction(() => document.querySelector('[data-look="2"]').getAttribute("aria-pressed") === "true", null, { timeout: 25000, polling: 200 }).catch(() => {});
     const { frames } = await page.done(1), still = [await pressed(), await label()].join();
+    // Each kit that gets ready draws the map once more, so wait for the last of them.
+    const ready = await page.waitForFunction(() => globalThis.hero?.state?.ready === true, null, { timeout: 40000, polling: 200 }).then(() => true, () => false), count = () => page.evaluate(() => seen.frames.length);
+    await page.waitForTimeout(500);
+    const before = await count();
     await page.waitForTimeout(1500);
-    check(still === "2,Play" && await page.evaluate(() => seen.frames.length) - (await page.evaluate(() => seen.frames.length)) === 0, `with reduced motion the finished map shows and its button says Play (${still}, ${frames.length} frames)`);
+    const drawn = await count() - before;
+    check(still === "2,Play" && ready && drawn === 0, `with reduced motion the finished map shows and its button says Play (${still}, ${frames.length} frames, then ${drawn} once every kit is ready)`);
     await page.locator("#hold").click();
     await page.waitForTimeout(6000);
     const moved = await pressed(), says = await label();

@@ -121,6 +121,8 @@ export function doorway(button: HTMLButtonElement, page: Page) {
     /** Without 3D there is no view: a plain button says so. */
     plain() {
       flat = true;
+      clearTimeout(waiting);
+      clearTimeout(drafting);
       button.innerHTML = words;
     },
   };
