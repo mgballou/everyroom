@@ -4,7 +4,7 @@
 
 <h1>Everyroom</h1>
 
-<p><strong>A dungeon generator that can't hand you a broken map.</strong></p>
+<p><strong>Proof-protected procedural dungeon generation.</strong></p>
 
 <p>Say how many rooms, how wide the hallways, how many loops.<br />
 Get a map for your 2D or 3D game, with a proof that you can reach every room.</p>
@@ -30,16 +30,6 @@ Nine rooms, and a way to every one of them.
 
 ---
 
-## Art kits
-
-<img src="docs/assets/six-kits.jpg" alt="The same room six times, each in other art: a stone dungeon, a diner with burgers, a cabin at Christmas, a camp in a green valley, a space station and a town." />
-
-The same room in six kits. Nine come with Everyroom, for 2D and 3D, and one small file
-[adds your own art](docs/export.md#bring-your-own-art). A map leaves as a `.glb` for Godot, Unity
-and three.js, or as a Tiled map for Godot and Unity.
-
----
-
 ## What every map gives you
 
 <table>
@@ -56,23 +46,83 @@ and three.js, or as a Tiled map for Godot and Unity.
 <tr>
 <td width="48" align="center"><img src="docs/assets/icon-numbers.svg" width="22" alt="" /></td>
 <td><strong>Your numbers hold</strong></td>
-<td>You get the rooms you asked for, with one start and one exit or boss. No hallway is longer, no wall thinner and no map larger than you said.</td>
+<td>You get the number of rooms you asked for, with one start and one exit or boss. No hallway is longer, no wall thinner and no map larger than you said.</td>
 </tr>
 <tr>
 <td width="48" align="center"><img src="docs/assets/icon-start.svg" width="22" alt="" /></td>
 <td><strong>The start is at the far end</strong></td>
-<td>On a map with an exit, no room lies farther from the exit's side than the start.</td>
+<td>On a map with an exit, the start is as far from the exit's side as any room gets.</td>
 </tr>
 <tr>
 <td width="48" align="center"><img src="docs/assets/icon-tiles.svg" width="22" alt="" /></td>
 <td><strong>Your tiles fit</strong></td>
-<td>Bring your own tile set, and each tile matches its neighbors. You can stand on a tile exactly where the map has floor.</td>
+<td>With <a href="docs/tiled-maps.md">your own tile set</a>, each tile matches its neighbors, and you can stand on a tile exactly where the map has floor.</td>
 </tr>
 </table>
 
 These hold for every map, from every seed. They are proved in
-[Rattle](https://github.com/anthropics/rattle), Anthropic's language for code with proofs, and
-checked each time the code is built. A change that breaks one doesn't compile.
+[Rattle](https://github.com/anthropics/rattle), Anthropic's language for code with proofs.
+
+**Why use it**
+
+- **No room gets cut off.** A random generator can leave a room with no way in, on a seed that nobody tried. Here a proved checker reads each map before you get it.
+- **You design the level.** An order is a short text file: rooms, loops, sizes, and an exit or a boss.
+- **It fits the game you have.** A map comes out as JSON, a Tiled map or a 3D scene. Your game loads a file and needs nothing else from Everyroom.
+
+---
+
+## What you need
+
+| | Requirement | Why |
+| --- | --- | --- |
+| **System** | x86-64 Linux with AVX2. On Windows, use WSL2. | The map programs are built for this system only. |
+| **Node.js** | [20 or newer](https://nodejs.org) | Runs the `everyroom` command. |
+| **A game tool** | Optional: Godot, Unity or three.js | Opens the exports. Some need a [free importer](docs/export.md#open-it). |
+
+The download is 2 MB, with nine art kits inside. You need no compiler and no account.
+To see if you have AVX2, run `grep -c avx2 /proc/cpuinfo`: any number above 0 means yes.
+
+---
+
+## Get it
+
+```sh
+curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz
+tar -xzf everyroom-linux-x86_64.tar.gz
+cd everyroom-linux-x86_64
+export PATH="$PWD:$PATH"
+```
+
+The folder has example orders. Make a map from one, then turn it into a 3D scene and a Tiled map:
+
+```sh
+everyroom map --order examples/layouts/dungeon.order --out map.json
+everyroom export --map map.json --kit kaykit-dungeon --out map.glb
+everyroom export --map map.json --kit tiny-dungeon --out map.tmj
+```
+
+| Open it in | How |
+| --- | --- |
+| **Godot, 3D** | Drag `map.glb` into the project |
+| **Godot, 2D** | Add the [YATI](https://github.com/Kiamo2/YATI) importer, then drag in `map.tmj` and `tiny-dungeon.png` |
+| **Unity, 3D** | Add the package `com.unity.cloud.gltfast`, then drag in `map.glb` |
+| **Unity, 2D** | Type `--out map.tmx` in the last command. Add [SuperTiled2Unity](https://github.com/Seanba/SuperTiled2Unity), then drag in `map.tmx` and `tiny-dungeon.png` |
+| **three.js** | Load `map.glb` with `GLTFLoader` |
+| **Your own code** | Read `map.json`: the rooms and their jobs, the hallways, the doors and every square of floor |
+
+[Open it](docs/export.md#open-it) has the details for each tool.
+
+The `PATH` line lasts until you close the terminal. `everyroom --help` lists the other actions:
+maps with your own tile set, single rooms, and a check that a room is valid.
+
+### Give it to your agent
+
+Paste this line to your coding agent. It checks your machine, installs Everyroom, and can then
+write orders for you:
+
+```text
+Set this up for me: https://github.com/mgballou/everyroom/blob/main/skills/everyroom/SKILL.md
+```
 
 ---
 
@@ -88,15 +138,22 @@ checked each time the code is built. A change that breaks one doesn't compile.
 | `ending boss` | A boss in the last room |
 | `seed 1` | Another number, another map |
 
-Leave out what you don't mind. [All 17 lines](docs/maps.md#ask-for-a-map) cover walls, gaps, cut
+Leave out a line and it takes its default. [All 17 lines](docs/maps.md#ask-for-a-map) cover walls, gaps, cut
 corners, size limits, and doors in place of hallways.
 
 ![Twelve small maps in three rows: mines that run from south to north, dungeons with loops, and separate rooms joined by doors](examples/layouts/maps.png)
 
-Four seeds each of three orders: a mine to walk through, a dungeon with two loops, and separate
-rooms whose doors lead to each other. S is the start, E the exit, B the boss, F the big fight
-and I an item. We ran 1,000 seeds of each of four orders. Every one gave a map,
-in about two milliseconds.
+Four seeds each of three orders: a mine, a dungeon with two loops, and separate rooms whose doors
+lead to each other. S is the start, E the exit, B the boss, F the big fight and I an item.
+
+---
+
+## Art kits
+
+<img src="docs/assets/six-kits.jpg" alt="The same room six times, each in other art: a stone dungeon, a diner with burgers, a cabin at Christmas, a camp in a green valley, a space station and a town." />
+
+One room in the six 3D kits. Three 2D kits come with Everyroom too, and `everyroom export --help`
+lists them all. One small file [adds your own art](docs/export.md#bring-your-own-art).
 
 ---
 
@@ -115,20 +172,19 @@ flowchart LR
     style map fill:#123a6e,stroke:#8fb4e8,color:#eaf2ff
 ```
 
-The search is free to be clever, since it never has the last word. A checker reads each
-finished map, and the checker is what the proof is about. It works for anything that is hard to
-make and easy to check, and [`docs/proofs.md`](docs/proofs.md) shows how it is done here.
+The search puts down rooms and hallways. A checker reads the finished map. If it says no, the
+search tries again. The checker is proved, so a bug in the search can't let a wrong map out.
 
-## Try to break it
+### We broke it on purpose, just to check
 
-Make the search forget its last hallway. Then take out the check that would catch it:
+We made the search forget its last hallway. Then we took out the check that would catch it:
 
 ```diff
 - if layouts::is_as_ordered(order, &map) {
 + if true {
 ```
 
-Rattle won't build it:
+Rattle would not build it:
 
 ```
 error: `build` has goals that its tactic doesn't prove
@@ -139,47 +195,17 @@ error: `build` has goals that its tactic doesn't prove
 
 ---
 
-## Get it
-
-You need x86-64 Linux with AVX2, and [Node](https://nodejs.org) 20 or newer.
-
-```sh
-curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz
-tar -xzf everyroom-linux-x86_64.tar.gz
-cd everyroom-linux-x86_64
-export PATH="$PWD:$PATH"
-```
-
-Ask for a map, then turn it into a 3D scene and a Tiled map:
-
-```sh
-everyroom map --order examples/layouts/dungeon.order --out map.json
-everyroom export --map map.json --kit kaykit-dungeon --out map.glb
-everyroom export --map map.json --kit tiny-dungeon --out map.tmj
-```
-
-The `PATH` line lasts until you close the terminal. Add the folder to your shell's own `PATH` to
-type `everyroom` anywhere. `everyroom --help` lists the rest: your own tile set, single rooms,
-and a check for them.
-
-`map.json` has the rooms and their jobs, the hallways, the doors and every square of floor, so
-your own code can read it too. To check the proofs yourself, [build from source](docs/build.md).
-
-## Give it to your agent
-
-Ask a coding agent for a level and it starts writing a generator. With
-[the Everyroom skill](skills/everyroom/SKILL.md) it writes a short order that you can read, and
-the map that comes back has every room in reach.
-
----
-
 ## What the proof covers
 
-- **Proved:** The checkers of maps, tiled maps and rooms, and that each builder gives only what its checker passes. None of them panics, and each one always ends.
-- **Tested:** Reading an order and printing the map. Room sizes, hallway widths, loops and which room gets which job. The `everyroom` command and the exporters in `export/`, which are unproved: tests check that the command passes on a map byte for byte, and that an export has the floor and walls of its map.
+- **Proved:** Each promise under [What every map gives you](#what-every-map-gives-you), and that a [single room](docs/rooms.md#what-a-valid-room-is) is valid. A checker says yes only when its promises hold, and a builder gives only what its checker passes. None of them panics, and each one always finishes.
+- **Tested:** Reading an order and printing the map. Room sizes, hallway widths, loops and which room gets which job. We ran 1,000 seeds of each of four orders, and every one gave a map, in about two milliseconds.
+- **Unproved, and tested:** The `everyroom` command and the exporters in `export/`. Tests check that the command passes on a map byte for byte, and that an export has the floor and walls of its map.
 - **Trusted:** Rattle's compiler and proof checker. See its [security notes](https://github.com/anthropics/rattle#security-considerations).
 
 [`docs/proofs.md`](docs/proofs.md) has each promise in a sentence, beside the file that states it.
+To check the proofs yourself, [build from source](docs/build.md).
+
+---
 
 ## Where things are
 
@@ -192,6 +218,9 @@ the map that comes back has every room in reach.
 | `layouts/`, `tiled/`, `rooms/` | The checkers and their proofs. `specs/` says what each one promises |
 | `layout_builder/`, `tiled_builder/`, `builder/` | The searches |
 | `cli/`, `export/`, `site-hero/` | The `everyroom` command, the exporters and kits, and the website |
+| [`AGENTS.md`](AGENTS.md) | The guide for agents working on the code |
+
+---
 
 ## License
 

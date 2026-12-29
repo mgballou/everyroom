@@ -32,7 +32,7 @@ Write an [order for a map](maps.md#ask-for-a-map), and a tile set with the same 
 | `tile 0 1 0 1 wall 6` | A tile: the labels of its top, right, bottom and left edges, `floor` or `wall`, and its weight | no tiles |
 | `tile_retries 20` | How often to start over with the tiles at most. The map is built once | 20 |
 
-Two tile sets are in [`examples/tiles/`](../examples/tiles/). `sides.tiles` has 32 tiles: each says whether it is floor, and which of the four squares beside it are floor, so that a wall tile knows where to show a face. `plain.tiles` is the room builder's placeholder set.
+Two tile sets are in [`examples/tiles/`](../examples/tiles/). `sides.tiles` has 32 tiles: each says whether it is floor, and which of the four squares beside it are floor, so that a wall tile knows where to show a face. `plain.tiles` has the tiles of [`examples/plain.order`](../examples/plain.order).
 
 ```sh
 everyroom tiled --order examples/layouts/dungeon.order --tiles examples/tiles/sides.tiles --out my.json

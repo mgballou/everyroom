@@ -54,13 +54,8 @@ jobs:
       - name: Check deterministic output on Mine 4, Dungeon 1, and build_tiled
         run: |
           cd src
-          if [ -d export ]; then
-            ref_mine=export/test/maps/mine-north-4.json
-            ref_dungeon=export/test/maps/dungeon-1.json
-          else
-            ref_mine=out/layouts-2/mine-north-4.json
-            ref_dungeon=out/layouts-2/dungeon-1.json
-          fi
+          ref_mine=export/test/maps/mine-north-4.json
+          ref_dungeon=export/test/maps/dungeon-1.json
 
           test -f "$ref_mine" || { echo "Missing reference file: $ref_mine" >&2; exit 1; }
           test -f "$ref_dungeon" || { echo "Missing reference file: $ref_dungeon" >&2; exit 1; }

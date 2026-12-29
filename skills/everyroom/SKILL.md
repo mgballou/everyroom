@@ -1,62 +1,54 @@
 ---
 name: everyroom
-description: Build proved room layouts and tiled maps with Everyroom, and export them to Tiled (.tmj/.tmx) or 3D glTF (.glb).
+description: Make dungeon maps, rooms and tiled maps with Everyroom, whose checkers are proved, and export them to Tiled (.tmj, .tmx) or 3D glTF (.glb). Use when someone asks for a dungeon, a level layout or a tile map for a game, or asks to set up Everyroom.
 ---
 
 # Everyroom
 
-Build tile-game maps and rooms by writing a short text order and running `everyroom`, which calls the proved programs, then export the map to 2D Tiled or 3D glTF.
+Write a short text order, run `everyroom`, and export the map for the person's game. The map comes from a proved builder, so use its output as it is: an edit by hand is outside the proof.
 
-## 1. Which action to run
+## 1. Set it up
+
+1. Check the machine. It needs x86-64 Linux (WSL2 on Windows) with AVX2, and Node 20 or newer:
+
+   ```sh
+   uname -sm; grep -c avx2 /proc/cpuinfo; node --version
+   ```
+
+   Go on when this prints `Linux x86_64`, a number above 0, and `v20` or higher. Otherwise tell the person which one is missing.
+
+2. Download it into a folder that will stay. It holds the command, the programs, nine art kits and example orders:
+
+   ```sh
+   curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz
+   curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/SHA256SUMS
+   sha256sum --ignore-missing -c SHA256SUMS
+   tar -xzf everyroom-linux-x86_64.tar.gz
+   export PATH="$PWD/everyroom-linux-x86_64:$PATH"
+   ```
+
+   `sha256sum` must print `everyroom-linux-x86_64.tar.gz: OK`. The `PATH` line lasts for one shell, so give the person the line for their own shell's settings.
+
+3. Run `everyroom --help`. Setup is done when it lists the actions.
+
+To build it from source instead, follow [docs/build.md](https://github.com/mgballou/everyroom/blob/main/docs/build.md). Run the Rattle compiler only on a throwaway machine, as that page says.
+
+## 2. Pick an action
 
 | Command | Flags | Gives | When to use it |
 |---|---|---|---|
-| `everyroom map` | `--order FILE`, `[--seed N]`, `[--out FILE]` | Map JSON | Multi-room maps to export, or for a game's own loader |
+| `everyroom map` | `--order FILE`, `[--seed N]`, `[--out FILE]` | Map JSON | Maps to export, or for a game's own loader |
 | `everyroom export` | `--map FILE`, `--kit NAME-OR-PATH`, `--out FILE` | `.glb`, `.tmj` or `.tmx` | Turn map JSON into a 3D scene or a Tiled map |
-| `everyroom tiled` | `--order FILE`, `[--tiles FILE]`, `[--seed N]`, `[--out FILE]` | Map JSON + `tile_set` + `tiles` | Multi-room maps with your own edge-labeled 2D tile set where every square's tile is proved to fit its neighbors and match `floor` |
-| `everyroom room` | `--order FILE`, `[--seed N]`, `[--out FILE]` | Room text | One WFC room from an edge-labeled tile set |
-| `everyroom check` | `--room FILE` | `valid` or `not valid` | Check a room's text against `rooms::is_valid` |
-| `everyroom floor` | `--room FILE`, `[--out FILE]` | Reachable `x y` coordinates | List every square walkable from the room's entrances (`rooms::reachable`) |
+| `everyroom tiled` | `--order FILE`, `[--tiles FILE]`, `[--seed N]`, `[--out FILE]` | Map JSON with `tile_set` and `tiles` | Maps with the person's own edge-labeled tile set, where every tile is proved to fit its neighbors and match `floor` |
+| `everyroom room` | `--order FILE`, `[--seed N]`, `[--out FILE]` | Room text | One room from an edge-labeled tile set |
+| `everyroom check` | `--room FILE` | `valid` or `not valid` | Check a room's text |
+| `everyroom floor` | `--room FILE`, `[--out FILE]` | `x y` on each line | List every square one can walk to from the room's entrances |
 
 `-` in place of an order, room or map reads standard input. Without `--out`, the result goes to standard output. `everyroom ACTION --help` has an example of each.
 
-## 2. What the proof covers
+## 3. Write an order
 
-**Proved** (checked by Rattle before any binary builds):
-- `layouts::is_as_ordered` (called by `everyroom map`, through `build_layout`): reachability across all floor and paired doors, non-overlapping rooms, size limits, room counts and jobs (`start`, `exit` or `boss`), start farthest back on `exit` maps, `floor` matching rooms/hallways/doors, `longest_hallway` step bound, hallway isolation, and `wall` thickness.
-- `tiled::is_tiled` (called by `everyroom tiled`, through `build_tiled`): `layouts::is_as_ordered`, tile grid dimensions and valid tile indices, edge-label matching between neighbors, `walkable` tiles matching `floor`, and reachability over walkable tiles.
-- `rooms::is_valid` and `rooms::reachable` (called by `everyroom room`, `check` and `floor`, through `build_room`, `check_room` and `list_floor`): valid tile grid, edge-label matching, and entrance-to-entrance walkability.
-- Termination and no panics across the builders and checkers.
-
-**Outside the proof:**
-- Parsing order text and printing JSON or room text (proofs cover memory safety only).
-- Seed variety, success rate, room/cut/loop distribution, and outer-border wall placement (unproved, tested by `tools/measure*.py`).
-- **The `everyroom` command and all of `export/` are unproved**, and tested. The command passes on what the proved programs print, byte for byte. `everyroom export` reads `floor`, `rooms`, and `doors` from the map's JSON and picks kit tiles or 3D pieces; it ignores the `tiles` field of `everyroom tiled`.
-
-## 3. Getting it
-
-On x86-64 Linux with AVX2 and Node 20 or newer, download it. The folder holds the command, the programs, the art kits and example orders:
-
-```sh
-curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/everyroom-linux-x86_64.tar.gz
-curl -fsSLO https://github.com/mgballou/everyroom/releases/latest/download/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS
-tar -xzf everyroom-linux-x86_64.tar.gz
-export PATH="$PWD/everyroom-linux-x86_64:$PATH"
-```
-
-Or build from source on a throwaway x86-64 Linux (AVX2, 16 GB RAM) or Colab High-RAM CPU machine using the official compiler artifacts (`rattle`, `checked.tar.gz`, `notices.tar.gz` from the `compiler-3237c149` release):
-
-```sh
-tools/setup_official.sh /content/kept
-bazel build //check_room //list_floor //build_room //build_layout //build_tiled
-```
-
-Then `./everyroom` in the top folder runs the programs that you built. Run the Rattle compiler only on that throwaway machine. `docs/build.md` has every step.
-
-## 4. Writing an order & exit codes
-
-Example map order (`examples/layouts/dungeon.order`):
+`examples/layouts/dungeon.order`, nine rooms with two loops and a boss:
 
 ```text
 path 5
@@ -75,45 +67,56 @@ most_product 10240 15 14
 seed 1
 ```
 
-Key directives and defaults:
-- `path 5` / `sides 3`: main-path rooms and side rooms (`path 1`, `sides 0`, `join single` for a single room).
-- `room_width 6 11` / `room_height 5 8`, `hallway 2`, `gap 3 7`.
-- `longest_hallway 12`: max hallway walk length, bends included (default `12`, or `2 * max(gap)` if larger).
-- `wall 2 3`: min horizontal/vertical wall thickness (default `0 0`). **Use `wall 2 3` when exporting to 2D tile kits with `face` bricks** (such as `tiny-dungeon` or `kenney-caves`).
-- `join hallways|doors|single` (default `hallways`), `heading north|east|south|west` (default `east`), `ending exit|boss` (default `exit`).
-- `most_size W H` (default `1024 1024`), `most_product MAX [DX DY]` (default `1048576`).
-- `seed N` (default `1`), `retries N` (default `200`; `everyroom tiled` also accepts `tile_retries N`, default `20`).
-- For `everyroom tiled`, put `tile TOP RIGHT BOTTOM LEFT floor|wall WEIGHT` lines in a file for `--tiles`, or in the order itself (see `examples/tiles/sides.tiles`).
+A line left out takes its default:
 
-Run:
+- `path 5`, `sides 3`: rooms on the main path, start and end included, and rooms off it. For one room, write `path 1`, `sides 0` and `join single`.
+- `room_width 6 11`, `room_height 5 8`, `hallway 2`, `gap 3 7`: in squares.
+- `longest_hallway 12`: the longest walk along a hallway, bends included. The default is twice the longest `gap` if that is more than 12.
+- `wall 0 0`: the thinnest wall, across and down. **Write `wall 2 3` for a 2D kit that shows bricks above the floor**, such as `tiny-dungeon` or `kenney-caves`.
+- `loops 0`, `corners 0`: extra links, and how many rooms of 100 have corners cut out.
+- `join hallways` (or `doors`, `single`), `heading east` (or `north`, `south`, `west`), `ending exit` (or `boss`).
+- `most_size 1024 1024`, `most_product 1048576`: limits on the map's size.
+- `seed 1`, `retries 200`. `everyroom tiled` also takes `tile_retries 20`.
+- For `everyroom tiled`, `tile TOP RIGHT BOTTOM LEFT floor|wall WEIGHT` lines go in a file for `--tiles`, or in the order itself. See `examples/tiles/sides.tiles`.
+
+[docs/maps.md](https://github.com/mgballou/everyroom/blob/main/docs/maps.md) explains each line and each field of the JSON.
+
+## 4. Run it
 
 ```sh
 everyroom map --order my.order --out map.json
 everyroom tiled --order my.order --tiles my.tiles --out tiled.json
 ```
 
-Exit codes:
-- `0`: a map, room or file came out (or `valid`).
-- `1`: none found (or `not valid`), and no file was written — try another `--seed`, raise `retries`, or loosen `loops`, `wall`, `longest_hallway`, or `most_size`/`most_product`.
-- `2`: a line that it can't read, or a mistake in the command — the message names the line or says what to type.
+| Exit code | What it means | What to do |
+|---|---|---|
+| `0` | A map, room or file came out, or the room is `valid` | Go on |
+| `1` | None found, so no file was written, or the room is `not valid` | Try another `--seed`, raise `retries`, or loosen `loops`, `wall`, `longest_hallway` or the size limits |
+| `2` | A line that it can't read, or a mistake in the command | The message names the line or says what to type |
 
-## 5. Exporting to engines and custom art kits
+## 5. Export it
 
-Run it on a map from `everyroom map`:
+Export a map from `everyroom map`:
 
 ```sh
-# 2D Tiled JSON (.tmj): Godot with YATI (copy .tmj + sheet PNG together)
-everyroom export --map map.json --kit tiny-dungeon --out out/map.tmj
-
-# 2D Tiled XML (.tmx): Unity with SuperTiled2Unity (copy .tmx + sheet PNG together)
-everyroom export --map map.json --kit tiny-dungeon --out out/map.tmx
-
-# 3D glTF (.glb): three.js GLTFLoader, Godot, or Unity with glTFast
-everyroom export --map map.json --kit kaykit-dungeon --out out/map.glb
+everyroom export --map map.json --kit kaykit-dungeon --out map.glb   # three.js, Godot, or Unity with glTFast
+everyroom export --map map.json --kit tiny-dungeon --out map.tmj     # Godot with YATI
+everyroom export --map map.json --kit tiny-dungeon --out map.tmx     # Unity with SuperTiled2Unity
 ```
 
-Kits that come with it: for 2D `tiny-dungeon`, `kenney-caves` and `tiny-town`; for 3D `kaykit-dungeon`, `kaykit-restaurant`, `kenney-space`, `kenney-town`, `kenney-nature` and `kenney-holiday`.
+- **2D kits**, for `.tmj` and `.tmx`: `tiny-dungeon`, `kenney-caves`, `tiny-town`. The command writes the kit's sheet of tiles beside the map, so move the two together.
+- **3D kits**, for `.glb`: `kaykit-dungeon`, `kaykit-restaurant`, `kenney-space`, `kenney-town`, `kenney-nature`, `kenney-holiday`.
+- `everyroom export` picks its own art for each square, so it ignores the `tiles` field of `everyroom tiled`.
 
-To bring your own art, write a `kit.json` and pass its path to `--kit`:
-- **2D tile kit (`"kind": "tiles"`)**: set `image`, `tile_size` (and optional `margin`, `spacing`), plus `floor` (`plain`, directional edge/corner shades like `n`, `nw`, `corner nw`), `rock` (`plain`, `n`..`corner nw`), optional `face` (`plain`, `e`, `w`, `ew` — pair with `wall 2 3`), `doors` (`north`/`south`/`east`/`west` with `single`, `first`, `middle`, `last`), and `things` (`start`, `item`, `fight`, `boss`, `exit`). Entries can be tile indices, `{ "tile": N, "turn": 90, "mirror": true, "weight": W }`, or weighted arrays.
-- **3D piece kit (`"kind": "pieces"`)**: set `square` (meters per cell), `floor` (1x1 mesh centered at `0, 0, 0` with top at `y = 0`), `wall` (list of `{ "file": "...", "squares": N }` along `+x` with front at `z = 0` facing `+z`; must include a `squares: 1` entry), optional `corner_in` / `corner_out`, optional `door` (`squares`, optional `stretch: true`), and `things`. Pieces support `move: [x, y, z]`, `turn`, `tip`, `scale`, `weight`, and `leave_out`.
+[docs/export.md](https://github.com/mgballou/everyroom/blob/main/docs/export.md) says how to open the file in each engine, and how to write a `kit.json` for the person's own art. Pass its path to `--kit`.
+
+## 6. What to say about the proof
+
+Tell the person exactly this much:
+
+- **Proved, for each map:** every room can be reached. Rooms and hallways keep apart. The number of rooms, the start, the exit or boss, the longest hallway, the thinnest wall and the size limit are as ordered. On a map with an exit, no room is farther back than the start. For `everyroom tiled`, the tiles also fit each other and match the floor.
+- **Proved, for each room:** the tiles fit, and one can walk between all its entrances.
+- **Unproved, and tested:** how rooms are shared between `path` and `sides`, room sizes, hallway widths, loops, and which rooms get the fight and the items. So are reading the order, printing the result, the `everyroom` command and everything it exports.
+- **Unproved, and with no test:** the gaps between rooms, and how many rooms have cut corners.
+
+[docs/proofs.md](https://github.com/mgballou/everyroom/blob/main/docs/proofs.md) has each promise beside the file that states it.
