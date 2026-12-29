@@ -10,7 +10,8 @@
 Get a map for your 2D or 3D game, with a proof that you can reach every room.</p>
 
 <p>
-  <a href="#get-it"><strong>Get it&nbsp;→</strong></a>
+  <a href="#get-it"><strong>Get it&nbsp;→</strong></a>&nbsp;·&nbsp;
+  <a href="https://mgballou.github.io/everyroom/"><strong>Try it in your browser&nbsp;→</strong></a>
 </p>
 
 <p>
